@@ -9,13 +9,12 @@ export class AuthRepository {
   }
   async createRefreshToken(data) {
     const { userId, token } = data;
-    console.log("token", token);
     return await UserModel.findByIdAndUpdate(
       userId,
       {
         $set: {
           refreshToken: token,
-          refreshTokenExpiresAt: new Date(Date.now() + THIRTY_DAYS),
+          refreshTokenExpiresAt: new Date(Date.now()),
         },
       },
       { new: true },
