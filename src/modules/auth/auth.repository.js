@@ -1,5 +1,4 @@
 import UserModel from "../../model/userModel.js";
-import { THIRTY_DAYS } from "../../utils/index.js";
 
 export class AuthRepository {
   async findOne(firstname) {
