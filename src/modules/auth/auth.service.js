@@ -9,7 +9,6 @@ const authRepository = new AuthRepository();
 export const loginService = async (data) => {
   const { firstname, password } = data;
   const user = await authRepository.findOne(firstname);
-  console.log("user", user);
   if (!user) throw new AppError(HTTP_STATUS.NOT_FOUND, labels.userNotFound);
   const passwordMatch = bcrypt.compare(password, user.password);
   if (!passwordMatch)
