@@ -6,7 +6,7 @@ import { ReligionRepository } from "./religion.repository.js";
 const religionRepository = new ReligionRepository();
 
 export const createReligionService = async (data, userId) => {
-  const newReligion = await religionRepository.createReligion({
+  const newReligion = await religionRepository.create({
     ...data,
     userId,
   });

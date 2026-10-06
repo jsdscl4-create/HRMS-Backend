@@ -1,8 +1,8 @@
 import { Designation } from "../../model/designation.model.js";
 
 export class DesignationRepository {
-  async saveDesignation(data) {
-    return await Designation.create({ ...data, createdBy: data?.userId });
+  async create(data, userId) {
+    return await Designation.create({ ...data, createdBy: userId });
   }
 
   async findById(_id) {

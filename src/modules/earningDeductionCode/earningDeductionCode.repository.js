@@ -1,0 +1,40 @@
+import { EarningDeductionCode } from "../../model/earningDeductionCode.model.js";
+
+export class EarningDeductionCodeRepository {
+  async create(data, userId) {
+    return await EarningDeductionCode.create({ ...data, createdBy: userId });
+  }
+
+  async findById(_id) {
+    return await EarningDeductionCode.findById(_id);
+  }
+
+  async updateById(data) {
+    return await EarningDeductionCode.findByIdAndUpdate(
+      data?._id,
+      {
+        ...data,
+        createdBy: data?.userId,
+      },
+      { new: true },
+    );
+  }
+
+  async deleteById(data) {
+    return await EarningDeductionCode.findByIdAndUpdate(
+      data?._id,
+      {
+        createdBy: data?.userId,
+        softDelete: true,
+      },
+      { new: true },
+    );
+  }
+
+  async findAll() {
+    return await EarningDeductionCode.find({ softDelete: false })
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+}
