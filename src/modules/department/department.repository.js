@@ -11,8 +11,7 @@ export class DepartmentRepository {
 
   async updateById(data) {
     return await Department.findByIdAndUpdate(data?._id, {
-      name: data?.name,
-      description: data?.description,
+      ...data,
       createdBy: data?.userId,
     });
   }

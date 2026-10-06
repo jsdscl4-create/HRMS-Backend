@@ -12,6 +12,7 @@ import {
 import designationRoutes from "./modules/designation/designation.route.js";
 import religionRoutes from "./modules/religion/religion.route.js";
 import holidayCalendarRoutes from "./modules/holidayCalendar/holidayCalendar.route.js";
+import allowanceTypeRoutes from "./modules/allowanceType/allowanceType.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -26,6 +27,7 @@ app.use("/api/department", departmentRoutes);
 app.use("/api/designation", designationRoutes);
 app.use("/api/religion", religionRoutes);
 app.use("/api/holiday-calendar", holidayCalendarRoutes);
+app.use("/api/allowance-type", allowanceTypeRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

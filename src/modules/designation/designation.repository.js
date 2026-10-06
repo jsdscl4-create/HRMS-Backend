@@ -11,8 +11,7 @@ export class DesignationRepository {
 
   async updateById(data) {
     return await Designation.findByIdAndUpdate(data?._id, {
-      name: data?.name,
-      description: data?.description,
+      ...data,
       createdBy: data?.userId,
     });
   }
