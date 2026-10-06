@@ -11,9 +11,7 @@ export class ReligionRepository {
 
   async updateById(data) {
     return await Religion.findByIdAndUpdate(data?._id, {
-      code: data?.code,
-      name: data?.name,
-      description: data?.description,
+      ...data,
       createdBy: data?.userId,
     });
   }
