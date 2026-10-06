@@ -26,4 +26,10 @@ export const labels = {
   holidayCalendarNotFound: "Holiday Calendar not found",
   holidayCalendarFetchedSuccessfully: "Holiday Calendar fetched successfully",
 
+  allowanceTypeCreatedSuccessfully: "Allowance type created successfully",
+  allowanceTypeUpdatedSuccessfully: "Allowance type updated successfully",
+  allowanceTypeDeletedSuccessfully: "Allowance type deleted successfully",
+  allowanceTypeNotFound: "Allowance type not found",
+  allowanceTypeFetchedSuccessfully: "Allowance type fetched successfully",
+  deductionTypeNotFound: "Deduction type not found.",
 };

@@ -39,7 +39,7 @@ export const updateHolidayCalendarSchema = z
     province: z.string().min(1, "Province is required"),
     religionId: z.string().min(1, "Religion is required"),
     optionalHoliday: z.boolean().optional(),
-    holidayCalendarId: z.string().min(1, "Holiday calendar id is required!"),
+    holidayCalendarId: z.string().min(1, "Holiday calendar ID is required!"),
   })
   .superRefine((data, ctx) => {
     const today = startOfDay(new Date());
@@ -63,5 +63,5 @@ export const updateHolidayCalendarSchema = z
   });
 
 export const deleteHolidayCalendarSchema = z.object({
-  holidayCalendarId: z.string().min(1, "Holiday calendar id is required!"),
+  holidayCalendarId: z.string().min(1, "Holiday calendar ID is required!"),
 });

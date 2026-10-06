@@ -7,9 +7,9 @@ export const createDesignationSchema = z.object({
 
 export const updateDesignationSchema = z.object({
   name: z.string().min(1, "designation name is required!"),
-  designationId: z.string().min(1, "designation id is required!"),
+  designationId: z.string().min(1, "designation ID is required!"),
 });
 
 export const deleteDesignationSchema = z.object({
-  designationId: z.string().min(1, "designation id is required!"),
+  designationId: z.string().min(1, "designation ID is required!"),
 });
