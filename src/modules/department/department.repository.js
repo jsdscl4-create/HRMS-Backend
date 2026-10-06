@@ -1,7 +1,7 @@
 import { Department } from "../../model/department.model.js";
 
 export class DepartmentRepository {
-  async saveDepartment(data) {
+  async create(data) {
     return await Department.create({ ...data, createdBy: data?.userId });
   }
 

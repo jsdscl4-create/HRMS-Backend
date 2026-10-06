@@ -6,7 +6,7 @@ import { DepartmentRepository } from "./department.repository.js";
 const departmentRepository = new DepartmentRepository();
 
 export const createDepartmentService = async (data, userId) => {
-  const newDepartment = await departmentRepository.saveDepartment({
+  const newDepartment = await departmentRepository.create({
     ...data,
     userId,
   });
