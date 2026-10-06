@@ -1,7 +1,7 @@
 import { HolidayCalendar } from "../../model/holidayCalendar.model.js";
 
 export class HolidayCalendarRepository {
-  async createHolidayCalendarRepository(data, userId) {
+  async create(data, userId) {
     return await HolidayCalendar.create({ ...data, createdBy: userId });
   }
   async findById(_id) {

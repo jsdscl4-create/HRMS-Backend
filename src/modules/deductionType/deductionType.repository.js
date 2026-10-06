@@ -1,7 +1,7 @@
-import { DeductionType } from "../../model/deductionType.model";
+import { DeductionType } from "../../model/deductionType.model.js";
 
 export class DeductionTypeRepository {
-  async createDeductionType(data, userId) {
+  async create(data, userId) {
     return await DeductionType.create({ ...data, createdBy: userId });
   }
 

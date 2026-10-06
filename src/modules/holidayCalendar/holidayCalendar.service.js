@@ -6,11 +6,10 @@ import { HolidayCalendarRepository } from "./holidayCalendar.repository.js";
 const holidayCalendarRepository = new HolidayCalendarRepository();
 
 export const createHolidayCalendarService = async (data, userId) => {
-  const addHolidayCalendar =
-    await holidayCalendarRepository.createHolidayCalendarRepository(
-      data,
-      userId,
-    );
+  const addHolidayCalendar = await holidayCalendarRepository.create(
+    data,
+    userId,
+  );
 
   return addHolidayCalendar;
 };

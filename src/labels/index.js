@@ -31,5 +31,20 @@ export const labels = {
   allowanceTypeDeletedSuccessfully: "Allowance type deleted successfully",
   allowanceTypeNotFound: "Allowance type not found",
   allowanceTypeFetchedSuccessfully: "Allowance type fetched successfully",
+
   deductionTypeNotFound: "Deduction type not found.",
+  deductionTypeCreatedSuccessfully: "Deduction type created successfully",
+  deductionTypeUpdatedSuccessfully: "Deduction type updated successfully",
+  deductionTypeDeletedSuccessfully: "Deduction type deleted successfully",
+  deductionTypeFetchedSuccessfully: "Deduction type fetched successfully",
+
+  earningDeductionCodeNotFound: "Earning deduction code not found.",
+  earningDeductionCodeCreatedSuccessfully:
+    "Earning deduction code created successfully",
+  earningDeductionCodeUpdatedSuccessfully:
+    "Earning deduction code updated successfully",
+  earningDeductionCodeDeletedSuccessfully:
+    "Earning deduction code deleted successfully",
+  earningDeductionCodeFetchedSuccessfully:
+    "Earning deduction code fetched successfully",
 };

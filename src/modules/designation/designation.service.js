@@ -6,7 +6,7 @@ import { DesignationRepository } from "./designation.repository.js";
 const designationRepository = new DesignationRepository();
 
 export const createDesignationService = async (data, userId) => {
-  const newDesignation = await designationRepository.saveDesignation({
+  const newDesignation = await designationRepository.create({
     ...data,
     userId,
   });

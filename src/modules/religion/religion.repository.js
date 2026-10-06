@@ -1,7 +1,7 @@
 import { Religion } from "../../model/religion.model.js";
 
 export class ReligionRepository {
-  async createReligion(data) {
+  async create(data) {
     return await Religion.create({ ...data, createdBy: data?.userId });
   }
 
