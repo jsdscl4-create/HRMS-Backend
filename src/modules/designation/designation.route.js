@@ -9,6 +9,7 @@ import { authMiddleware } from "../../middleware/auth.middleware.js";
 import {
   createDesignationController,
   deleteDesignationController,
+  designationListController,
   updateDesignationController,
 } from "./designation.controller.js";
 
@@ -34,5 +35,6 @@ designationRoutes.patch(
   validationPipe(deleteDesignationSchema),
   deleteDesignationController,
 );
+designationRoutes.get("/list", authMiddleware, designationListController);
 
 export default designationRoutes;

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { REFS } from "./user.model.js"; // path apne folder ke hisaab se
 
 const holidayCalendarSchema = new mongoose.Schema(
   {
@@ -9,15 +10,20 @@ const holidayCalendarSchema = new mongoose.Schema(
     religionId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Religion",
-      default: null,
-      required: true,
+      default: null, // null = sab ke liye holiday
     },
+    softDelete: { type: Boolean, default: false },
     optionalHoliday: { type: Boolean, default: false },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
   },
   { timestamps: true },
 );
-holidayCalendarSchema.index({ startDate: 1, endDate: 1 });
+
+// same dates + same province + same religion dobara add nahi ho sakti
+holidayCalendarSchema.index(
+  { startDate: 1, endDate: 1, province: 1, religionId: 1 },
+  { unique: true },
+);
 
 export const HolidayCalendar = mongoose.model(
   "HolidayCalendar",

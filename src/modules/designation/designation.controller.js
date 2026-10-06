@@ -5,6 +5,7 @@ import { sendResponse } from "../../utils/sendResponse.js";
 import {
   createDesignationService,
   deleteDesignationService,
+  designationListService,
   updateDesignationService,
 } from "./designation.service.js";
 
@@ -20,20 +21,30 @@ export const createDesignationController = catchAsync(async (req, res) => {
 
 export const updateDesignationController = catchAsync(async (req, res) => {
   const userId = req.user?.userId;
-  const addDesignation = await updateDesignationService(req.body, userId);
+  const updatedDesignation = await updateDesignationService(req.body, userId);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.designationUpdatedSuccessfully,
-    data: addDesignation,
+    data: updatedDesignation,
   });
 });
 
 export const deleteDesignationController = catchAsync(async (req, res) => {
   const userId = req.user?.userId;
-  const addDesignation = await deleteDesignationService(req.body, userId);
+  const deletedDesignation = await deleteDesignationService(req.body, userId);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.designationDeletedSuccessfully,
-    data: addDesignation,
+    data: deletedDesignation,
+  });
+});
+
+export const designationListController = catchAsync(async (req, res) => {
+  const userId = req.user?.userId;
+  const designations = await designationListService();
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.designationFetchedSuccessfully,
+    data: designations,
   });
 });

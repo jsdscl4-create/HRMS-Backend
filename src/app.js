@@ -10,7 +10,8 @@ import {
   notFound,
 } from "./middleware/errorHandler.middleware.js";
 import designationRoutes from "./modules/designation/designation.route.js";
-import ReligionRoutes from "./modules/religion/religion.route.js";
+import religionRoutes from "./modules/religion/religion.route.js";
+import holidayCalendarRoutes from "./modules/holidayCalendar/holidayCalendar.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -23,7 +24,8 @@ app.use(hpp()); // 3. duplicate query params
 app.use("/api/auth", authRoutes);
 app.use("/api/department", departmentRoutes);
 app.use("/api/designation", designationRoutes);
-app.use("/api/religion", ReligionRoutes);
+app.use("/api/religion", religionRoutes);
+app.use("/api/holiday-calendar", holidayCalendarRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

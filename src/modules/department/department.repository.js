@@ -27,4 +27,10 @@ export class DepartmentRepository {
       { new: true },
     );
   }
+  async findAll() {
+    return await Department.find({ softDelete: false })
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
 }

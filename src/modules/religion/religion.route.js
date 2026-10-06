@@ -9,30 +9,33 @@ import { authMiddleware } from "../../middleware/auth.middleware.js";
 import {
   createReligionController,
   deleteReligionController,
+  religionListController,
   updateReligionController,
 } from "./religion.controller.js";
 
-const ReligionRoutes = Router();
+const religionRoutes = Router();
 
-ReligionRoutes.post(
+religionRoutes.post(
   "/create",
   authMiddleware,
   validationPipe(createReligionSchema),
   createReligionController,
 );
 
-ReligionRoutes.patch(
+religionRoutes.patch(
   "/update",
   authMiddleware,
   validationPipe(updateReligionSchema),
   updateReligionController,
 );
 
-ReligionRoutes.patch(
+religionRoutes.patch(
   "/delete",
   authMiddleware,
   validationPipe(deleteReligionSchema),
   deleteReligionController,
 );
 
-export default ReligionRoutes;
+religionRoutes.get("/list", authMiddleware, religionListController);
+
+export default religionRoutes;

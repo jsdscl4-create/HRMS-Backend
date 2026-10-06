@@ -27,4 +27,11 @@ export class DesignationRepository {
       { new: true },
     );
   }
+
+  async findAll() {
+    return await Designation.find({ softDelete: false })
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
 }

@@ -27,4 +27,10 @@ export class ReligionRepository {
       { new: true },
     );
   }
+  async findAll() {
+    return await Religion.find({ softDelete: false })
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
 }

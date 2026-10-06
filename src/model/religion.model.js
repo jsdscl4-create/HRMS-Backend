@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { REFS } from "./user.model.js";
 
 const religionSchema = new mongoose.Schema(
   {
@@ -11,7 +12,7 @@ const religionSchema = new mongoose.Schema(
     },
     name: { type: String, required: true, trim: true },
     softDelete: { type: Boolean, default: false },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
   },
   { timestamps: true },
 );

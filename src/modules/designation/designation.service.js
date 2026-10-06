@@ -37,3 +37,8 @@ export const deleteDesignationService = async (data, userId) => {
   });
   return deletedDesignation;
 };
+
+export const designationListService = async () => {
+  const records = await designationRepository.findAll();
+  return records;
+};

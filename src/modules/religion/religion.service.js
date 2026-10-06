@@ -31,9 +31,14 @@ export const deleteReligionService = async (data, userId) => {
   const record = await religionRepository.findById(religionId);
   if (!record)
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.religionNotFound);
-  const deletedReligion = await ReligionRepository.deleteById({
+  const deletedReligion = await religionRepository.deleteById({
     _id: religionId,
     userId,
   });
   return deletedReligion;
+};
+
+export const religionListService = async () => {
+  const records = await religionRepository.findAll();
+  return records;
 };
