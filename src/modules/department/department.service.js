@@ -37,3 +37,8 @@ export const deleteDepartmentService = async (data, userId) => {
   });
   return deletedDepartment;
 };
+
+export const departmentListService = async () => {
+  const records = await departmentRepository.findAll();
+  return records;
+};
