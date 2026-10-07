@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
-
+const FLAG_TO_TYPE = {
+  hasEBF: "EBF",
+  hasBadDebt: "BAD_DEBT",
+  hasLoan: "LOAN",
+  hasAdvance: "ADVANCE",
+};
 export const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
 export const hashToken = (t) =>
   crypto.createHash("sha256").update(t).digest("hex");
@@ -33,4 +38,21 @@ export const checkTaxSlabs = (slabs = []) => {
     }
   }
   return null;
+};
+
+export const buildOpeningBalances = (employee, sent = [], userId) => {
+  const year = new Date().getFullYear();
+  const byType = new Map(sent.map((ob) => [ob.type, ob]));
+
+  return Object.entries(FLAG_TO_TYPE)
+    .filter(([flag]) => employee.otherInfo?.[flag])
+    .map(([, type]) => ({
+      yearFrom: year,
+      yearTo: year,
+      amount: 0,
+      ...byType.get(type),
+      type,
+      employeeId: employee._id,
+      createdBy: userId,
+    }));
 };

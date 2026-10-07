@@ -16,6 +16,8 @@ import allowanceTypeRoutes from "./modules/allowanceType/allowanceType.route.js"
 import deductionTypeRoutes from "./modules/deductionType/deductionType.route.js";
 import earningDeductionCodeRoutes from "./modules/earningDeductionCode/earningDeductionCode.routes.js";
 import companyPolicyRoutes from "./modules/companyPolicy/companyPolicy.route.js";
+import leaveTypeRoutes from "./modules/leaveType/leaveType.route.js";
+import employeeRoutes from "./modules/employee/Employee.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -34,6 +36,8 @@ app.use("/api/allowance-type", allowanceTypeRoutes);
 app.use("/api/deduction-type", deductionTypeRoutes);
 app.use("/api/earning-code", earningDeductionCodeRoutes);
 app.use("/api/company-policy-routes", companyPolicyRoutes);
+app.use("/api/leave-type", leaveTypeRoutes);
+app.use("/api/employee", employeeRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
