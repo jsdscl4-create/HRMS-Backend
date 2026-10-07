@@ -47,4 +47,7 @@ export const labels = {
     "Earning deduction code deleted successfully",
   earningDeductionCodeFetchedSuccessfully:
     "Earning deduction code fetched successfully",
+
+  companyPolicyFetchSuccessfully: "Company policy fetched successfully",
+  companyPolicyUpdatedSuccessfully: "Company policy updated successfully",
 };
