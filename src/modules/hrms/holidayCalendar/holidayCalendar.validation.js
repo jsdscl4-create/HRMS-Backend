@@ -1,5 +1,5 @@
 import z from "zod";
-import { startOfDay } from "../../utils/date.js";
+import { startOfDay } from "../../../utils/date.js";
 
 export const createHolidayCalendarSchema = z
   .object({

@@ -1,4 +1,4 @@
-import { Designation } from "../../model/designation.model.js";
+import { Designation } from "../../../model/designation.model.js";
 
 export class DesignationRepository {
   async create(data, userId) {

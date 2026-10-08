@@ -3,11 +3,10 @@ const { Schema } = mongoose;
 
 export const REFS = {
   user: "users",
+  role: "roles",
   location: "locations",
   store: "stores",
   vendor: "vendors",
-  section: "sections",
-  subsection: "subsections",
   chartOfAccount: "chartofaccounts",
 };
 
@@ -20,13 +19,8 @@ const refList = (ref, required = false) => ({
 
 const userSchema = new Schema(
   {
-    firstname: {
-      type: String,
-      required: true,
-      trim: true,
-      maxlength: 100,
-      unique: true,
-    },
+    // unique index neeche collation ke saath hai (case-insensitive)
+    firstname: { type: String, required: true, trim: true, maxlength: 100 },
     lastname: { type: String, trim: true, maxlength: 100 },
     phoneNumber: { type: String, trim: true, maxlength: 20 },
     email: {
@@ -40,19 +34,26 @@ const userSchema = new Schema(
     password: { type: String, required: true, select: false },
     isBoss: { type: Schema.Types.Mixed },
     selectRole: { type: String, trim: true },
-    Roles: { type: [Schema.Types.Mixed], default: [] },
+    Roles: refList(REFS.role), // ab alag Role model ki _id list
     permissionsAssigned: { type: Boolean, default: false },
     userType: { type: String, required: true, trim: true },
 
     Location: refList(REFS.location, true),
     Store: refList(REFS.store, true),
     Vendor: refList(REFS.vendor, true),
-    Section: refList(REFS.section, true),
-    Subsection: refList(REFS.subsection),
+    // Section / Subsection plain strings ki list hain (ObjectId ref nahi)
+    Section: {
+      type: Array,
+      required: true,
+    },
+    Subsection: {
+      type: Array,
+    },
     ChartOfAccounts: refList(REFS.chartOfAccount, true),
     userCloseMonth: { type: [Schema.Types.Mixed], default: [] },
     refreshToken: { type: String, select: false }, // hashed token
     refreshTokenExpiresAt: { type: Date, select: false },
+    softDelete: { type: Boolean, default: false },
     createdBy: objectId(REFS.user),
     updatedBy: objectId(REFS.user),
 
@@ -72,10 +73,20 @@ const userSchema = new Schema(
     },
   },
 );
+
 // ---------- Indexes ----------
 // Unique email: pehle duplicate emails check/clean kar lo, warna index nahi banega.
 userSchema.index({ email: 1 }, { unique: true, sparse: true });
-userSchema.index({ userType: 1 }, { firstname: 1 });
+userSchema.index({ userType: 1 });
+// Unique firstname (Ali / ali same maane jayenge). Purana "firstname_1" index pehle drop karein.
+userSchema.index(
+  { firstname: 1 },
+  {
+    unique: true,
+    name: "firstname_unique_ci",
+    collation: { locale: "en", strength: 2 },
+  },
+);
 
-const UserModel = mongoose.model("users", userSchema);
+const UserModel = mongoose.model(REFS.user, userSchema);
 export default UserModel;

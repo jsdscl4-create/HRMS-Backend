@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { validationPipe } from "../../middleware/validation.middleware.js";
+import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   createReligionSchema,
   deleteReligionSchema,
   updateReligionSchema,
 } from "./religion.validation.js";
-import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import {
   createReligionController,
   deleteReligionController,

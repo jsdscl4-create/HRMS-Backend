@@ -1,4 +1,4 @@
-import { DeductionType } from "../../model/deductionType.model.js";
+import { DeductionType } from "../../../model/deductionType.model.js";
 
 export class DeductionTypeRepository {
   async create(data, userId) {

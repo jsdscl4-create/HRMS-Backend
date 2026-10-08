@@ -1,11 +1,11 @@
 import mongoose from "mongoose";
-import { HTTP_STATUS } from "../../constants/httpStatus.js";
-import { AppError } from "../../errors/AppError.js";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
 import {
   formatEmployeeCode,
   getNextSequence,
-} from "../../utils/getNextSequence.js";
-import { buildOpeningBalances } from "../../utils/index.js";
+} from "../../../utils/getNextSequence.js";
+import { buildOpeningBalances } from "../../../utils/index.js";
 import { EmployeeRepository } from "./Employee.repository.js";
 
 const employeeRepository = new EmployeeRepository();

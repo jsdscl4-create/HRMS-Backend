@@ -1,4 +1,4 @@
-import { Employee } from "../../model/employee.model.js";
+import { Employee } from "../../../model/employee.model.js";
 
 export class EmployeeRepository {
   async create(data, userId) {

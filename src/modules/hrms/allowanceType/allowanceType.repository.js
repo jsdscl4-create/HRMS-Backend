@@ -1,4 +1,4 @@
-import { AllowanceType } from "../../model/allowanceType.model.js";
+import { AllowanceType } from "../../../model/allowanceType.model.js";
 
 export class AllowanceTypeRepository {
   async createAllowanceType(data, userId) {

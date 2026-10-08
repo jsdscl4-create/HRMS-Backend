@@ -1,4 +1,4 @@
-import { LeaveType } from "../../model/leaveType.model.js";
+import { LeaveType } from "../../../model/leaveType.model.js";
 
 export class LeaveTypeRepository {
   async create(data, userId) {

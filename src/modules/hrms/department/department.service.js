@@ -1,6 +1,6 @@
-import { HTTP_STATUS } from "../../constants/httpStatus.js";
-import { AppError } from "../../errors/AppError.js";
-import { labels } from "../../labels/index.js";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
 import { DepartmentRepository } from "./department.repository.js";
 
 const departmentRepository = new DepartmentRepository();

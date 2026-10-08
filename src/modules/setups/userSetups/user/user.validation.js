@@ -53,8 +53,34 @@ const idList = (label, { min = 0 } = {}) =>
     .min(min, `At least ${min} ${label} is required`)
     .refine((a) => new Set(a).size === a.length, `${label} has duplicates`);
 
+// Plain string ki list (ObjectId nahi). Duplicate allowed nahi.
+const stringList = (label, { min = 0, max = 100 } = {}) =>
+  z
+    .array(
+      z
+        .string({ message: `${label} must be text` })
+        .trim()
+        .min(1, `${label} cannot be empty`)
+        .max(max, `${label} is too long`),
+      { message: `${label} must be a list` },
+    )
+    .min(min, `At least ${min} ${label} is required`)
+    .refine((a) => new Set(a).size === a.length, `${label} has duplicates`);
+
 // Mongoose me Mixed hai, shape pata nahi, is liye abhi loose rakha hai
 const mixedList = z.array(z.unknown(), { message: "Must be a list" });
+
+// Roles = permission naamon ki list ("Add Vendor", "List Store", ...)
+const permissionList = z
+  .array(
+    z
+      .string({ message: "Permission must be text" })
+      .trim()
+      .min(1, "Permission cannot be empty")
+      .max(100, "Permission name is too long"),
+    { message: "Roles must be a list" },
+  )
+  .max(500, "Too many permissions");
 
 const password = z
   .string({ message: "Password is required" })
@@ -75,7 +101,7 @@ const userShape = {
   email,
   isBoss: flag("Is boss").optional(),
   selectRole: optStr("Role", 100),
-  Roles: mixedList.optional(),
+  Roles: permissionList.optional(), // service me duplicate hata kar Role document me jati hain
   permissionsAssigned: flag("Permissions assigned").optional(),
   userType: z
     .string({ message: "User type is required" })
@@ -86,9 +112,9 @@ const userShape = {
   // model me required: kam az kam ek select karna hoga
   Location: idList("Location", { min: 1 }),
   Store: idList("Store", { min: 1 }),
-  Vendor: idList("Vendor", { min: 1 }),
-  Section: idList("Section", { min: 1 }),
-  Subsection: idList("Subsection").optional(),
+  Vendor: idList("Vendor").optional(), // khali list chalegi (model me bhi required hata dein)
+  Section: stringList("Section", { min: 1 }), // sirf strings ka array (ObjectId nahi)
+  Subsection: stringList("Subsection").optional(),
   ChartOfAccounts: idList("Chart of accounts", { min: 1 }),
   userCloseMonth: mixedList.optional(),
 };
@@ -111,8 +137,9 @@ export const createUserSchema = z
 export const updateUserSchema = z
   .object(userShape)
   .partial()
+  .extend({ userId: objectId("User ID") })
   .strict()
-  .refine((d) => Object.keys(d).length > 0, {
+  .refine((d) => Object.keys(d).length > 1, {
     message: "At least one field is required",
   });
 // password yahan jaan boojh kar nahi hai: change password alag endpoint se ho (hash + purana password check)

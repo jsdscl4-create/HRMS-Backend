@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { authMiddleware } from "../../middleware/auth.middleware.js";
-import { validationPipe } from "../../middleware/validation.middleware.js";
+import { authMiddleware } from "../../../middleware/auth.middleware.js";
+import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   createEarningDeductionCodeSchema,
   deleteEarningDeductionCodeSchema,

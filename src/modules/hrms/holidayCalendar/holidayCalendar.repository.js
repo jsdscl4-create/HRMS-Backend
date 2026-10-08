@@ -1,4 +1,4 @@
-import { HolidayCalendar } from "../../model/holidayCalendar.model.js";
+import { HolidayCalendar } from "../../../model/holidayCalendar.model.js";
 
 export class HolidayCalendarRepository {
   async create(data, userId) {
