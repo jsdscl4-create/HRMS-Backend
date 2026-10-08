@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { validationPipe } from "../../middleware/validation.middleware.js";
+import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   createDesignationSchema,
   deleteDesignationSchema,
   updateDesignationSchema,
 } from "./designation.validation.js";
-import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import {
   createDesignationController,
   deleteDesignationController,

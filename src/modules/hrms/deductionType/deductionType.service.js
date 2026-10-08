@@ -1,6 +1,6 @@
-import { HTTP_STATUS } from "../../constants/httpStatus.js";
-import { AppError } from "../../errors/AppError.js";
-import { labels } from "../../labels/index.js";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
 import { DeductionTypeRepository } from "./deductionType.repository.js";
 
 const deductionTypeRepository = new DeductionTypeRepository();

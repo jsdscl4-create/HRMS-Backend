@@ -3,6 +3,10 @@ export const labels = {
   invalidPassword: "Invalid password",
   userLoggedInSuccessfully: "User logged in successfully",
   userRegisteredSuccessfully: "User registered successfully",
+  userUpdatedSuccessfully: "User updated successfully",
+  userDeletedSuccessfully: "User deleted successfully",
+  userFetchedSuccessfully: "User fetched successfully",
+  userProfileFetchedSuccessfully: "User profile fetched successfully",
 
   departmentCreatedSuccessfully: "Department created successfully",
   departmentUpdatedSuccessfully: "Department updated successfully",

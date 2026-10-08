@@ -1,4 +1,4 @@
-import { Department } from "../../model/department.model.js";
+import { Department } from "../../../model/department.model.js";
 
 export class DepartmentRepository {
   async create(data) {

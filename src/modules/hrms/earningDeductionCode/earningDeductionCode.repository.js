@@ -1,4 +1,4 @@
-import { EarningDeductionCode } from "../../model/earningDeductionCode.model.js";
+import { EarningDeductionCode } from "../../../model/earningDeductionCode.model.js";
 
 export class EarningDeductionCodeRepository {
   async create(data, userId) {

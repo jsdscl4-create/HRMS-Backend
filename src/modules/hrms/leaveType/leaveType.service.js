@@ -1,5 +1,5 @@
-import { HTTP_STATUS } from "../../constants/httpStatus.js";
-import { labels } from "../../labels/index.js";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { labels } from "../../../labels/index.js";
 import { LeaveTypeRepository } from "./leaveType.repository.js";
 
 const leaveTypeRepository = new LeaveTypeRepository();

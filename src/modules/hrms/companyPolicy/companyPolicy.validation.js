@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkTaxSlabs } from "../../utils/index.js";
+import { checkTaxSlabs } from "../../../utils/index.js";
 
 // ---------- helpers ----------
 const num = (label, { min = 0, max } = {}) => {

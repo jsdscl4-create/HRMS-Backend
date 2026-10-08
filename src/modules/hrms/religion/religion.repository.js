@@ -1,4 +1,4 @@
-import { Religion } from "../../model/religion.model.js";
+import { Religion } from "../../../model/religion.model.js";
 
 export class ReligionRepository {
   async create(data) {

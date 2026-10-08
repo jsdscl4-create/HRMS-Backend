@@ -3,9 +3,9 @@ import {
   fetchCompanyPolicyController,
   updateCompanyPolicyController,
 } from "./companyPolicy.controller.js";
-import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import { updateCompanyPolicySchema } from "./companyPolicy.validation.js";
-import { validationPipe } from "../../middleware/validation.middleware.js";
+import { validationPipe } from "../../../middleware/validation.middleware.js";
 
 const companyPolicyRoutes = Router();
 

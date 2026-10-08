@@ -1,4 +1,4 @@
-import { CompanyPolicy } from "../../model/companyPolicy.model.js";
+import { CompanyPolicy } from "../../../model/companyPolicy.model.js";
 
 export class CompanyPolicyRepository {
   async create() {
