@@ -1,0 +1,47 @@
+import { Store } from "./store.model.js";
+
+export class StoreRepository {
+  async create(data) {
+    return await Store.create({ ...data, createdBy: data?.userId });
+  }
+
+  async findById(_id) {
+    return await Store.findOne({ _id, softDelete: false });
+  }
+
+  async findLastCode() {
+    const last = await Store.findOne({}, { code: 1 })
+      .sort({ createdAt: -1 })
+      .lean();
+    return last?.code;
+  }
+
+  async updateById(data) {
+    // code kabhi update nahi hota
+    const { _id, userId, code, ...fields } = data;
+    return await Store.findByIdAndUpdate(
+      _id,
+      { ...fields, createdBy: userId },
+      { new: true },
+    );
+  }
+
+  async deleteById(data) {
+    return await Store.findByIdAndUpdate(
+      data?._id,
+      {
+        softDelete: true,
+        createdBy: data?.userId,
+      },
+      { new: true },
+    );
+  }
+
+  async findAll() {
+    return await Store.find({ softDelete: false })
+      .populate("Location", "code LocationName")
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+}

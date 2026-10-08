@@ -14,6 +14,12 @@ export const labels = {
   locationNotFound: "Location not found",
   locationFetchedSuccessfully: "Location fetched successfully",
 
+  storeCreatedSuccessfully: "Store created successfully",
+  storeUpdatedSuccessfully: "Store updated successfully",
+  storeDeletedSuccessfully: "Store deleted successfully",
+  storeNotFound: "Store not found",
+  storeFetchedSuccessfully: "Store fetched successfully",
+
   departmentCreatedSuccessfully: "Department created successfully",
   departmentUpdatedSuccessfully: "Department updated successfully",
   departmentDeletedSuccessfully: "Department deleted successfully",
