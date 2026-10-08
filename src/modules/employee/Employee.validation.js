@@ -170,8 +170,10 @@ const bankAndEmergencyShape = {
 const employmentShape = {
   departmentId: objectId("Department"),
   designationId: objectId("Designation"),
+  storeId: objectId("Business / Store"), // required
   joiningDate: date("Joining date"),
   employmentType: optEnum(EMP_TYPES, "Employment type"),
+  isDistributor: flag("Is distributor").optional(),
 };
 
 const locationShape = {
@@ -346,5 +348,5 @@ export const updateEmployeeSchema = z
   .superRefine(dupChecks);
 
 export const deleteEmployeeSchema = z.object({
-  employeeId: z.string().min(1,"Employee ID is required!"),
+  employeeId: z.string().min(1, "Employee ID is required!"),
 });

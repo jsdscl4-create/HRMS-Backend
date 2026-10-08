@@ -1,9 +1,12 @@
 import mongoose from "mongoose";
-import { EmployeeRepository } from "./Employee.repository.js";
-import { buildOpeningBalances } from "../../utils/index.js";
-import { createOpeningBalanceService } from "../openingBalance/openingBalance.service.js";
-import { AppError } from "../../errors/AppError.js";
 import { HTTP_STATUS } from "../../constants/httpStatus.js";
+import { AppError } from "../../errors/AppError.js";
+import {
+  formatEmployeeCode,
+  getNextSequence,
+} from "../../utils/getNextSequence.js";
+import { buildOpeningBalances } from "../../utils/index.js";
+import { EmployeeRepository } from "./Employee.repository.js";
 
 const employeeRepository = new EmployeeRepository();
 
@@ -12,17 +15,24 @@ export const createEmployeeService = async (data, userId) => {
 
   try {
     let newEmployee;
+
     await session.withTransaction(async () => {
-      newEmployee = await employeeRepository.create(data, userId, session);
+      const employeeCode = formatEmployeeCode(
+        await getNextSequence("employeeCode", session),
+      );
+      newEmployee = await employeeRepository.create(
+        { ...data, employeeCode },
+        userId,
+        session,
+      );
       const docs = buildOpeningBalances(newEmployee, [], userId);
-      console.log("docs----->", docs);
       if (docs.length) {
-        createOpeningBalanceService(docs, userId, session);
       }
     });
+
     return newEmployee;
   } catch (error) {
-    session.endSession();
+    if (error instanceof AppError) throw error;
     throw new AppError(HTTP_STATUS.CONFLICT, error?.message);
   } finally {
     session.endSession();

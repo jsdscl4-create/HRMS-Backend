@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { REFS } from "./user.model.js";
 
 const { ObjectId } = mongoose.Schema.Types;
+
 const personalInfoSchema = new mongoose.Schema(
   {
     fullName: { type: String, required: true, trim: true },
@@ -19,6 +20,7 @@ const personalInfoSchema = new mongoose.Schema(
   },
   { _id: false },
 );
+
 const additionalInfoSchema = new mongoose.Schema(
   {
     bloodGroup: String,
@@ -28,6 +30,7 @@ const additionalInfoSchema = new mongoose.Schema(
   },
   { _id: false },
 );
+
 const bankAndEmergencySchema = new mongoose.Schema(
   {
     bankName: String,
@@ -42,19 +45,25 @@ const bankAndEmergencySchema = new mongoose.Schema(
   },
   { _id: false },
 );
+
 const employmentSchema = new mongoose.Schema(
   {
     departmentId: { type: ObjectId, ref: "Department", required: true },
     designationId: { type: ObjectId, ref: "Designation", required: true },
+    // Business / Store (form me required *)
+    storeId: { type: ObjectId, ref: "Store", required: true },
     joiningDate: { type: Date, required: true },
     employmentType: {
       type: String,
       enum: ["permanent", "contract", "probation", "intern"],
       default: "permanent",
     },
+    // "Is Distributor?" checkbox
+    isDistributor: { type: Boolean, default: false },
   },
   { _id: false },
 );
+
 const locationSchema = new mongoose.Schema(
   {
     religionId: { type: ObjectId, ref: "Religion" }, // religion-specific holidays
@@ -98,10 +107,11 @@ const salarySchema = new mongoose.Schema(
   },
   { _id: false },
 );
+
 // Statutory Information (Salary & Benefits > Other Info tab)
 const statutorySchema = new mongoose.Schema(
   {
-    ntn: { type: String, trim: true }, // NTN number (form me "NTU Number" likha hai)
+    ntn: { type: String, trim: true }, // NTN number
     eobiNumber: { type: String, trim: true }, // EOBI Number
     socialSecurityNumber: { type: String, trim: true }, // Social Security No.
   },
@@ -118,11 +128,11 @@ const otherInfoSchema = new mongoose.Schema(
     payType: { type: String, enum: PAY_TYPES, default: "Bank Transfer" }, // Pay Type
 
     // checkboxes
-    enrolledInProvidentFund: { type: Boolean, default: false }, // Enrolled in Provident Fund
-    hasEBF: { type: Boolean, default: false }, // EBF
-    hasBadDebt: { type: Boolean, default: false }, // Bad Debt
-    hasLoan: { type: Boolean, default: false }, // Loan
-    hasAdvance: { type: Boolean, default: false }, // Advance
+    enrolledInProvidentFund: { type: Boolean, default: false },
+    hasEBF: { type: Boolean, default: false },
+    hasBadDebt: { type: Boolean, default: false },
+    hasLoan: { type: Boolean, default: false },
+    hasAdvance: { type: Boolean, default: false },
   },
   { _id: false },
 );
@@ -156,6 +166,7 @@ const attendanceSetupSchema = new mongoose.Schema(
   },
   { _id: false },
 );
+
 const employeeSchema = new mongoose.Schema(
   {
     employeeCode: { type: String, required: true, unique: true, trim: true },
@@ -183,6 +194,9 @@ const employeeSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
 employeeSchema.index({ "employment.departmentId": 1 });
+employeeSchema.index({ "employment.storeId": 1 });
 employeeSchema.index({ "location.reportsTo": 1 });
+
 export const Employee = mongoose.model("Employee", employeeSchema);
