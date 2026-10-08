@@ -19,6 +19,7 @@ import companyPolicyRoutes from "./modules/hrms/companyPolicy/companyPolicy.rout
 import leaveTypeRoutes from "./modules/hrms/leaveType/leaveType.route.js";
 import employeeRoutes from "./modules/hrms/employee/Employee.route.js";
 import userRoutes from "./modules/setups/userSetups/user/user.route.js";
+import locationRoutes from "./modules/setups/userSetups/location/location.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -30,6 +31,7 @@ app.use(hpp());
 
 app.use("/api/auth", authRoutes);
 app.use("/api/user", userRoutes);
+app.use("/api/location", locationRoutes);
 app.use("/api/department", departmentRoutes);
 app.use("/api/designation", designationRoutes);
 app.use("/api/religion", religionRoutes);

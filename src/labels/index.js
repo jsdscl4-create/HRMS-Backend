@@ -8,6 +8,12 @@ export const labels = {
   userFetchedSuccessfully: "User fetched successfully",
   userProfileFetchedSuccessfully: "User profile fetched successfully",
 
+  locationCreatedSuccessfully: "Location created successfully",
+  locationUpdatedSuccessfully: "Location updated successfully",
+  locationDeletedSuccessfully: "Location deleted successfully",
+  locationNotFound: "Location not found",
+  locationFetchedSuccessfully: "Location fetched successfully",
+
   departmentCreatedSuccessfully: "Department created successfully",
   departmentUpdatedSuccessfully: "Department updated successfully",
   departmentDeletedSuccessfully: "Department deleted successfully",
