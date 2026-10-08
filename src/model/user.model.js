@@ -20,7 +20,13 @@ const refList = (ref, required = false) => ({
 
 const userSchema = new Schema(
   {
-    firstname: { type: String, required: true, trim: true, maxlength: 100 },
+    firstname: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 100,
+      unique: true,
+    },
     lastname: { type: String, trim: true, maxlength: 100 },
     phoneNumber: { type: String, trim: true, maxlength: 20 },
     email: {
@@ -69,7 +75,7 @@ const userSchema = new Schema(
 // ---------- Indexes ----------
 // Unique email: pehle duplicate emails check/clean kar lo, warna index nahi banega.
 userSchema.index({ email: 1 }, { unique: true, sparse: true });
-userSchema.index({ userType: 1 });
+userSchema.index({ userType: 1 }, { firstname: 1 });
 
 const UserModel = mongoose.model("users", userSchema);
 export default UserModel;

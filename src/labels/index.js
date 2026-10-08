@@ -2,6 +2,8 @@ export const labels = {
   userNotFound: "User not found",
   invalidPassword: "Invalid password",
   userLoggedInSuccessfully: "User logged in successfully",
+  userRegisteredSuccessfully: "User registered successfully",
+
   departmentCreatedSuccessfully: "Department created successfully",
   departmentUpdatedSuccessfully: "Department updated successfully",
   departmentDeletedSuccessfully: "Department deleted successfully",
@@ -38,6 +40,12 @@ export const labels = {
   deductionTypeDeletedSuccessfully: "Deduction type deleted successfully",
   deductionTypeFetchedSuccessfully: "Deduction type fetched successfully",
 
+  leaveTypeNotFound: "Leave type not found.",
+  leaveTypeCreatedSuccessfully: "Leave type created successfully",
+  leaveTypeUpdatedSuccessfully: "Leave type updated successfully",
+  leaveTypeDeletedSuccessfully: "Leave type deleted successfully",
+  leaveTypeFetchedSuccessfully: "Leave type fetched successfully",
+
   earningDeductionCodeNotFound: "Earning deduction code not found.",
   earningDeductionCodeCreatedSuccessfully:
     "Earning deduction code created successfully",
@@ -47,4 +55,13 @@ export const labels = {
     "Earning deduction code deleted successfully",
   earningDeductionCodeFetchedSuccessfully:
     "Earning deduction code fetched successfully",
+
+  companyPolicyFetchSuccessfully: "Company policy fetched successfully",
+  companyPolicyUpdatedSuccessfully: "Company policy updated successfully",
+
+  employeeNotFound: "Employee not found.",
+  employeeCreatedSuccessfully: "Employee created successfully",
+  employeeUpdatedSuccessfully: "Employee updated successfully",
+  employeeDeletedSuccessfully: "Employee deleted successfully",
+  employeeFetchedSuccessfully: "Employee fetched successfully",
 };

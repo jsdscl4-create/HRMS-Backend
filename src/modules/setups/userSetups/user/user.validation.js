@@ -1,0 +1,122 @@
+import { z } from "zod";
+
+// ---------- helpers ----------
+// form khali field "" bhejta hai, usay "bheja hi nahi" samjho
+const blank = (v) => (v === "" || v === null ? undefined : v);
+
+const objectId = (label) =>
+  z
+    .string({ message: `${label} is required` })
+    .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid`);
+
+const optStr = (label, max) =>
+  z.preprocess(
+    blank,
+    z
+      .string({ message: `${label} must be text` })
+      .trim()
+      .max(max, `${label} is too long`)
+      .optional(),
+  );
+
+const flag = (label) =>
+  z.preprocess(
+    (v) => (v === "true" ? true : v === "false" ? false : v),
+    z.boolean({ message: `${label} must be true or false` }),
+  );
+
+const phone = z.preprocess(
+  blank,
+  z
+    .string()
+    .trim()
+    .max(20, "Phone number is too long")
+    .regex(/^[0-9+\-\s()]{7,20}$/, "Phone number is invalid")
+    .optional(),
+);
+
+const email = z.preprocess(
+  blank,
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254, "Email is too long")
+    .email("Email is invalid")
+    .optional(),
+);
+
+// ObjectId ki list (duplicate allowed nahi). min = 1 matlab kam az kam ek zaroori
+const idList = (label, { min = 0 } = {}) =>
+  z
+    .array(objectId(label), { message: `${label} must be a list` })
+    .min(min, `At least ${min} ${label} is required`)
+    .refine((a) => new Set(a).size === a.length, `${label} has duplicates`);
+
+// Mongoose me Mixed hai, shape pata nahi, is liye abhi loose rakha hai
+const mixedList = z.array(z.unknown(), { message: "Must be a list" });
+
+const password = z
+  .string({ message: "Password is required" })
+  .min(8, "Password must be at least 8 characters")
+  .max(64, "Password is too long")
+  .regex(/[A-Za-z]/, "Password must contain a letter")
+  .regex(/\d/, "Password must contain a number");
+
+// ---------- user shape (create me required, update me .partial()) ----------
+const userShape = {
+  firstname: z
+    .string({ message: "First name is required" })
+    .trim()
+    .min(1, "First name is required")
+    .max(100, "First name is too long"),
+  lastname: optStr("Last name", 100),
+  phoneNumber: phone,
+  email,
+  isBoss: flag("Is boss").optional(),
+  selectRole: optStr("Role", 100),
+  Roles: mixedList.optional(),
+  permissionsAssigned: flag("Permissions assigned").optional(),
+  userType: z
+    .string({ message: "User type is required" })
+    .trim()
+    .min(1, "User type is required")
+    .max(50, "User type is too long"),
+
+  // model me required: kam az kam ek select karna hoga
+  Location: idList("Location", { min: 1 }),
+  Store: idList("Store", { min: 1 }),
+  Vendor: idList("Vendor", { min: 1 }),
+  Section: idList("Section", { min: 1 }),
+  Subsection: idList("Subsection").optional(),
+  ChartOfAccounts: idList("Chart of accounts", { min: 1 }),
+  userCloseMonth: mixedList.optional(),
+};
+
+// ---------- CREATE ----------
+export const createUserSchema = z
+  .object({
+    ...userShape,
+    password,
+    Cpassword: z.string().optional(), // confirm password, agar frontend bheje
+  })
+  .strict() // refreshToken, createdBy, updatedBy, createDate jaisi fields reject
+  .refine((d) => d.Cpassword === undefined || d.Cpassword === d.password, {
+    path: ["Cpassword"],
+    message: "Passwords do not match",
+  })
+  .transform(({ Cpassword, ...rest }) => rest); // Cpassword aage nahi jata
+
+// ---------- UPDATE (sab optional, jo field bheji wohi badlegi) ----------
+export const updateUserSchema = z
+  .object(userShape)
+  .partial()
+  .strict()
+  .refine((d) => Object.keys(d).length > 0, {
+    message: "At least one field is required",
+  });
+// password yahan jaan boojh kar nahi hai: change password alag endpoint se ho (hash + purana password check)
+
+export const deleteUserSchema = z.object({
+  userId: objectId("User ID"),
+});
