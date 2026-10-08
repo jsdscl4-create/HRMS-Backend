@@ -56,3 +56,6 @@ export const buildOpeningBalances = (employee, sent = [], userId) => {
       createdBy: userId,
     }));
 };
+
+export const cleanName = (value) =>
+  String(value ?? "").trim().replace(/\s+/g, " ");
