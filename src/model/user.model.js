@@ -7,11 +7,28 @@ export const REFS = {
   location: "locations",
   store: "stores",
   vendor: "vendors",
+  customer: "customers",
   category: "product-categories",
   brand: "product-brands",
   masterSku: "product-masterskus",
   sku: "products",
   chartOfAccount: "chartofaccounts",
+  product: "Product",
+  // ye naam model register karte waqt wale naam jese hi hone chahiye
+  channelType: "Channel-Type",
+  channel: "Channel",
+  subChannel: "SubChannel",
+  locality: "Locality",
+  territory: "Terrotory",
+  zone: "Zone",
+  group: "Group",
+  region: "Region",
+  city: "City",
+  transporter: "Transporter",
+  distributorOrderBooker: "Ditributor-OrderBooker",
+  distributorZsm: "Ditributor-Zsm",
+  distributor: "Distrbutor",
+  priceList: "PriceList", // abhi PriceList model nahi bana, bante hi populate kar sakte hain
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });
