@@ -7,6 +7,10 @@ export const REFS = {
   location: "locations",
   store: "stores",
   vendor: "vendors",
+  category: "product-categories",
+  brand: "product-brands",
+  masterSku: "product-masterskus",
+  sku: "products",
   chartOfAccount: "chartofaccounts",
 };
 
