@@ -1,0 +1,95 @@
+import mongoose from "mongoose";
+import { ChartOfAccount } from "../chartOfAccount/chartOfAccount.model.js";
+import { ChqBook } from "./chqBook.model.js";
+
+const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
+
+const withBank = (query) =>
+  query.populate("Bank").populate("createdBy", "firstname");
+
+export class ChqBookRepository {
+  async create(data) {
+    return await ChqBook.create({ ...data, createdBy: data?.userId });
+  }
+
+  async findById(_id) {
+    return await ChqBook.findById(_id);
+  }
+
+  async findDetailedById(_id) {
+    return await withBank(ChqBook.findById(_id)).lean();
+  }
+
+  async findBankById(_id) {
+    return await ChartOfAccount.findById(_id);
+  }
+
+  async updateById(data) {
+    return await ChqBook.findByIdAndUpdate(
+      data?._id,
+      {
+        Bank: data?.Bank,
+        Prefix: data?.Prefix,
+        CheuquesStart: data?.CheuquesStart,
+        CheuquesEnd: data?.CheuquesEnd,
+        ...(data?.Status !== undefined ? { Status: data.Status } : {}),
+        createdBy: data?.userId,
+      },
+      { new: true },
+    );
+  }
+
+  async deleteById(data) {
+    return await ChqBook.findByIdAndUpdate(
+      data?._id,
+      {
+        softDelete: true,
+        createdBy: data?.userId,
+      },
+      { new: true },
+    );
+  }
+
+  async addCheques(data) {
+    return await ChqBook.findByIdAndUpdate(
+      data?._id,
+      {
+        $push: { Cheuques: data?.Cheuques },
+        $set: { Status: data?.Status, createdBy: data?.userId },
+      },
+      { new: true },
+    );
+  }
+
+  async updateCheques(data) {
+    return await ChqBook.findByIdAndUpdate(
+      data?._id,
+      {
+        Cheuques: data?.Cheuques,
+        Status: data?.Status,
+        createdBy: data?.userId,
+      },
+      { new: true },
+    );
+  }
+
+  async findAll() {
+    return await withBank(
+      ChqBook.find(notDeleted).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  async findOpen() {
+    return await withBank(
+      ChqBook.find({ Status: "Chq Book Create", ...notDeleted }).sort({
+        createdAt: -1,
+      }),
+    ).lean();
+  }
+
+  async findLastByBank(bankId) {
+    return await withBank(
+      ChqBook.findOne({ Bank: bankId, ...notDeleted }).sort({ _id: -1 }),
+    ).lean();
+  }
+}
