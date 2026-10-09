@@ -11,9 +11,6 @@ export const createOrderBookerService = async (data, userId) => {
     data.Vendor,
     data.OrderBookerName,
   );
-  // #region agent log
-  fetch('http://127.0.0.1:7269/ingest/4276864d-6e11-41e0-9cb4-45ea3cb3aaad', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'ad923f' }, body: JSON.stringify({ sessionId: 'ad923f', runId: 'name-unique', hypothesisId: 'N', location: 'orderBooker.service.js:create', message: 'vendor+name duplicate check', data: { vendorId: String(data.Vendor), name: data.OrderBookerName, exists: !!existing }, timestamp: Date.now() }) }).catch(() => { });
-  // #endregion
   if (existing)
     throw new AppError(
       HTTP_STATUS.CONFLICT,
