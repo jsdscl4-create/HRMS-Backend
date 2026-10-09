@@ -192,4 +192,28 @@ export const labels = {
   accountOpeningFetchedSuccessfully: "Account opening fetched successfully",
   accountOpeningSundrySavedSuccessfully:
     "Sundry creditor account opening saved successfully",
+
+  vendorOpeningCreatedSuccessfully: "Vendor opening created successfully",
+  vendorOpeningUpdatedSuccessfully: "Vendor opening updated successfully",
+  vendorOpeningDeletedSuccessfully: "Vendor opening deleted successfully",
+  vendorOpeningNotFound: "Vendor opening not found",
+  vendorOpeningFetchedSuccessfully: "Vendor opening fetched successfully",
+
+  clientOpeningCreatedSuccessfully: "Client opening created successfully",
+  clientOpeningAppendedSuccessfully:
+    "Client opening updated on the existing year",
+  clientOpeningUpdatedSuccessfully: "Client opening updated successfully",
+  clientOpeningDeletedSuccessfully: "Client opening deleted successfully",
+  clientOpeningNotFound: "Client opening not found",
+  clientOpeningFetchedSuccessfully: "Client opening fetched successfully",
+
+  invoiceOpeningCreatedSuccessfully: "Invoice opening created successfully",
+  invoiceOpeningAppendedSuccessfully:
+    "Invoice opening updated on the existing year",
+  invoiceOpeningUpdatedSuccessfully: "Invoice opening updated successfully",
+  invoiceOpeningDeletedSuccessfully: "Invoice opening deleted successfully",
+  invoiceOpeningNotFound: "Invoice opening not found",
+  invoiceOpeningFetchedSuccessfully: "Invoice opening fetched successfully",
+  invoiceOpeningRemainingFetchedSuccessfully:
+    "Remaining opening invoices fetched successfully",
 };

@@ -23,6 +23,9 @@ import chartOfAccountRoutes from "./modules/setups/accountSetups/chartOfAccount/
 import chqBookRoutes from "./modules/setups/accountSetups/chqBook/chqBook.route.js";
 import openingInventoryRoutes from "./modules/setups/openings/openingInventory/openingInventory.route.js";
 import accountOpeningRoutes from "./modules/setups/openings/accountOpening/accountOpening.route.js";
+import vendorOpeningRoutes from "./modules/setups/openings/vendorOpening/vendorOpening.route.js";
+import clientOpeningRoutes from "./modules/setups/openings/clientOpening/clientOpening.route.js";
+import invoiceOpeningRoutes from "./modules/setups/openings/invoiceOpening/invoiceOpening.route.js";
 import locationRoutes from "./modules/setups/userSetups/location/location.route.js";
 import storeRoutes from "./modules/setups/userSetups/store/store.route.js";
 import customerRoutes from "./modules/setups/customerSetups/customer/customer.route.js";
@@ -41,6 +44,9 @@ app.use(cors());
 app.use(helmet());
 // bulk route ki body badi hoti hai, is liye isay global 10kb parser se pehle parse karo
 app.use("/api/vendor/bulk-create", express.json({ limit: "1mb" }));
+app.use("/api/vendor-opening", express.json({ limit: "1mb" }));
+app.use("/api/client-opening", express.json({ limit: "1mb" }));
+app.use("/api/invoice-opening", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 app.use(hpp());
@@ -72,6 +78,9 @@ app.use("/api/chart-of-account", chartOfAccountRoutes);
 app.use("/api/chq-book", chqBookRoutes);
 app.use("/api/opening-inventory", openingInventoryRoutes);
 app.use("/api/account-opening", accountOpeningRoutes);
+app.use("/api/vendor-opening", vendorOpeningRoutes);
+app.use("/api/client-opening", clientOpeningRoutes);
+app.use("/api/invoice-opening", invoiceOpeningRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
