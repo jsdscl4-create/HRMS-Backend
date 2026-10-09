@@ -29,11 +29,14 @@ import channelTypeRoutes from "./modules/setups/customerSetups/channelType/chann
 import channelRoutes from "./modules/setups/customerSetups/channel/channel.route.js";
 import subChannelRoutes from "./modules/setups/customerSetups/subChannel/subChannel.route.js";
 import orderBookerRoutes from "./modules/setups/customerSetups/orderBooker/orderBooker.route.js";
+import vendorRoutes from "./modules/setups/productSetup/vendor/vendor.route.js";
 
 const app = express();
 app.disable("x-powered-by");
 app.use(cors());
 app.use(helmet());
+// bulk route ki body badi hoti hai, is liye isay global 10kb parser se pehle parse karo
+app.use("/api/vendor/bulk-create", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 app.use(hpp());
@@ -50,6 +53,7 @@ app.use("/api/channel-type", channelTypeRoutes);
 app.use("/api/channel", channelRoutes);
 app.use("/api/sub-channel", subChannelRoutes);
 app.use("/api/order-booker", orderBookerRoutes);
+app.use("/api/vendor", vendorRoutes);
 app.use("/api/department", departmentRoutes);
 app.use("/api/designation", designationRoutes);
 app.use("/api/religion", religionRoutes);
