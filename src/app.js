@@ -21,11 +21,14 @@ import employeeRoutes from "./modules/hrms/employee/Employee.route.js";
 import userRoutes from "./modules/setups/userSetups/user/user.route.js";
 import locationRoutes from "./modules/setups/userSetups/location/location.route.js";
 import storeRoutes from "./modules/setups/userSetups/store/store.route.js";
+import vendorRoutes from "./modules/setups/productSetup/vendor/vendor.route.js";
 
 const app = express();
 app.disable("x-powered-by");
 app.use(cors());
 app.use(helmet());
+// bulk route ki body badi hoti hai, is liye isay global 10kb parser se pehle parse karo
+app.use("/api/vendor/bulk-create", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 app.use(hpp());
@@ -34,6 +37,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/location", locationRoutes);
 app.use("/api/store", storeRoutes);
+app.use("/api/vendor", vendorRoutes);
 app.use("/api/department", departmentRoutes);
 app.use("/api/designation", designationRoutes);
 app.use("/api/religion", religionRoutes);
