@@ -8,11 +8,12 @@ export const getNextCode = (lastCode) => {
   return formatCode(lastSeq + 1);
 };
 
-// Bulk entries: har entry ko lagatar agla code do (lastCode ke baad se)
-export const addCodes = (entries, lastCode) => {
+// Bulk entries: har entry ko lagatar agla code do (lastCode ke baad se).
+// field = jis key me code rakhna hai (default "code")
+export const addCodes = (entries, lastCode, field = "code") => {
   let last = lastCode;
   return entries.map((entry) => {
     last = getNextCode(last);
-    return { ...entry, code: last };
+    return { ...entry, [field]: last };
   });
 };
