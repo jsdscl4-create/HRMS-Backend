@@ -16,6 +16,15 @@ export const REFS = {
   subChannel: "SubChannel",
   locality: "Locality",
   territory: "Terrotory",
+  zone: "Zone",
+  group: "Group",
+  region: "Region",
+  city: "City",
+  transporter: "Transporter",
+  distributorOrderBooker: "Ditributor-OrderBooker",
+  distributorZsm: "Ditributor-Zsm",
+  distributor: "Distrbutor",
+  priceList: "PriceList", // abhi PriceList model nahi bana, bante hi populate kar sakte hain
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });
