@@ -8,6 +8,10 @@ export const REFS = {
   store: "stores",
   vendor: "vendors",
   customer: "customers",
+  category: "product-categories",
+  brand: "product-brands",
+  masterSku: "product-masterskus",
+  sku: "products",
   chartOfAccount: "chartofaccounts",
   product: "Product",
   // ye naam model register karte waqt wale naam jese hi hone chahiye

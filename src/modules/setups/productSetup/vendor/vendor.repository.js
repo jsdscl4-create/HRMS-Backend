@@ -24,17 +24,26 @@ export class VendorRepository {
   }
 
   // soft deleted bhi check hote hain kyunke unique index un par bhi laga hai.
-  // db.js me sanitizeFilter on hai jo $in ko $eq me wrap kar deta hai, is liye trusted() zaroori hai
+  // db.js me sanitizeFilter on hai jo $in ko $eq me wrap kar deta hai.
+  // trusted() sirf us value par chalta hai jis par lagao ({ $in } par), poore filter par nahi
   async findExisting({ VendorName = [], ShortCode = [], salesFlowRef = [] }) {
     return await Vendor.find(
-      mongoose.trusted({
+      {
         $or: [
-          { VendorName: { $in: VendorName } },
-          { ShortCode: { $in: ShortCode } },
-          { salesFlowRef: { $in: salesFlowRef } },
+          { VendorName: mongoose.trusted({ $in: VendorName }) },
+          { ShortCode: mongoose.trusted({ $in: ShortCode }) },
+          { salesFlowRef: mongoose.trusted({ $in: salesFlowRef }) },
         ],
-      }),
+      },
       { VendorName: 1, ShortCode: 1, salesFlowRef: 1 },
+    ).lean();
+  }
+
+  // vendor ids ki list se vendors (code ke saath), delete hue vendors nahi
+  async findByIds(ids) {
+    return await Vendor.find(
+      { _id: mongoose.trusted({ $in: ids }), softDelete: false },
+      { code: 1, VendorName: 1 },
     ).lean();
   }
 

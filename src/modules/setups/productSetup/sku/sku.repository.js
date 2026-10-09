@@ -1,0 +1,84 @@
+import mongoose from "mongoose";
+import { Sku } from "./sku.model.js";
+
+export class SkuRepository {
+  async create(data) {
+    const { userId, ...fields } = data;
+    return await Sku.create({ ...fields, createdBy: userId });
+  }
+
+  async insertMany(docs, session) {
+    return await Sku.insertMany(docs, { session, ordered: true });
+  }
+
+  async findById(_id) {
+    return await Sku.findOne({ _id, softDelete: false });
+  }
+
+  // is master sku ka sab se bada code. Delete hue skus bhi gino, taake purana code dobara na mile.
+  // createdAt ke bajaye code se sort: master sku badalne par sku purani createdAt ke saath nayi master sku me aata hai.
+  // numericOrdering se "10000" > "9999" sahi sort hota hai
+  async findLastCode(masterSku, session) {
+    const last = await Sku.findOne({ MasterSKu: masterSku }, { code: 1 })
+      .collation({ locale: "en", numericOrdering: true })
+      .sort({ code: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.code;
+  }
+
+  // rows = [{ MasterSKu, ProductName, salesFlowRef }]. soft deleted bhi check hote hain kyunke unique index un par bhi hai.
+  // salesFlowRef na ho to null se match karte hain (null, field na hone ko bhi match karta hai).
+  // sanitizeFilter on hai, is liye $in wali value par trusted() lagana zaroori hai
+  async findExisting(rows, codeRefs = []) {
+    const or = rows.map(({ MasterSKu, ProductName, salesFlowRef }) => ({
+      MasterSKu,
+      ProductName,
+      salesFlowRef: salesFlowRef ?? null,
+    }));
+    if (codeRefs.length)
+      or.push({ CodeRef: mongoose.trusted({ $in: codeRefs }) });
+    return await Sku.find(
+      { $or: or },
+      { MasterSKu: 1, ProductName: 1, salesFlowRef: 1, CodeRef: 1 },
+    ).lean();
+  }
+
+  async updateById(data) {
+    // client code nahi bhej sakta (validation reject karti hai), service sirf master sku badalne par naya code deti hai
+    const { _id, userId, ...fields } = data;
+    const update = { ...fields, updatedBy: userId };
+    const query = { $set: update };
+
+    // CodeRef undefined ka matlab "ab banta hi nahi", usay null nahi balkay field hi hata do
+    // (sparse unique index null ko bhi index karta hai, is liye null se duplicate error aata)
+    if ("CodeRef" in fields && fields.CodeRef === undefined) {
+      delete update.CodeRef;
+      query.$unset = { CodeRef: "" };
+    }
+
+    return await Sku.findByIdAndUpdate(_id, query, {
+      new: true,
+      runValidators: true,
+    });
+  }
+
+  async deleteById(data) {
+    return await Sku.findByIdAndUpdate(
+      data?._id,
+      {
+        softDelete: true,
+        updatedBy: data?.userId,
+      },
+      { new: true },
+    );
+  }
+
+  async findAll() {
+    return await Sku.find({ softDelete: false })
+      .populate("MasterSKu", "code MasterSkuName mastercode")
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+}
