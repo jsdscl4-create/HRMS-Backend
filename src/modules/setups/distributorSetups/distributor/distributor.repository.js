@@ -1,0 +1,59 @@
+import mongoose from "mongoose";
+import { Distributor } from "./distributor.model.js";
+
+export class DistributorRepository {
+  async create(data, userId) {
+    return await Distributor.create({ ...data, createdBy: userId });
+  }
+
+  async createMany(docs, userId) {
+    return await Distributor.insertMany(
+      docs.map((d) => ({ ...d, createdBy: userId })),
+    );
+  }
+
+  async findById(_id) {
+    return await Distributor.findOne({ _id, softDelete: false });
+  }
+
+  // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
+  async findByNames(names) {
+    return await Distributor.find(
+      { DistrbutorName: mongoose.trusted({ $in: names }) },
+      { DistrbutorName: 1 },
+    ).lean();
+  }
+
+  // sab se aakhri banayi gayi entry ka code (deleted bhi count hoti hai taake code repeat na ho)
+  async findLastCode() {
+    const last = await Distributor.findOne({}, { DistrbutorSystemCode: 1 })
+      .sort({ _id: -1 })
+      .lean();
+    return last?.DistrbutorSystemCode;
+  }
+
+  async updateById(_id, data, userId) {
+    return await Distributor.findByIdAndUpdate(
+      _id,
+      { ...data, updatedBy: userId },
+      { new: true },
+    );
+  }
+
+  async deleteById(_id, userId) {
+    return await Distributor.findByIdAndUpdate(
+      _id,
+      { softDelete: true, updatedBy: userId },
+      { new: true },
+    );
+  }
+
+  async findAll() {
+    return await Distributor.find({ softDelete: false })
+      .populate("OrderBooker", "code OrderBookerName")
+      .populate("Transporter", "code TransporterName")
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+}

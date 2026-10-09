@@ -22,6 +22,67 @@ export const labels = {
 
   alreadyExists: "Already exists",
 
+  zoneCreatedSuccessfully: "Zone created successfully",
+  zoneBulkCreatedSuccessfully: "Zones created successfully",
+  zoneUpdatedSuccessfully: "Zone updated successfully",
+  zoneDeletedSuccessfully: "Zone deleted successfully",
+  zoneNotFound: "Zone not found",
+  zoneFetchedSuccessfully: "Zone fetched successfully",
+
+  groupCreatedSuccessfully: "Group created successfully",
+  groupBulkCreatedSuccessfully: "Groups created successfully",
+  groupUpdatedSuccessfully: "Group updated successfully",
+  groupDeletedSuccessfully: "Group deleted successfully",
+  groupNotFound: "Group not found",
+  groupFetchedSuccessfully: "Group fetched successfully",
+
+  regionCreatedSuccessfully: "Region created successfully",
+  regionBulkCreatedSuccessfully: "Regions created successfully",
+  regionUpdatedSuccessfully: "Region updated successfully",
+  regionDeletedSuccessfully: "Region deleted successfully",
+  regionNotFound: "Region not found",
+  regionFetchedSuccessfully: "Region fetched successfully",
+
+  cityCreatedSuccessfully: "City created successfully",
+  cityBulkCreatedSuccessfully: "Cities created successfully",
+  cityUpdatedSuccessfully: "City updated successfully",
+  cityDeletedSuccessfully: "City deleted successfully",
+  cityNotFound: "City not found",
+  cityFetchedSuccessfully: "City fetched successfully",
+
+  distributorOrderBookerCreatedSuccessfully:
+    "Distributor order booker created successfully",
+  distributorOrderBookerBulkCreatedSuccessfully:
+    "Distributor order bookers created successfully",
+  distributorOrderBookerUpdatedSuccessfully:
+    "Distributor order booker updated successfully",
+  distributorOrderBookerDeletedSuccessfully:
+    "Distributor order booker deleted successfully",
+  distributorOrderBookerNotFound: "Distributor order booker not found",
+  distributorOrderBookerFetchedSuccessfully:
+    "Distributor order booker fetched successfully",
+
+  distributorZsmCreatedSuccessfully: "Distributor ZSM created successfully",
+  distributorZsmBulkCreatedSuccessfully: "Distributor ZSMs created successfully",
+  distributorZsmUpdatedSuccessfully: "Distributor ZSM updated successfully",
+  distributorZsmDeletedSuccessfully: "Distributor ZSM deleted successfully",
+  distributorZsmNotFound: "Distributor ZSM not found",
+  distributorZsmFetchedSuccessfully: "Distributor ZSM fetched successfully",
+
+  transporterCreatedSuccessfully: "Transporter created successfully",
+  transporterBulkCreatedSuccessfully: "Transporters created successfully",
+  transporterUpdatedSuccessfully: "Transporter updated successfully",
+  transporterDeletedSuccessfully: "Transporter deleted successfully",
+  transporterNotFound: "Transporter not found",
+  transporterFetchedSuccessfully: "Transporter fetched successfully",
+
+  distributorCreatedSuccessfully: "Distributor created successfully",
+  distributorBulkCreatedSuccessfully: "Distributors created successfully",
+  distributorUpdatedSuccessfully: "Distributor updated successfully",
+  distributorDeletedSuccessfully: "Distributor deleted successfully",
+  distributorNotFound: "Distributor not found",
+  distributorFetchedSuccessfully: "Distributor fetched successfully",
+
   localityCreatedSuccessfully: "Locality created successfully",
   localityBulkCreatedSuccessfully: "Localities created successfully",
   localityUpdatedSuccessfully: "Locality updated successfully",
