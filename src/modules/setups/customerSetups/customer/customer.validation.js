@@ -18,6 +18,16 @@ const objectId = (label) =>
     .string({ message: `${label} is required!` })
     .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`);
 
+// optional ref field: khali "" ko "bheja hi nahi" samjho, warna 24 hex id honi chahiye
+const optObjectId = (label) => z.preprocess(blank, objectId(label).optional());
+
+// required ref: khali "" ko "bheja hi nahi" samjho taake "is required!" aaye
+const reqObjectId = (label) => z.preprocess(blank, objectId(label));
+
+// dusre models ki _id wali fields
+const requiredRefFields = ["ChannelType", "Chanel", "SubChannel"];
+const refFields = ["Terrotory", "Locality", "Store"];
+
 // sab optional text fields (model ki fields jese hain waise hi naam)
 const textFields = [
   "phone",
@@ -29,11 +39,6 @@ const textFields = [
   "WebSite",
   "ShopOwner",
   "ShopRegisterDate",
-  "Terrotory",
-  "Locality",
-  "ChannelType",
-  "Chanel",
-  "SubChannel",
   "AdvanceTaxApply",
   "Filler",
   "Registered",
@@ -45,7 +50,6 @@ const textFields = [
   "JBP",
   "OwnerCnic",
   "PriceList",
-  "Store",
 ];
 
 const customerShape = {
@@ -54,11 +58,13 @@ const customerShape = {
     blank,
     z.string().trim().toLowerCase().email("Email is invalid").optional(),
   ),
+  // vendors ki _id ki list
   Vendor: z
-    .array(z.string().trim().min(1, "Vendor cannot be empty"), {
-      message: "Vendor must be a list",
-    })
-    .min(1, "At least 1 Vendor is required"),
+    .array(objectId("Vendor"), { message: "Vendor must be a list" })
+    .min(1, "At least 1 Vendor is required")
+    .refine((a) => new Set(a).size === a.length, "Vendor has duplicates"),
+  ...Object.fromEntries(requiredRefFields.map((f) => [f, reqObjectId(f)])),
+  ...Object.fromEntries(refFields.map((f) => [f, optObjectId(f)])),
   ...Object.fromEntries(textFields.map((f) => [f, optStr(f)])),
 };
 
@@ -67,7 +73,13 @@ export const createCustomerSchema = z.object(customerShape).strict();
 // update me jo field bheji wohi badlegi
 export const updateCustomerSchema = z
   .object({ ...customerShape, customerId: objectId("Customer ID") })
-  .partial({ CutomerName: true, Vendor: true })
+  .partial({
+    CutomerName: true,
+    Vendor: true,
+    ChannelType: true,
+    Chanel: true,
+    SubChannel: true,
+  })
   .strict();
 
 export const deleteCustomerSchema = z.object({

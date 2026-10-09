@@ -39,6 +39,13 @@ export class CustomerRepository {
 
   async findAll() {
     return await Customer.find({ softDelete: false })
+      .populate("Terrotory", "code TerrotoryName")
+      .populate("Vendor", "code VendorName")
+      .populate("Locality", "code LocalityName")
+      .populate("ChannelType", "code ChanneTypeName")
+      .populate("Chanel", "code ChanneName")
+      .populate("SubChannel", "code SubChanneName")
+      .populate("Store", "code StoreName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

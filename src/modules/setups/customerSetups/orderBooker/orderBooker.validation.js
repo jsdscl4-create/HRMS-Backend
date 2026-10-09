@@ -22,9 +22,9 @@ const optStr = (label) =>
 
 const orderBookerShape = {
   OrderBookerName: reqStr("Order booker name"),
-  Vendor: reqStr("Vendor"),
+  // vendor ki _id. masterCode backend khud banata hai (vendor code + order booker code)
+  Vendor: objectId("Vendor"),
   salesFlowRef: reqStr("Sales flow ref"),
-  masterCode: reqStr("Master code"),
   PhoneNumber: optStr("Phone number"),
   Cnic: optStr("Cnic"),
   Address: optStr("Address"),
@@ -32,7 +32,7 @@ const orderBookerShape = {
 
 export const createOrderBookerSchema = z.object(orderBookerShape).strict();
 
-// bulk: { entries: [{ OrderBookerName, Vendor, salesFlowRef, masterCode, ... }, ...] }
+// bulk: { entries: [{ OrderBookerName, Vendor, salesFlowRef, ... }, ...] }
 export const bulkCreateOrderBookerSchema = z
   .object({
     entries: z

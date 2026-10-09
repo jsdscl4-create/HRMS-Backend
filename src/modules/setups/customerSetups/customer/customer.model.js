@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 import { REFS } from "../../../../model/user.model.js";
 
 const text = { type: String, trim: true };
+// dusre model ki _id (populate ke liye)
+const ref = (to, required = true) => ({ type: mongoose.Schema.Types.ObjectId, ref: to, required });
 
 const customerSchema = new mongoose.Schema(
   {
@@ -18,12 +20,12 @@ const customerSchema = new mongoose.Schema(
     WebSite: text,
     ShopOwner: text,
     ShopRegisterDate: text,
-    Terrotory: text,
-    Vendor: { type: Array, required: true },
-    Locality: text,
-    ChannelType: text,
-    Chanel: text,
-    SubChannel: text,
+    Terrotory: ref(REFS.territory, true),
+    Vendor: { type: [ref(REFS.vendor)], required: true },
+    Locality: ref(REFS.locality, true),
+    ChannelType: ref(REFS.channelType, true),
+    Chanel: ref(REFS.channel, true),
+    SubChannel: ref(REFS.subChannel, true),
     AdvanceTaxApply: text,
     Filler: text,
     Registered: text,
@@ -35,7 +37,7 @@ const customerSchema = new mongoose.Schema(
     JBP: text,
     OwnerCnic: text,
     PriceList: text,
-    Store: text,
+    Store: ref(REFS.store),
     softDelete: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
   },

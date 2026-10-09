@@ -11,6 +11,9 @@ export const REFS = {
   // ye naam model register karte waqt wale naam jese hi hone chahiye
   channelType: "Channel-Type",
   channel: "Channel",
+  subChannel: "SubChannel",
+  locality: "Locality",
+  territory: "Terrotory",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });
