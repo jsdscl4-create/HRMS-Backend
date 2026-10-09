@@ -1,9 +1,12 @@
 import mongoose from "mongoose";
 import { VendorOpening } from "./vendorOpening.model.js";
+import { REFS } from "../../../../model/user.model.js";
 
 const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
 
-const withCreator = (query) => query.populate("createdBy", "firstname");
+const withCreator = (query) => query.populate("createdBy", "firstname")
+  .populate({ path: "VendorData.Store", model: REFS.store })
+  .populate({ path: "VendorData.Vendor", model: REFS.vendor });
 
 export class VendorOpeningRepository {
   async create(data) {

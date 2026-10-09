@@ -1,12 +1,14 @@
 import mongoose from "mongoose";
 import { ChartOfAccount } from "../../accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { AccountOpening } from "./accountOpening.model.js";
+import { Store } from "../../userSetups/store/store.model.js";
 
 const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
 
 const withDetails = (query) =>
   query
     .populate({ path: "AccountsData.Account", model: ChartOfAccount })
+    .populate({ path: "AccountsData.store", model: Store })
     .populate("createdBy", "firstname");
 
 export class AccountOpeningRepository {

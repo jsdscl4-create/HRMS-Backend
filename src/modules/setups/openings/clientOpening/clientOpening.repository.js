@@ -1,9 +1,12 @@
 import mongoose from "mongoose";
 import { ClientOpening } from "./clientOpening.model.js";
+import { REFS } from "../../../../model/user.model.js";
 
 const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
 
-const withCreator = (query) => query.populate("createdBy", "firstname");
+const withCreator = (query) => query.populate("createdBy", "firstname")
+  .populate({ path: "ClientData.store", model: REFS.store })
+  .populate({ path: "ClientData.Client", model: REFS.customer });
 
 export class ClientOpeningRepository {
   async create(data) {

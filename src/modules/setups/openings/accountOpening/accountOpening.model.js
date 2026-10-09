@@ -11,8 +11,7 @@ const accountLineSchema = new mongoose.Schema(
     },
     Debit: { type: Number, default: 0 },
     Credit: { type: Number, default: 0 },
-    store: { type: String, trim: true },
-    Store: { type: String, trim: true },
+    store: { type: mongoose.Schema.Types.ObjectId, ref: REFS.store },
   },
   { _id: false, id: false, strict: false },
 );
@@ -22,7 +21,7 @@ const accountOpeningSchema = new mongoose.Schema(
     DateStart: { type: String, required: true, trim: true },
     DateEnd: { type: String, required: true, trim: true },
     AccountsData: { type: [accountLineSchema], default: [] },
-    Status: { type: String, required: true, trim: true },
+    Status: { type: String, required: true, enum: ["Open", "false", "closed"] },
     softDelete: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
   },

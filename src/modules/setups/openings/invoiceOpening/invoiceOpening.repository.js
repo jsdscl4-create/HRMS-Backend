@@ -1,9 +1,11 @@
 import mongoose from "mongoose";
 import { InvoiceOpening } from "./invoiceOpening.model.js";
+import { REFS } from "../../../../model/user.model.js";
 
 const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
 
-const withCreator = (query) => query.populate("createdBy", "firstname");
+const withCreator = (query) => query.populate("createdBy", "firstname")
+  .populate({ path: "InvoiceData.Client", model: REFS.customer });
 
 export class InvoiceOpeningRepository {
   async create(data) {
@@ -70,5 +72,14 @@ export class InvoiceOpeningRepository {
     return await withCreator(
       InvoiceOpening.find(notDeleted).sort({ _id: -1 }),
     ).lean();
+  }
+
+  async findInvoiceLines(excludeId) {
+    const filter = { ...notDeleted };
+    if (excludeId) {
+      filter._id = mongoose.trusted({ $ne: excludeId });
+    }
+    const records = await InvoiceOpening.find(filter, { InvoiceData: 1 }).lean();
+    return records.flatMap((record) => record.InvoiceData || []);
   }
 }

@@ -36,34 +36,56 @@ const dateRange = {
   DateEnd: z.string().trim().min(1, "DateEnd is required!"),
 };
 
-export const createAccountOpeningSchema = z.object({
-  ...dateRange,
-  AccountsData: z.array(accountLineSchema),
-  Status: z.string().trim().min(1, "Status is required!"),
-});
+const dateRangeRule = (data, ctx) => {
+  const start = new Date(data.DateStart);
+  const end = new Date(data.DateEnd);
+  if (
+    Number.isFinite(start.getTime()) &&
+    Number.isFinite(end.getTime()) &&
+    end <= start
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["DateEnd"],
+      message: "DateEnd must be greater than DateStart!",
+    });
+  }
+};
 
-export const updateAccountOpeningSchema = z.object({
-  accountOpeningId: objectId("Account opening id is required!"),
-  ...dateRange,
-  AccountsData: z.array(accountLineSchema),
-  Status: z.string().trim().min(1, "Status is required!").optional(),
-});
+export const createAccountOpeningSchema = z
+  .object({
+    ...dateRange,
+    AccountsData: z.array(accountLineSchema),
+    Status: z.string().trim().min(1, "Status is required!"),
+  })
+  .superRefine(dateRangeRule);
+
+export const updateAccountOpeningSchema = z
+  .object({
+    accountOpeningId: objectId("Account opening id is required!"),
+    ...dateRange,
+    AccountsData: z.array(accountLineSchema),
+    Status: z.string().trim().min(1, "Status is required!").optional(),
+  })
+  .superRefine(dateRangeRule);
 
 export const deleteAccountOpeningSchema = z.object({
   accountOpeningId: objectId("Account opening id is required!"),
 });
 
-export const saveSundryCreditorAccountOpeningSchema = z.object({
-  ...dateRange,
-  Account: objectId("Account is required!", "Invalid account id!"),
-  StoreBalances: z.array(
-    z
-      .object({
-        store: z.string().trim().optional(),
-        Store: z.string().trim().optional(),
-        Debit: z.coerce.number().optional(),
-        Credit: z.coerce.number().optional(),
-      })
-      .passthrough(),
-  ),
-});
+export const saveSundryCreditorAccountOpeningSchema = z
+  .object({
+    ...dateRange,
+    Account: objectId("Account is required!", "Invalid account id!"),
+    StoreBalances: z.array(
+      z
+        .object({
+          store: z.string().trim().optional(),
+          Store: z.string().trim().optional(),
+          Debit: z.coerce.number().optional(),
+          Credit: z.coerce.number().optional(),
+        })
+        .passthrough(),
+    ),
+  })
+  .superRefine(dateRangeRule);

@@ -40,16 +40,56 @@ const dateRange = {
   DateEnd: z.string().trim().min(1, "DateEnd is required!"),
 };
 
-export const createInvoiceOpeningSchema = z.object({
-  ...dateRange,
-  InvoiceData: z.array(invoiceLineSchema),
-});
+const invoiceKey = (value) => String(value ?? "").trim().toLowerCase();
 
-export const updateInvoiceOpeningSchema = z.object({
-  invoiceOpeningId: objectId("Invoice opening id is required!"),
-  ...dateRange,
-  InvoiceData: z.array(invoiceLineSchema),
-});
+const dateRangeRule = (data, ctx) => {
+  const start = new Date(data.DateStart);
+  const end = new Date(data.DateEnd);
+  if (
+    Number.isFinite(start.getTime()) &&
+    Number.isFinite(end.getTime()) &&
+    end <= start
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["DateEnd"],
+      message: "DateEnd must be greater than DateStart!",
+    });
+  }
+};
+
+const uniqueInvoiceRule = (data, ctx) => {
+  dateRangeRule(data, ctx);
+  const seen = new Set();
+  (data.InvoiceData || []).forEach((row, index) => {
+    const key = invoiceKey(row?.Invoice);
+    if (!key) return;
+    if (seen.has(key)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["InvoiceData", index, "Invoice"],
+        message: "Invoice already exists!",
+      });
+      return;
+    }
+    seen.add(key);
+  });
+};
+
+export const createInvoiceOpeningSchema = z
+  .object({
+    ...dateRange,
+    InvoiceData: z.array(invoiceLineSchema),
+  })
+  .superRefine(uniqueInvoiceRule);
+
+export const updateInvoiceOpeningSchema = z
+  .object({
+    invoiceOpeningId: objectId("Invoice opening id is required!"),
+    ...dateRange,
+    InvoiceData: z.array(invoiceLineSchema),
+  })
+  .superRefine(uniqueInvoiceRule);
 
 export const deleteInvoiceOpeningSchema = z.object({
   invoiceOpeningId: objectId("Invoice opening id is required!"),

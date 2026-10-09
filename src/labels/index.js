@@ -274,6 +274,7 @@ export const labels = {
   invoiceOpeningUpdatedSuccessfully: "Invoice opening updated successfully",
   invoiceOpeningDeletedSuccessfully: "Invoice opening deleted successfully",
   invoiceOpeningNotFound: "Invoice opening not found",
+  invoiceOpeningInvoiceDuplicate: "Invoice already exists",
   invoiceOpeningFetchedSuccessfully: "Invoice opening fetched successfully",
   invoiceOpeningRemainingFetchedSuccessfully:
     "Remaining opening invoices fetched successfully",
