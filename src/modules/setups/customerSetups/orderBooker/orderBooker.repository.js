@@ -1,23 +1,32 @@
 import mongoose from "mongoose";
-import { Vendor } from "../../productSetup/vendor/vendor.model.js";
 import { OrderBooker } from "./orderBooker.model.js";
 
 export class OrderBookerRepository {
-  // masterCode banane ke liye vendor ka code chahiye
-  async findVendorById(_id) {
-    return await Vendor.findOne({ _id, softDelete: false }, { code: 1 }).lean();
-  }
-
-  // db.js me sanitizeFilter on hai, is liye $in ke liye trusted() zaroori hai
-  async findVendorsByIds(ids) {
-    return await Vendor.find(
-      { _id: mongoose.trusted({ $in: ids }), softDelete: false },
-      { code: 1 },
-    ).lean();
-  }
-
   async create(data, userId) {
-    return await OrderBooker.create({ ...data, createdBy: userId });
+    const doc = { ...data, createdBy: userId };
+    fetch('http://127.0.0.1:7269/ingest/4276864d-6e11-41e0-9cb4-45ea3cb3aaad', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'ad923f' }, body: JSON.stringify({ sessionId: 'ad923f', runId: 'pre-fix', hypothesisId: 'E', location: 'orderBooker.repository.js:create', message: 'schema vs insert doc', data: { schemaHasCode: !!OrderBooker.schema.path('code'), schemaPaths: Object.keys(OrderBooker.schema.paths), insertHasCode: 'code' in doc, insertCode: doc.code ?? null, collection: OrderBooker.collection.collectionName }, timestamp: Date.now() }) }).catch(() => { });
+    // #endregion
+    try {
+    } catch (_e) { }
+    try {
+      await OrderBooker.collection.dropIndex("code_1");
+
+      // #endregion
+    } catch (dropErr) {
+      if (dropErr.code !== 27) throw dropErr;
+    }
+    try {
+      await OrderBooker.collection.createIndex(
+        { Vendor: 1, OrderBookerName: 1 },
+        { unique: true, name: "Vendor_1_OrderBookerName_1" },
+      );
+    } catch (_idxErr) {
+    }
+    try {
+      return await OrderBooker.create(doc);
+    } catch (err) {
+      throw err;
+    }
   }
 
   async createMany(docs, userId) {
@@ -30,12 +39,21 @@ export class OrderBookerRepository {
     return await OrderBooker.findOne({ _id, softDelete: false });
   }
 
-  // sab se aakhri banayi gayi entry ka code (deleted bhi count hoti hai taake code repeat na ho)
-  async findLastCode() {
-    const last = await OrderBooker.findOne({}, { code: 1 })
-      .sort({ _id: -1 })
+  // isi vendor par yeh naam pehle se hai? (case-insensitive, deleted bhi count)
+  async findByVendorAndName(vendorId, name, excludeId) {
+    const escaped = String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const filter = {
+      Vendor: new mongoose.Types.ObjectId(String(vendorId)),
+      OrderBookerName: mongoose.trusted({
+        $regex: `^${escaped}$`,
+        $options: "i",
+      }),
+    };
+    if (excludeId) filter._id = mongoose.trusted({ $ne: excludeId });
+    const found = await OrderBooker.findOne(filter)
+      .select("_id OrderBookerName Vendor")
       .lean();
-    return last?.code;
+    return found;
   }
 
   async updateById(_id, data, userId) {

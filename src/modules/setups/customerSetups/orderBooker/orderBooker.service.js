@@ -1,52 +1,75 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
-import { buildMasterCode } from "../../../../utils/masterCode.js";
-import { addCodes, getNextCode } from "../../../../utils/nextCode.js";
+import { generateOrderBookerCode } from "../../../../utils/orderBookerCode.js";
 import { OrderBookerRepository } from "./orderBooker.repository.js";
 
 const orderBookerRepository = new OrderBookerRepository();
 
-const getVendorOrThrow = async (vendorId) => {
-  const vendor = await orderBookerRepository.findVendorById(vendorId);
-  if (!vendor) throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
-  return vendor;
-};
-
 export const createOrderBookerService = async (data, userId) => {
-  const vendor = await getVendorOrThrow(data.Vendor);
-  const lastCode = await orderBookerRepository.findLastCode();
-  const code = getNextCode(lastCode);
-  const masterCode = buildMasterCode(vendor.code, code);
-  return await orderBookerRepository.create(
-    { ...data, code, masterCode },
-    userId,
+  const existing = await orderBookerRepository.findByVendorAndName(
+    data.Vendor,
+    data.OrderBookerName,
   );
+  // #region agent log
+  fetch('http://127.0.0.1:7269/ingest/4276864d-6e11-41e0-9cb4-45ea3cb3aaad', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'ad923f' }, body: JSON.stringify({ sessionId: 'ad923f', runId: 'name-unique', hypothesisId: 'N', location: 'orderBooker.service.js:create', message: 'vendor+name duplicate check', data: { vendorId: String(data.Vendor), name: data.OrderBookerName, exists: !!existing }, timestamp: Date.now() }) }).catch(() => { });
+  // #endregion
+  if (existing)
+    throw new AppError(
+      HTTP_STATUS.CONFLICT,
+      `${labels.alreadyExists}: ${data.OrderBookerName}`,
+    );
+  // VendorCode / OrderBookerCode / MasterCode server generate karta hai
+  const codes = await generateOrderBookerCode(data.Vendor);
+  const payload = { ...data, ...codes };
+  return await orderBookerRepository.create(payload, userId);
 };
 
 export const bulkCreateOrderBookerService = async (data, userId) => {
-  const vendorIds = [...new Set(data.entries.map((e) => e.Vendor))];
-  const vendors = await orderBookerRepository.findVendorsByIds(vendorIds);
-  const vendorCodes = new Map(vendors.map((v) => [String(v._id), v.code]));
-  if (vendorCodes.size !== vendorIds.length)
-    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
-
-  const lastCode = await orderBookerRepository.findLastCode();
-  const docs = addCodes(data.entries, lastCode).map((d) => ({
-    ...d,
-    masterCode: buildMasterCode(vendorCodes.get(d.Vendor), d.code),
-  }));
+  for (const entry of data.entries) {
+    const existing = await orderBookerRepository.findByVendorAndName(
+      entry.Vendor,
+      entry.OrderBookerName,
+    );
+    if (existing)
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        `${labels.alreadyExists}: ${entry.OrderBookerName}`,
+      );
+  }
+  const docs = [];
+  for (const entry of data.entries) {
+    const codes = await generateOrderBookerCode(entry.Vendor);
+    docs.push({ ...entry, ...codes });
+  }
   return await orderBookerRepository.createMany(docs, userId);
 };
 
 export const updateOrderBookerService = async (data, userId) => {
-  const { orderBookerId, ...fields } = data;
+  const {
+    orderBookerId,
+    Vendor,
+    VendorCode,
+    OrderBookerCode,
+    MasterCode,
+    code,
+    masterCode,
+    ...fields
+  } = data;
   const record = await orderBookerRepository.findById(orderBookerId);
   if (!record)
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
-  if (fields.Vendor) {
-    const vendor = await getVendorOrThrow(fields.Vendor);
-    fields.masterCode = buildMasterCode(vendor.code, record.code);
+  if (fields.OrderBookerName) {
+    const existing = await orderBookerRepository.findByVendorAndName(
+      record.Vendor,
+      fields.OrderBookerName,
+      record._id,
+    );
+    if (existing)
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        `${labels.alreadyExists}: ${fields.OrderBookerName}`,
+      );
   }
   return await orderBookerRepository.updateById(orderBookerId, fields, userId);
 };
