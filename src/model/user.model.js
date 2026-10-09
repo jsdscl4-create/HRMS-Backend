@@ -8,6 +8,9 @@ export const REFS = {
   store: "stores",
   vendor: "vendors",
   chartOfAccount: "chartofaccounts",
+  // ye naam model register karte waqt wale naam jese hi hone chahiye
+  channelType: "Channel-Type",
+  channel: "Channel",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });
