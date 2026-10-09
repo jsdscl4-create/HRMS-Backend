@@ -20,6 +20,14 @@ export const labels = {
   storeNotFound: "Store not found",
   storeFetchedSuccessfully: "Store fetched successfully",
 
+  vendorCreatedSuccessfully: "Vendor created successfully",
+  vendorUpdatedSuccessfully: "Vendor updated successfully",
+  vendorDeletedSuccessfully: "Vendor deleted successfully",
+  vendorNotFound: "Vendor not found",
+  vendorFetchedSuccessfully: "Vendor fetched successfully",
+  vendorsBulkCreatedSuccessfully: "Vendors created successfully",
+  vendorAlreadyExists: "Vendor already exists",
+
   departmentCreatedSuccessfully: "Department created successfully",
   departmentUpdatedSuccessfully: "Department updated successfully",
   departmentDeletedSuccessfully: "Department deleted successfully",
