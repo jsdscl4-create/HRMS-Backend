@@ -19,6 +19,8 @@ import companyPolicyRoutes from "./modules/hrms/companyPolicy/companyPolicy.rout
 import leaveTypeRoutes from "./modules/hrms/leaveType/leaveType.route.js";
 import employeeRoutes from "./modules/hrms/employee/Employee.route.js";
 import userRoutes from "./modules/setups/userSetups/user/user.route.js";
+import chartOfAccountRoutes from "./modules/setups/accountSetups/chartOfAccount/chartOfAccount.route.js";
+import chqBookRoutes from "./modules/setups/accountSetups/chqBook/chqBook.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -40,6 +42,8 @@ app.use("/api/earning-code", earningDeductionCodeRoutes);
 app.use("/api/company-policy-routes", companyPolicyRoutes);
 app.use("/api/leave-type", leaveTypeRoutes);
 app.use("/api/employee", employeeRoutes);
+app.use("/api/chart-of-account", chartOfAccountRoutes);
+app.use("/api/chq-book", chqBookRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
