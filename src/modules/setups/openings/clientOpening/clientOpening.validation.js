@@ -44,18 +44,38 @@ const dateRange = {
   DateEnd: z.string().trim().min(1, "DateEnd is required!"),
 };
 
+const dateRangeRule = (data, ctx) => {
+  const start = new Date(data.DateStart);
+  const end = new Date(data.DateEnd);
+  if (
+    Number.isFinite(start.getTime()) &&
+    Number.isFinite(end.getTime()) &&
+    end <= start
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["DateEnd"],
+      message: "DateEnd must be greater than DateStart!",
+    });
+  }
+};
+
 const openingBody = {
   ...dateRange,
   ClientData: z.array(clientLineSchema),
   Status: z.string().trim().min(1, "Status is required!"),
 };
 
-export const createClientOpeningSchema = z.object(openingBody);
+export const createClientOpeningSchema = z
+  .object(openingBody)
+  .superRefine(dateRangeRule);
 
-export const updateClientOpeningSchema = z.object({
-  clientOpeningId: objectId("Client opening id is required!"),
-  ...openingBody,
-});
+export const updateClientOpeningSchema = z
+  .object({
+    clientOpeningId: objectId("Client opening id is required!"),
+    ...openingBody,
+  })
+  .superRefine(dateRangeRule);
 
 export const deleteClientOpeningSchema = z.object({
   clientOpeningId: objectId("Client opening id is required!"),

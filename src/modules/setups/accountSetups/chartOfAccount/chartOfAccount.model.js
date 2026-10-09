@@ -9,7 +9,7 @@ const parentAccount = {
 const chartOfAccountSchema = new mongoose.Schema(
   {
     AccountCode: { type: String, required: true, unique: true, trim: true },
-    AccountName: { type: String, required: true, trim: true },
+    AccountName: { type: String, required: true, trim: true, },
     Stage: { type: String, required: true, enum: ["1", "2", "3", "4"] },
     Stage1: parentAccount,
     Stage2: parentAccount,

@@ -31,6 +31,39 @@ export const buildInvoiceLines = (rows = []) =>
     })
     .filter(Boolean);
 
+const invoiceKey = (value) => String(value ?? "").trim().toLowerCase();
+
+const assertUniqueInvoices = async (lines, excludeId) => {
+  const seen = new Set();
+  for (const row of lines) {
+    const key = invoiceKey(row?.Invoice);
+    if (!key) continue;
+    if (seen.has(key)) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.invoiceOpeningInvoiceDuplicate,
+      );
+    }
+    seen.add(key);
+  }
+
+  const used = await invoiceOpeningRepository.findInvoiceLines(excludeId);
+  const usedKeys = new Set(
+    used.map((row) => invoiceKey(row?.Invoice)).filter(Boolean),
+  );
+  if (
+    lines.some((row) => {
+      const key = invoiceKey(row?.Invoice);
+      return key && usedKeys.has(key);
+    })
+  ) {
+    throw new AppError(
+      HTTP_STATUS.CONFLICT,
+      labels.invoiceOpeningInvoiceDuplicate,
+    );
+  }
+};
+
 export const createInvoiceOpeningService = async (data, userId) => {
   const lines = buildInvoiceLines(data.InvoiceData);
   const existing = await invoiceOpeningRepository.findActiveByDateRange(
@@ -39,6 +72,7 @@ export const createInvoiceOpeningService = async (data, userId) => {
   );
 
   if (existing) {
+    await assertUniqueInvoices(lines);
     await invoiceOpeningRepository.appendInvoices({
       _id: existing._id,
       InvoiceData: lines,
@@ -47,6 +81,8 @@ export const createInvoiceOpeningService = async (data, userId) => {
     const record = await invoiceOpeningRepository.findDetailedById(existing._id);
     return { record, created: false };
   }
+
+  await assertUniqueInvoices(lines);
 
   const created = await invoiceOpeningRepository.create({
     ...data,
@@ -60,9 +96,11 @@ export const createInvoiceOpeningService = async (data, userId) => {
 export const updateInvoiceOpeningService = async (data, userId) => {
   const { invoiceOpeningId } = data;
   await loadRecord(invoiceOpeningId);
+  const lines = buildInvoiceLines(data.InvoiceData);
+  await assertUniqueInvoices(lines, invoiceOpeningId);
   await invoiceOpeningRepository.updateById({
     ...data,
-    InvoiceData: buildInvoiceLines(data.InvoiceData),
+    InvoiceData: lines,
     _id: invoiceOpeningId,
     userId,
   });

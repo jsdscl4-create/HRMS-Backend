@@ -28,24 +28,46 @@ const dateRange = {
   DateEnd: z.string().trim().min(1, "DateEnd is required!"),
 };
 
+const dateRangeRule = (data, ctx) => {
+  const start = new Date(data.DateStart);
+  const end = new Date(data.DateEnd);
+  if (
+    Number.isFinite(start.getTime()) &&
+    Number.isFinite(end.getTime()) &&
+    end <= start
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["DateEnd"],
+      message: "DateEnd must be greater than DateStart!",
+    });
+  }
+};
+
 const inventoryBody = {
   ...dateRange,
   InvoetoryData: z.array(inventoryLineSchema),
   Status: z.string().trim().min(1, "Status is required!"),
 };
 
-export const createOpeningInventorySchema = z.object(inventoryBody);
+export const createOpeningInventorySchema = z
+  .object(inventoryBody)
+  .superRefine(dateRangeRule);
 
-export const updateOpeningInventorySchema = z.object({
-  openingInventoryId: objectId("Opening inventory id is required!"),
-  ...inventoryBody,
-});
+export const updateOpeningInventorySchema = z
+  .object({
+    openingInventoryId: objectId("Opening inventory id is required!"),
+    ...inventoryBody,
+  })
+  .superRefine(dateRangeRule);
 
 export const deleteOpeningInventorySchema = z.object({
   openingInventoryId: objectId("Opening inventory id is required!"),
 });
 
-export const deleteOpeningInventoryYearSchema = z.object(dateRange);
+export const deleteOpeningInventoryYearSchema = z
+  .object(dateRange)
+  .superRefine(dateRangeRule);
 
 export const updateOpeningInventoryStatusSchema = z.object({
   openingInventoryId: objectId("Opening inventory id is required!"),

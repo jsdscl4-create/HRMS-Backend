@@ -1,12 +1,15 @@
 import mongoose from "mongoose";
 import { Product } from "../../../../model/product.model.js";
 import { OpeningInventory } from "./openingInventory.model.js";
+import { REFS } from "../../../../model/user.model.js";
 
 const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
 
 const withDetails = (query) =>
   query
     .populate({ path: "InvoetoryData.product", model: Product })
+    .populate({ path: "InvoetoryData.Location", model: REFS.location })
+    .populate({ path: "InvoetoryData.Store", model: REFS.store })
     .populate("createdBy", "firstname");
 
 export class OpeningInventoryRepository {
