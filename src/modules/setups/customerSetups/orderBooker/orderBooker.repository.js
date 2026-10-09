@@ -4,8 +4,6 @@ import { OrderBooker } from "./orderBooker.model.js";
 export class OrderBookerRepository {
   async create(data, userId) {
     const doc = { ...data, createdBy: userId };
-    fetch('http://127.0.0.1:7269/ingest/4276864d-6e11-41e0-9cb4-45ea3cb3aaad', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'ad923f' }, body: JSON.stringify({ sessionId: 'ad923f', runId: 'pre-fix', hypothesisId: 'E', location: 'orderBooker.repository.js:create', message: 'schema vs insert doc', data: { schemaHasCode: !!OrderBooker.schema.path('code'), schemaPaths: Object.keys(OrderBooker.schema.paths), insertHasCode: 'code' in doc, insertCode: doc.code ?? null, collection: OrderBooker.collection.collectionName }, timestamp: Date.now() }) }).catch(() => { });
-    // #endregion
     try {
     } catch (_e) { }
     try {
