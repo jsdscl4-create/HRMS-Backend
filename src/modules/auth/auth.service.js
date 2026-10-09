@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from "../../constants/httpStatus.js";
+import { AppError } from "../../errors/AppError.js";
 import { labels } from "../../labels/index.js";
 import { generateRefreshToken, generateToken } from "../../utils/jwt.js";
 import { AuthRepository } from "./auth.repository.js";
@@ -10,7 +11,7 @@ export const loginService = async (data) => {
   const { firstname, password } = data;
   const user = await authRepository.findOne(firstname);
   if (!user) throw new AppError(HTTP_STATUS.NOT_FOUND, labels.userNotFound);
-  const passwordMatch = bcrypt.compare(password, user.password);
+  const passwordMatch = await bcrypt.compare(password, user.password);
   if (!passwordMatch)
     throw new AppError(HTTP_STATUS.UNAUTHORIZED, labels.invalidPassword);
   let tokenPayload = {
