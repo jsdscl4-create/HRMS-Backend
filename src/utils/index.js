@@ -59,3 +59,8 @@ export const buildOpeningBalances = (employee, sent = [], userId) => {
 
 export const cleanName = (value) =>
   String(value ?? "").trim().replace(/\s+/g, " ");
+
+// bulk entries me ek hi naam do dafa na ho (Ali / ali same maane jayenge)
+export const hasDuplicates = (names = []) =>
+  new Set(names.map((n) => String(n).trim().toLowerCase())).size !==
+  names.length;

@@ -4,7 +4,6 @@ export const EMPLOYEE_CODE_PREFIX = "EP-";
 
 export const formatEmployeeCode = (seq) =>
   `${EMPLOYEE_CODE_PREFIX}${String(seq).padStart(3, "0")}`;
-
 export const getNextSequence = async (key, session) => {
   const counter = await EmployeeCode.findOneAndUpdate(
     { _id: key },
