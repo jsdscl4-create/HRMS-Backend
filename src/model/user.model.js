@@ -8,6 +8,7 @@ export const REFS = {
   store: "stores",
   vendor: "vendors",
   chartOfAccount: "chartofaccounts",
+  product: "Product",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });

@@ -94,4 +94,26 @@ export const labels = {
   chqBookChequeStatusUpdatedSuccessfully: "Cheque status updated successfully",
   chqBookOpenFetchedSuccessfully: "Open cheque books fetched successfully",
   chqBookLastFetchedSuccessfully: "Last cheque book fetched successfully",
+
+  openingInventoryCreatedSuccessfully: "Opening inventory created successfully",
+  openingInventoryAppendedSuccessfully:
+    "Opening inventory updated on the existing year",
+  openingInventoryUpdatedSuccessfully: "Opening inventory updated successfully",
+  openingInventoryDeletedSuccessfully: "Opening inventory deleted successfully",
+  openingInventoryYearDeletedSuccessfully:
+    "Opening inventory year deleted successfully",
+  openingInventoryStatusUpdatedSuccessfully:
+    "Opening inventory status updated successfully",
+  openingInventoryNotFound: "Opening inventory not found",
+  openingInventoryFetchedSuccessfully: "Opening inventory fetched successfully",
+  openingInventoryYearsFetchedSuccessfully:
+    "Opening inventory years fetched successfully",
+
+  accountOpeningCreatedSuccessfully: "Account opening created successfully",
+  accountOpeningUpdatedSuccessfully: "Account opening updated successfully",
+  accountOpeningDeletedSuccessfully: "Account opening deleted successfully",
+  accountOpeningNotFound: "Account opening not found",
+  accountOpeningFetchedSuccessfully: "Account opening fetched successfully",
+  accountOpeningSundrySavedSuccessfully:
+    "Sundry creditor account opening saved successfully",
 };
