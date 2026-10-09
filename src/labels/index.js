@@ -205,4 +205,77 @@ export const labels = {
   employeeUpdatedSuccessfully: "Employee updated successfully",
   employeeDeletedSuccessfully: "Employee deleted successfully",
   employeeFetchedSuccessfully: "Employee fetched successfully",
+
+  chartOfAccountCreatedSuccessfully: "Chart of account created successfully",
+  chartOfAccountUpdatedSuccessfully: "Chart of account updated successfully",
+  chartOfAccountDeletedSuccessfully: "Chart of account deleted successfully",
+  chartOfAccountNotFound: "Chart of account not found",
+  chartOfAccountFetchedSuccessfully: "Chart of account fetched successfully",
+  chartOfAccountStage4FetchedSuccessfully:
+    "Stage 4 accounts fetched successfully",
+  chartOfAccountStage1NotFound: "Stage 1 account not found",
+  chartOfAccountStage2NotFound: "Stage 2 account not found",
+  chartOfAccountStage3NotFound: "Stage 3 account not found",
+  chartOfAccountStageMismatch: "Account stage hierarchy does not match",
+  chartOfAccountCodeLimitReached: "Account code limit reached",
+
+  chqBookCreatedSuccessfully: "Cheque book created successfully",
+  chqBookUpdatedSuccessfully: "Cheque book updated successfully",
+  chqBookDeletedSuccessfully: "Cheque book deleted successfully",
+  chqBookNotFound: "Cheque book not found",
+  chqBookFetchedSuccessfully: "Cheque book fetched successfully",
+  chqBookBankNotFound: "Bank account not found",
+  chqBookAlreadyCreated: "Cheque book is already created",
+  chqBookChequesAddedSuccessfully: "Cheques added successfully",
+  chqBookChequeNotFound: "No matching cheques found",
+  chqBookChequeStatusUpdatedSuccessfully: "Cheque status updated successfully",
+  chqBookOpenFetchedSuccessfully: "Open cheque books fetched successfully",
+  chqBookLastFetchedSuccessfully: "Last cheque book fetched successfully",
+
+  openingInventoryCreatedSuccessfully: "Opening inventory created successfully",
+  openingInventoryAppendedSuccessfully:
+    "Opening inventory updated on the existing year",
+  openingInventoryUpdatedSuccessfully: "Opening inventory updated successfully",
+  openingInventoryDeletedSuccessfully: "Opening inventory deleted successfully",
+  openingInventoryYearDeletedSuccessfully:
+    "Opening inventory year deleted successfully",
+  openingInventoryStatusUpdatedSuccessfully:
+    "Opening inventory status updated successfully",
+  openingInventoryNotFound: "Opening inventory not found",
+  openingInventoryFetchedSuccessfully: "Opening inventory fetched successfully",
+  openingInventoryYearsFetchedSuccessfully:
+    "Opening inventory years fetched successfully",
+
+  accountOpeningCreatedSuccessfully: "Account opening created successfully",
+  accountOpeningUpdatedSuccessfully: "Account opening updated successfully",
+  accountOpeningDeletedSuccessfully: "Account opening deleted successfully",
+  accountOpeningNotFound: "Account opening not found",
+  accountOpeningFetchedSuccessfully: "Account opening fetched successfully",
+  accountOpeningSundrySavedSuccessfully:
+    "Sundry creditor account opening saved successfully",
+
+  vendorOpeningCreatedSuccessfully: "Vendor opening created successfully",
+  vendorOpeningUpdatedSuccessfully: "Vendor opening updated successfully",
+  vendorOpeningDeletedSuccessfully: "Vendor opening deleted successfully",
+  vendorOpeningNotFound: "Vendor opening not found",
+  vendorOpeningFetchedSuccessfully: "Vendor opening fetched successfully",
+
+  clientOpeningCreatedSuccessfully: "Client opening created successfully",
+  clientOpeningAppendedSuccessfully:
+    "Client opening updated on the existing year",
+  clientOpeningUpdatedSuccessfully: "Client opening updated successfully",
+  clientOpeningDeletedSuccessfully: "Client opening deleted successfully",
+  clientOpeningNotFound: "Client opening not found",
+  clientOpeningFetchedSuccessfully: "Client opening fetched successfully",
+
+  invoiceOpeningCreatedSuccessfully: "Invoice opening created successfully",
+  invoiceOpeningAppendedSuccessfully:
+    "Invoice opening updated on the existing year",
+  invoiceOpeningUpdatedSuccessfully: "Invoice opening updated successfully",
+  invoiceOpeningDeletedSuccessfully: "Invoice opening deleted successfully",
+  invoiceOpeningNotFound: "Invoice opening not found",
+  invoiceOpeningInvoiceDuplicate: "Invoice already exists",
+  invoiceOpeningFetchedSuccessfully: "Invoice opening fetched successfully",
+  invoiceOpeningRemainingFetchedSuccessfully:
+    "Remaining opening invoices fetched successfully",
 };

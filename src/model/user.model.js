@@ -7,7 +7,9 @@ export const REFS = {
   location: "locations",
   store: "stores",
   vendor: "vendors",
+  customer: "customers",
   chartOfAccount: "chartofaccounts",
+  product: "Product",
   // ye naam model register karte waqt wale naam jese hi hone chahiye
   channelType: "Channel-Type",
   channel: "Channel",
