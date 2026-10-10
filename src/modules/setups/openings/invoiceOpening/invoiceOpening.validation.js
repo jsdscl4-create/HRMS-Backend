@@ -79,7 +79,9 @@ const uniqueInvoiceRule = (data, ctx) => {
 export const createInvoiceOpeningSchema = z
   .object({
     ...dateRange,
-    InvoiceData: z.array(invoiceLineSchema),
+    InvoiceData: z
+      .array(invoiceLineSchema, { message: "InvoiceData is required!" })
+      .min(1, "InvoiceData is required!"),
   })
   .superRefine(uniqueInvoiceRule);
 
@@ -87,7 +89,9 @@ export const updateInvoiceOpeningSchema = z
   .object({
     invoiceOpeningId: objectId("Invoice opening id is required!"),
     ...dateRange,
-    InvoiceData: z.array(invoiceLineSchema),
+    InvoiceData: z
+      .array(invoiceLineSchema, { message: "InvoiceData is required!" })
+      .min(1, "InvoiceData is required!"),
   })
   .superRefine(uniqueInvoiceRule);
 
