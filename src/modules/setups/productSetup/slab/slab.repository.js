@@ -1,0 +1,45 @@
+import { Slab } from "./slab.model.js";
+
+export class SlabRepository {
+  async create(data) {
+    const { userId, ...fields } = data;
+    return await Slab.create({ ...fields, createdBy: userId });
+  }
+
+  async findById(_id) {
+    return await Slab.findOne({ _id, softDelete: false });
+  }
+
+  // is price list ka chalta hua (delete na hua) slab
+  async findByPriceList(priceList) {
+    return await Slab.findOne({ priceList, softDelete: false }).lean();
+  }
+
+  async updateById(data) {
+    const { _id, userId, ...fields } = data;
+    return await Slab.findByIdAndUpdate(
+      _id,
+      { ...fields, updatedBy: userId },
+      { new: true, runValidators: true },
+    );
+  }
+
+  async deleteById(data) {
+    return await Slab.findByIdAndUpdate(
+      data?._id,
+      {
+        softDelete: true,
+        updatedBy: data?.userId,
+      },
+      { new: true },
+    );
+  }
+
+  // priceList populate nahi kiya: PriceList model abhi register nahi, populate crash karta hai
+  async findAll() {
+    return await Slab.find({ softDelete: false })
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+}
