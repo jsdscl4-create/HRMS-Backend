@@ -55,7 +55,9 @@ const dateRangeRule = (data, ctx) => {
 export const createAccountOpeningSchema = z
   .object({
     ...dateRange,
-    AccountsData: z.array(accountLineSchema),
+    AccountsData: z
+      .array(accountLineSchema, { message: "AccountsData is required!" })
+      .min(1, "AccountsData is required!"),
     Status: z.string().trim().min(1, "Status is required!"),
   })
   .superRefine(dateRangeRule);
@@ -64,7 +66,9 @@ export const updateAccountOpeningSchema = z
   .object({
     accountOpeningId: objectId("Account opening id is required!"),
     ...dateRange,
-    AccountsData: z.array(accountLineSchema),
+    AccountsData: z
+      .array(accountLineSchema, { message: "AccountsData is required!" })
+      .min(1, "AccountsData is required!"),
     Status: z.string().trim().min(1, "Status is required!").optional(),
   })
   .superRefine(dateRangeRule);
@@ -77,15 +81,18 @@ export const saveSundryCreditorAccountOpeningSchema = z
   .object({
     ...dateRange,
     Account: objectId("Account is required!", "Invalid account id!"),
-    StoreBalances: z.array(
-      z
-        .object({
-          store: z.string().trim().optional(),
-          Store: z.string().trim().optional(),
-          Debit: z.coerce.number().optional(),
-          Credit: z.coerce.number().optional(),
-        })
-        .passthrough(),
-    ),
+    StoreBalances: z
+      .array(
+        z
+          .object({
+            store: z.string().trim().optional(),
+            Store: z.string().trim().optional(),
+            Debit: z.coerce.number().optional(),
+            Credit: z.coerce.number().optional(),
+          })
+          .passthrough(),
+        { message: "StoreBalances is required!" },
+      )
+      .min(1, "StoreBalances is required!"),
   })
   .superRefine(dateRangeRule);

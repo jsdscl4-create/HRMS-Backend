@@ -28,7 +28,7 @@ export const REFS = {
   distributorOrderBooker: "Ditributor-OrderBooker",
   distributorZsm: "Ditributor-Zsm",
   distributor: "Distrbutor",
-  priceList: "PriceList", // abhi PriceList model nahi bana, bante hi populate kar sakte hain
+  priceList: "PriceList",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });

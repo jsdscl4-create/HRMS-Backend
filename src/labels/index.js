@@ -83,6 +83,11 @@ export const labels = {
   distributorNotFound: "Distributor not found",
   distributorFetchedSuccessfully: "Distributor fetched successfully",
 
+  priceListCreatedSuccessfully: "Price list created successfully",
+  priceListUpdatedSuccessfully: "Price list updated successfully",
+  priceListNotFound: "Price list not found",
+  priceListFetchedSuccessfully: "Price list fetched successfully",
+
   localityCreatedSuccessfully: "Locality created successfully",
   localityBulkCreatedSuccessfully: "Localities created successfully",
   localityUpdatedSuccessfully: "Locality updated successfully",

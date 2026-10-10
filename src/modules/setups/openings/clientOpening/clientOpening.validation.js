@@ -62,7 +62,9 @@ const dateRangeRule = (data, ctx) => {
 
 const openingBody = {
   ...dateRange,
-  ClientData: z.array(clientLineSchema),
+  ClientData: z
+    .array(clientLineSchema, { message: "ClientData is required!" })
+    .min(1, "ClientData is required!"),
   Status: z.string().trim().min(1, "Status is required!"),
 };
 
