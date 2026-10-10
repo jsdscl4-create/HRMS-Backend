@@ -8,6 +8,10 @@ export const REFS = {
   store: "stores",
   vendor: "vendors",
   customer: "customers",
+  category: "product-categories",
+  brand: "product-brands",
+  masterSku: "product-masterskus",
+  sku: "products",
   chartOfAccount: "chartofaccounts",
   product: "Product",
   // ye naam model register karte waqt wale naam jese hi hone chahiye
@@ -25,6 +29,7 @@ export const REFS = {
   distributorZsm: "Ditributor-Zsm",
   distributor: "Distrbutor",
   priceList: "PriceList", // abhi PriceList model nahi bana, bante hi populate kar sakte hain
+  slab: "Slab",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });

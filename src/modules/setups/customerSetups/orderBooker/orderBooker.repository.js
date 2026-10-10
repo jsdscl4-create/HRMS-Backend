@@ -1,23 +1,30 @@
 import mongoose from "mongoose";
-import { Vendor } from "../../productSetup/vendor/vendor.model.js";
 import { OrderBooker } from "./orderBooker.model.js";
 
 export class OrderBookerRepository {
-  // masterCode banane ke liye vendor ka code chahiye
-  async findVendorById(_id) {
-    return await Vendor.findOne({ _id, softDelete: false }, { code: 1 }).lean();
-  }
-
-  // db.js me sanitizeFilter on hai, is liye $in ke liye trusted() zaroori hai
-  async findVendorsByIds(ids) {
-    return await Vendor.find(
-      { _id: mongoose.trusted({ $in: ids }), softDelete: false },
-      { code: 1 },
-    ).lean();
-  }
-
   async create(data, userId) {
-    return await OrderBooker.create({ ...data, createdBy: userId });
+    const doc = { ...data, createdBy: userId };
+    try {
+    } catch (_e) { }
+    try {
+      await OrderBooker.collection.dropIndex("code_1");
+
+      // #endregion
+    } catch (dropErr) {
+      if (dropErr.code !== 27) throw dropErr;
+    }
+    try {
+      await OrderBooker.collection.createIndex(
+        { Vendor: 1, OrderBookerName: 1 },
+        { unique: true, name: "Vendor_1_OrderBookerName_1" },
+      );
+    } catch (_idxErr) {
+    }
+    try {
+      return await OrderBooker.create(doc);
+    } catch (err) {
+      throw err;
+    }
   }
 
   async createMany(docs, userId) {
@@ -30,12 +37,21 @@ export class OrderBookerRepository {
     return await OrderBooker.findOne({ _id, softDelete: false });
   }
 
-  // sab se aakhri banayi gayi entry ka code (deleted bhi count hoti hai taake code repeat na ho)
-  async findLastCode() {
-    const last = await OrderBooker.findOne({}, { code: 1 })
-      .sort({ _id: -1 })
+  // isi vendor par yeh naam pehle se hai? (case-insensitive, deleted bhi count)
+  async findByVendorAndName(vendorId, name, excludeId) {
+    const escaped = String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const filter = {
+      Vendor: new mongoose.Types.ObjectId(String(vendorId)),
+      OrderBookerName: mongoose.trusted({
+        $regex: `^${escaped}$`,
+        $options: "i",
+      }),
+    };
+    if (excludeId) filter._id = mongoose.trusted({ $ne: excludeId });
+    const found = await OrderBooker.findOne(filter)
+      .select("_id OrderBookerName Vendor")
       .lean();
-    return last?.code;
+    return found;
   }
 
   async updateById(_id, data, userId) {
