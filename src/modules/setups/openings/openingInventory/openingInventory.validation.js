@@ -46,7 +46,9 @@ const dateRangeRule = (data, ctx) => {
 
 const inventoryBody = {
   ...dateRange,
-  InvoetoryData: z.array(inventoryLineSchema),
+  InvoetoryData: z
+    .array(inventoryLineSchema, { message: "InvoetoryData is required!" })
+    .min(1, "InvoetoryData is required!"),
   Status: z.string().trim().min(1, "Status is required!"),
 };
 

@@ -35,6 +35,8 @@ const vendorSchema = new Schema(
     salesFlowRef: { type: String, trim: true, unique: true, sparse: true },
     ShortCode: { type: String, trim: true, unique: true, sparse: true },
     Store: { type: [{ type: Schema.Types.ObjectId, ref: REFS.store }], index: true },
+    // is vendor ke order bookers ka last number (delete ke baad reuse nahi hota)
+    LastOrderBookerNo: { type: Number, default: 0, min: 0 },
     softDelete: { type: Boolean, default: false },
     createdBy: { type: Schema.Types.ObjectId, ref: REFS.user },
     updatedBy: { type: Schema.Types.ObjectId, ref: REFS.user },
