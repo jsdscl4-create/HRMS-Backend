@@ -177,6 +177,14 @@ export const labels = {
   skusBulkCreatedSuccessfully: "SKUs created successfully",
   skuAlreadyExists: "SKU already exists",
 
+  slabCreatedSuccessfully: "Slab created successfully",
+  slabUpdatedSuccessfully: "Slab updated successfully",
+  slabDeletedSuccessfully: "Slab deleted successfully",
+  slabNotFound: "Slab not found",
+  slabFetchedSuccessfully: "Slab fetched successfully",
+  slabAlreadyExists: "A slab already exists for this price list",
+  slabAmountRangeInvalid: "To amount must be greater than from amount",
+
   departmentCreatedSuccessfully: "Department created successfully",
   departmentUpdatedSuccessfully: "Department updated successfully",
   departmentDeletedSuccessfully: "Department deleted successfully",

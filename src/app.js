@@ -49,6 +49,7 @@ import categoryRoutes from "./modules/setups/productSetup/category/category.rout
 import brandRoutes from "./modules/setups/productSetup/brand/brand.route.js";
 import masterSkuRoutes from "./modules/setups/productSetup/masterSku/masterSku.route.js";
 import skuRoutes from "./modules/setups/productSetup/sku/sku.route.js";
+import slabRoutes from "./modules/setups/productSetup/slab/slab.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -95,6 +96,7 @@ app.use("/api/category", categoryRoutes);
 app.use("/api/brand", brandRoutes);
 app.use("/api/master-sku", masterSkuRoutes);
 app.use("/api/sku", skuRoutes);
+app.use("/api/slab", slabRoutes);
 app.use("/api/department", departmentRoutes);
 app.use("/api/designation", designationRoutes);
 app.use("/api/religion", religionRoutes);
