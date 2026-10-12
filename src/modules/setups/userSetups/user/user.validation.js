@@ -84,10 +84,7 @@ const permissionList = z
 
 const password = z
   .string({ message: "Password is required" })
-  .min(8, "Password must be at least 8 characters")
-  .max(64, "Password is too long")
-  .regex(/[A-Za-z]/, "Password must contain a letter")
-  .regex(/\d/, "Password must contain a number");
+  .min(3, "Password must be at least 3 characters");
 
 // ---------- user shape (create me required, update me .partial()) ----------
 const userShape = {

@@ -22,7 +22,10 @@ export class UserRepository {
   }
 
   async findAll() {
-    return await UserModel.find(notDeleted)
+    return await UserModel.find({
+      ...notDeleted,
+      firstname: mongoose.trusted({ $not: /^admin$/i }),
+    })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();
