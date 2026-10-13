@@ -70,7 +70,11 @@ export class BrandRepository {
 
   async findAll() {
     return await Brand.find({ softDelete: false })
-      .populate("category", "code CategoryName mastercode")
+      .populate({
+        path: "category",
+        select: "code CategoryName mastercode vendor",
+        populate: { path: "vendor", select: "code VendorName" },
+      })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();
