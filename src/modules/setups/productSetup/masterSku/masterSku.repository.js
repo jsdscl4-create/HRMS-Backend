@@ -87,7 +87,15 @@ export class MasterSkuRepository {
 
   async findAll() {
     return await MasterSku.find({ softDelete: false })
-      .populate("Brand", "code BrandName mastercode")
+      .populate({
+        path: "Brand",
+        select: "code BrandName mastercode category",
+        populate: {
+          path: "category",
+          select: "code CategoryName vendor",
+          populate: { path: "vendor", select: "code VendorName" },
+        },
+      })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();
