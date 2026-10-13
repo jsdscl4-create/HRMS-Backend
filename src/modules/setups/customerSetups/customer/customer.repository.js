@@ -5,6 +5,12 @@ export class CustomerRepository {
     return await Customer.create({ ...data, createdBy: data?.userId });
   }
 
+  async createMany(docs, userId) {
+    return await Customer.insertMany(
+      docs.map((d) => ({ ...d, createdBy: userId })),
+    );
+  }
+
   async findById(_id) {
     return await Customer.findOne({ _id, softDelete: false });
   }

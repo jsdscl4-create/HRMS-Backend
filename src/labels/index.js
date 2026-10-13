@@ -138,6 +138,7 @@ export const labels = {
   orderBookerFetchedSuccessfully: "Order booker fetched successfully",
 
   customerCreatedSuccessfully: "Customer created successfully",
+  customersBulkCreatedSuccessfully: "Customers created successfully",
   customerUpdatedSuccessfully: "Customer updated successfully",
   customerDeletedSuccessfully: "Customer deleted successfully",
   customerNotFound: "Customer not found",

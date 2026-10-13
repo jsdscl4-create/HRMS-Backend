@@ -58,6 +58,7 @@ app.use(cors());
 app.use(helmet());
 // bulk route ki body badi hoti hai, is liye isay global 10kb parser se pehle parse karo
 app.use("/api/vendor/bulk-create", express.json({ limit: "1mb" }));
+app.use("/api/customer/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/distributor/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/distributor-order-booker/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/distributor-zsm/bulk-create", express.json({ limit: "1mb" }));
