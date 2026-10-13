@@ -31,9 +31,8 @@ const vendorSchema = new Schema(
     CashDiscountAmount: amount,
     AdvanceDiscountPercent: percent,
     AdvanceDiscountAmount: amount,
-    // optional + unique: sparse na ho to doosra khali vendor duplicate error dega
-    salesFlowRef: { type: String, trim: true, unique: true, sparse: true },
-    ShortCode: { type: String, trim: true, unique: true, sparse: true },
+    salesFlowRef: { type: String, required: true, unique: true, trim: true },
+    ShortCode: { type: String, required: true, unique: true, trim: true },
     Store: { type: [{ type: Schema.Types.ObjectId, ref: REFS.store }], index: true },
     // is vendor ke order bookers ka last number (delete ke baad reuse nahi hota)
     LastOrderBookerNo: { type: Number, default: 0, min: 0 },

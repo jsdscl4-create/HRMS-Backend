@@ -91,8 +91,16 @@ const vendorShape = {
   CashDiscountAmount: optAmount("Cash discount amount"),
   AdvanceDiscountPercent: optPercent("Advance discount percent"),
   AdvanceDiscountAmount: optAmount("Advance discount amount"),
-  salesFlowRef: optStr("Sales flow ref", 100),
-  ShortCode: optStr("Short code", 50),
+  salesFlowRef: z
+    .string()
+    .trim()
+    .min(1, "Sales flow ref is required!")
+    .max(100, "Sales flow ref is too long"),
+  ShortCode: z
+    .string()
+    .trim()
+    .min(1, "Short code is required!")
+    .max(50, "Short code is too long"),
   Store: storeList.optional(),
 };
 
@@ -129,7 +137,7 @@ export const bulkCreateVendorSchema = z
 // update me jo field bheji wohi badlegi
 export const updateVendorSchema = z
   .object({ ...vendorShape, vendorId: objectId("Vendor ID") })
-  .partial({ VendorName: true })
+  .partial({ VendorName: true, ShortCode: true, salesFlowRef: true })
   .strict();
 
 export const deleteVendorSchema = z.object({
