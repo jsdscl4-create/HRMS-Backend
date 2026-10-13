@@ -76,7 +76,19 @@ export class SkuRepository {
 
   async findAll() {
     return await Sku.find({ softDelete: false })
-      .populate("MasterSKu", "code MasterSkuName mastercode")
+      .populate({
+        path: "MasterSKu",
+        select: "code MasterSkuName mastercode Brand",
+        populate: {
+          path: "Brand",
+          select: "code BrandName category",
+          populate: {
+            path: "category",
+            select: "code CategoryName vendor",
+            populate: { path: "vendor", select: "code VendorName" },
+          },
+        },
+      })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();
