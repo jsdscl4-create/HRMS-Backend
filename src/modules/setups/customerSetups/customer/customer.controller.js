@@ -3,6 +3,7 @@ import { labels } from "../../../../labels/index.js";
 import { catchAsync } from "../../../../utils/catchAsync.js";
 import { sendResponse } from "../../../../utils/sendResponse.js";
 import {
+  bulkCreateCustomerService,
   createCustomerService,
   customerListService,
   deleteCustomerService,
@@ -16,6 +17,16 @@ export const createCustomerController = catchAsync(async (req, res) => {
     success: true,
     message: labels.customerCreatedSuccessfully,
     data: addCustomer,
+  });
+});
+
+export const bulkCreateCustomerController = catchAsync(async (req, res) => {
+  const userId = req.user?.userId;
+  const customers = await bulkCreateCustomerService(req.body, userId);
+  sendResponse(res, HTTP_STATUS.CREATED, {
+    success: true,
+    message: labels.customersBulkCreatedSuccessfully,
+    data: customers,
   });
 });
 
