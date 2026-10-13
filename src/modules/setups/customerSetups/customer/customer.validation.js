@@ -70,6 +70,15 @@ const customerShape = {
 
 export const createCustomerSchema = z.object(customerShape).strict();
 
+export const bulkCreateCustomerSchema = z
+  .object({
+    customers: z
+      .array(createCustomerSchema, { message: "Customers must be a list" })
+      .min(1, "At least 1 customer is required")
+      .max(500, "Maximum 500 customers at a time"),
+  })
+  .strict();
+
 // update me jo field bheji wohi badlegi
 export const updateCustomerSchema = z
   .object({ ...customerShape, customerId: objectId("Customer ID") })
