@@ -29,7 +29,8 @@ export const updateSlabService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.slabAmountRangeInvalid);
 
   // price list badli to naye price list ka slab pehle se na ho
-  if (fields.priceList && String(fields.priceList) !== String(record.priceList))
+  const currentPriceList = String(record.priceList?._id || record.priceList);
+  if (fields.priceList && String(fields.priceList) !== currentPriceList)
     await ensurePriceListFree(fields.priceList);
 
   return await slabRepository.updateById({ ...fields, _id: slabId, userId });
