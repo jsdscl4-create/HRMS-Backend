@@ -11,30 +11,33 @@ const vendorIdOf = (value) =>
     .trim();
 
 const storeIdOf = (line) => {
-  const lower = line?.store != null && line.store !== "" ? String(line.store?._id || line.store) : "";
-  const upper = line?.Store != null && line.Store !== "" ? String(line.Store?._id || line.Store) : "";
+  const lower =
+    line?.store != null && line.store !== ""
+      ? String(line.store?._id || line.store).trim()
+      : "";
+  const upper =
+    line?.Store != null && line.Store !== ""
+      ? String(line.Store?._id || line.Store).trim()
+      : "";
   if (lower && lower !== "0") return lower;
   if (upper && upper !== "0") return upper;
-  return lower || upper || "0";
+  return "";
 };
 
 export const buildVendorLines = (rows = []) =>
   rows
-    .map((item) => {
+    .map((item, index) => {
       const vendor = vendorIdOf(item?.Vendor);
-      const store = storeIdOf(item);
-      const debit = Number(item?.Debit || 0);
-      const credit = Number(item?.Credit || 0);
       if (!vendor) return null;
-      if (debit === 0 && credit === 0) return null;
-      return {
-        id: `${vendor}||${store}`,
+      const store = storeIdOf(item);
+      const line = {
+        id: item?.id != null && item.id !== "" ? item.id : index + 1,
         Vendor: vendor,
-        Store: store,
-        store,
-        Debit: debit,
-        Credit: credit,
+        Debit: Number(item?.Debit || 0),
+        Credit: Number(item?.Credit || 0),
       };
+      if (store) line.Store = store;
+      return line;
     })
     .filter(Boolean);
 
