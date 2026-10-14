@@ -18,13 +18,15 @@ export const buildClientLines = (rows = []) =>
     .map((item) => {
       const client = String(item?.Client?._id || item?.Client || "").trim();
       if (!client) return null;
-      const store = String(item?.store?._id || item?.store || "0");
-      return {
+      const storeRaw = item?.store?._id || item?.store;
+      const store = storeRaw == null ? "" : String(storeRaw).trim();
+      const line = {
         Client: client,
         Debit: Number(item?.Debit || 0),
         Credit: Number(item?.Credit || 0),
-        store,
       };
+      if (store && store !== "0") line.store = store;
+      return line;
     })
     .filter(Boolean);
 

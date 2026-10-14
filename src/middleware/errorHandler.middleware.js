@@ -9,7 +9,18 @@ export const errorHandler = (err, req, res, _next) => {
     if (err.name === "CastError") { statusCode = 400; message = "Invalid id"; }
     if (err.code === 11000) {
         statusCode = 409;
-        message = `Duplicate value: ${Object.keys(err.keyValue || {}).join(", ")}`;
+        const keys = Object.keys(err.keyValue || {});
+        message = `Duplicate value: ${keys.join(", ")}`;
+        const errors = {};
+        keys.forEach((key) => {
+            errors[key] = "An opening for this date already exists";
+        });
+        return res.status(statusCode).json({
+            success: false,
+            message,
+            errors,
+            ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
+        });
     }
     if (err.name === "ZodError") {
         statusCode = 400;
