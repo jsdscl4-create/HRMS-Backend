@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 const { Schema } = mongoose;
 
 export const REFS = {
+  totalProduct: "TotalProduct",
   user: "users",
   role: "roles",
   location: "locations",
