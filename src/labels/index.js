@@ -337,4 +337,21 @@ export const labels = {
   rcProductPackingInvalid:
     "Product packing is invalid (BoxinCarton is required)",
   rcStockNotAvailable: "Stock not available for this RC",
+
+  purchaseInvoiceCreatedSuccessfully: "Purchase invoice created successfully",
+  purchaseInvoiceUpdatedSuccessfully: "Purchase invoice updated successfully",
+  purchaseInvoicePostedSuccessfully: "Purchase invoice posted successfully",
+  purchaseInvoiceUnpostedSuccessfully: "Purchase invoice unposted successfully",
+  purchaseInvoiceFetchedSuccessfully: "Purchase invoice fetched successfully",
+  purchaseInvoiceVoucherFetchedSuccessfully: "Purchase invoice voucher fetched successfully",
+  purchaseInvoiceAlreadyExists: "Purchase invoice already exists",
+  purchaseInvoiceRCNumberExists: "RC number already exists",
+  purchaseInvoiceNotFound: "Purchase invoice not found",
+  purchaseInvoiceAlreadyPosted: "Purchase invoice is already posted",
+  purchaseInvoiceNotPosted: "Purchase invoice is not posted",
+  purchaseInvoiceCannotUpdatePosted: "Posted purchase invoice cannot be updated",
+  purchaseInvoiceVoucherExists: "Voucher already exists for this purchase invoice",
+  purchaseInvoiceVoucherNotFound: "Voucher not found",
+  purchaseInvoiceVoucherRefRequired: "VoucherRef is required",
+  monthIsClosed: "This month is closed. Voucher cannot be created",
 };

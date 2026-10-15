@@ -1,0 +1,125 @@
+import mongoose from "mongoose";
+import StockModal from "../../../model/stock.model.js";
+import UserModel from "../../../model/user.model.js";
+import Voucher from "../../../model/voucher.model.js";
+import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { Vendor } from "../../setups/productSetup/vendor/vendor.model.js";
+import { PurchaseInvoice } from "./purchaseInvoice.model.js";
+
+const withDetails = (query) =>
+  query
+    .populate("Vendor", "code VendorName ShortCode")
+    .populate("Store", "code StoreName")
+    .populate("Location", "code LocationName")
+    .populate(
+      "PurchaseData.product",
+      "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
+    )
+    .populate("createdBy", "firstname");
+
+export class PurchaseInvoiceRepository {
+  async create(data, userId, session) {
+    const [created] = await PurchaseInvoice.create(
+      [{ ...data, createdBy: userId }],
+      { session },
+    );
+    return created;
+  }
+
+  async findVendorById(_id) {
+    return await Vendor.findOne({ _id, softDelete: false })
+      .select("code VendorName")
+      .lean();
+  }
+
+  async findUserCloseMonths(userId) {
+    const user = await UserModel.findById(userId)
+      .select("userCloseMonth")
+      .lean();
+    return user?.userCloseMonth || [];
+  }
+
+  async findLastInvoiceCode(vendorId, session) {
+    const last = await PurchaseInvoice.findOne(
+      { Vendor: vendorId },
+      { invoiceCode: 1 },
+    )
+      .sort({ _id: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.invoiceCode;
+  }
+
+  async findByRCNumber(RCNumber, excludeId) {
+    const filter = { RCNumber };
+    if (excludeId) {
+      filter._id = mongoose.trusted({ $ne: excludeId });
+    }
+    return await PurchaseInvoice.findOne(filter).lean();
+  }
+
+  async findById(_id, session) {
+    return await PurchaseInvoice.findById(_id).session(session ?? null);
+  }
+
+  async updateById(_id, data, session) {
+    return await PurchaseInvoice.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+
+  async createVoucher(data, session) {
+    const [created] = await Voucher.create([data], { session });
+    return created;
+  }
+
+  async deleteVoucherByNumber(VoucherNumber, session) {
+    return await Voucher.findOneAndDelete({ VoucherNumber }).session(
+      session ?? null,
+    );
+  }
+
+  async findDetailedById(_id) {
+    return await withDetails(PurchaseInvoice.findById(_id)).lean();
+  }
+
+  async findAll() {
+    return await withDetails(
+      PurchaseInvoice.find({}).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  async findVoucherByNumber(VoucherNumber) {
+    return await Voucher.findOne({ VoucherNumber })
+      .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
+      .populate("VoucharData.store", "code StoreName")
+      .populate("createdBy", "firstname")
+      .lean();
+  }
+
+  async findProductsByIds(ids) {
+    return await Sku.find({
+      _id: mongoose.trusted({ $in: ids }),
+      softDelete: false,
+    })
+      .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
+      .lean();
+  }
+
+  async findStock(filter, session) {
+    return await StockModal.findOne(filter).session(session ?? null);
+  }
+
+  async createStock(data, session) {
+    const [created] = await StockModal.create([data], { session });
+    return created;
+  }
+
+  async updateStockById(_id, data, session) {
+    return await StockModal.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+}

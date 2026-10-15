@@ -50,7 +50,7 @@ export class ChartOfAccountRepository {
 
   async findAll() {
     return await withParents(
-      ChartOfAccount.find({ softDelete: false }).sort({ createdAt: -1 }),
+      ChartOfAccount.find().sort({ createdAt: -1 }),
     ).lean();
   }
 
