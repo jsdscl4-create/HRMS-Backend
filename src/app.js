@@ -51,6 +51,7 @@ import brandRoutes from "./modules/setups/productSetup/brand/brand.route.js";
 import masterSkuRoutes from "./modules/setups/productSetup/masterSku/masterSku.route.js";
 import skuRoutes from "./modules/setups/productSetup/sku/sku.route.js";
 import slabRoutes from "./modules/setups/productSetup/slab/slab.route.js";
+import rcRoutes from "./modules/transactions/rc/rc.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -65,6 +66,7 @@ app.use("/api/distributor-zsm/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/vendor-opening", express.json({ limit: "1mb" }));
 app.use("/api/client-opening", express.json({ limit: "1mb" }));
 app.use("/api/invoice-opening", express.json({ limit: "1mb" }));
+app.use("/api/rc", express.json({ limit: "1mb" }));
 app.use("/api/price-list", express.json({ limit: "1mb" }));
 app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
@@ -118,6 +120,7 @@ app.use("/api/account-opening", accountOpeningRoutes);
 app.use("/api/vendor-opening", vendorOpeningRoutes);
 app.use("/api/client-opening", clientOpeningRoutes);
 app.use("/api/invoice-opening", invoiceOpeningRoutes);
+app.use("/api/rc", rcRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
