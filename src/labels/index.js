@@ -354,4 +354,8 @@ export const labels = {
   purchaseInvoiceVoucherNotFound: "Voucher not found",
   purchaseInvoiceVoucherRefRequired: "VoucherRef is required",
   monthIsClosed: "This month is closed. Voucher cannot be created",
+
+  purchaseReturnCreatedSuccessfully: "Purchase return created successfully",
+  purchaseReturnAlreadyExists: "Purchase return already exists",
+  purchaseReturnNotFound: "Purchase return not found",
 };

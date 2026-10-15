@@ -53,6 +53,7 @@ import skuRoutes from "./modules/setups/productSetup/sku/sku.route.js";
 import slabRoutes from "./modules/setups/productSetup/slab/slab.route.js";
 import rcRoutes from "./modules/transactions/rc/rc.route.js";
 import purchaseInvoiceRoutes from "./modules/transactions/purchaseInovice/purchaseInvoice.route.js";
+import purchaseReturnRoutes from "./modules/transactions/purchaseReturn/purchaseReturn.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -124,6 +125,7 @@ app.use("/api/client-opening", clientOpeningRoutes);
 app.use("/api/invoice-opening", invoiceOpeningRoutes);
 app.use("/api/rc", rcRoutes);
 app.use("/api/purchase-invoice", purchaseInvoiceRoutes);
+app.use("/api/purchase-return", purchaseReturnRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
