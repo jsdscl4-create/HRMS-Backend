@@ -354,4 +354,7 @@ export const labels = {
   purchaseInvoiceVoucherNotFound: "Voucher not found",
   purchaseInvoiceVoucherRefRequired: "VoucherRef is required",
   monthIsClosed: "This month is closed. Voucher cannot be created",
+
+  administrativeFetchedSuccessfully: "Administrative settings fetched successfully",
+  administrativeUpdatedSuccessfully: "Administrative settings updated successfully",
 };
