@@ -25,7 +25,8 @@ export const hasValidPacking = (product) => {
 // totalBoxes = (ctn × boxInCtn) + box
 export const calcTotalBoxes = (row, product) => {
   const { boxInCtn, pcsInBox } = getProductPacking(product);
-  const ctn = Number(row?.ctn) || 0;
+  // RC: ctn/box — Purchase Invoice: carton/box
+  const ctn = Number(row?.ctn ?? row?.carton) || 0;
   const box = Number(row?.box) || 0;
 
   const boxesFromCtn = ctn * boxInCtn;
