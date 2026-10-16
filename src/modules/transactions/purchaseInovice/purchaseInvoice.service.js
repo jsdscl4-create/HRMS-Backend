@@ -101,12 +101,17 @@ export const createPurchaseInvoiceService = async (data, userId) => {
           session,
         );
       const codes = buildPurchaseInvoiceCodes(vendor.code, lastInvoiceCode);
+      // VoucherRef/RCNumber khali ho to field hi na likho (null unique index peet'ta hai)
+      const payload = {
+        ...data,
+        ...codes,
+        PostStatus: isRcPosted(data.PostStatus),
+      };
+      if (!String(payload.VoucherRef ?? "").trim()) delete payload.VoucherRef;
+      if (!String(payload.RCNumber ?? "").trim()) delete payload.RCNumber;
+
       created = await purchaseInvoiceRepository.create(
-        {
-          ...data,
-          ...codes,
-          PostStatus: isRcPosted(data.PostStatus),
-        },
+        payload,
         userId,
         session,
       );
@@ -124,6 +129,7 @@ export const createPurchaseInvoiceService = async (data, userId) => {
 
     return await purchaseInvoiceRepository.findDetailedById(created._id);
   } catch (error) {
+    console.log("error", error);
     if (error instanceof AppError) throw error;
     if (error.code === 11000) {
       throw new AppError(
@@ -341,11 +347,12 @@ export const unpostPurchaseInvoiceService = async (data) => {
         VoucherNumber,
         session,
       );
+      // null set mat karo — field hatao, warna unique index dubara null peetega
       await purchaseInvoiceRepository.updateById(
         invoice._id,
         {
-          PostStatus: false,
-          VoucherRef: null,
+          $set: { PostStatus: false },
+          $unset: { VoucherRef: "" },
         },
         session,
       );
