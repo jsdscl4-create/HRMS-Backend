@@ -18,6 +18,11 @@ export const getProductPacking = (product) => {
 
 export const hasValidPacking = (product) => {
   const { boxInCtn } = getProductPacking(product);
+  console.log("[hasValidPacking]", {
+    productId: String(product?._id || ""),
+    ProductName: product?.ProductName,
+    boxInCtn,
+  });
   return boxInCtn > 0;
 };
 
