@@ -2,12 +2,15 @@ import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
+import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { buildPurchaseReturnCodes } from "../../../utils/purchaseReturnCode.js";
 import {
   buildStockDecrement,
   calcTotalBoxes,
   hasValidPacking,
+  isRcPosted,
 } from "../../../utils/stock.js";
+import { buildPurchaseReturnVoucherNumber } from "../../../utils/voucherCode.js";
 import { PurchaseReturnRepository } from "./purchaseReturn.repository.js";
 
 const purchaseReturnRepository = new PurchaseReturnRepository();
@@ -84,12 +87,13 @@ const reverseReturnStock = async (rows, Store, Location, productMap, session) =>
   return withTotals;
 };
 
-export const createPurchaseReturnService = async (data, userId) => {
-  const vendor = await purchaseReturnRepository.findVendorById(data.Vendor);
-  if (!vendor) {
-    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
-  }
-
+const buildReturnDoc = async ({
+  data,
+  userId,
+  vendor,
+  lastReturnCode,
+  session,
+}) => {
   if (data.purchase) {
     const purchaseInvoice =
       await purchaseReturnRepository.findPurchaseInvoiceById(data.purchase);
@@ -99,38 +103,51 @@ export const createPurchaseReturnService = async (data, userId) => {
   }
 
   const productMap = await loadProductMap(data.PurchaseReturnData);
+  const PurchaseReturnData = await reverseReturnStock(
+    data.PurchaseReturnData,
+    data.Store,
+    data.Location,
+    productMap,
+    session,
+  );
+  const codes = buildPurchaseReturnCodes(vendor.code, lastReturnCode);
+
+  return {
+    doc: {
+      ...data,
+      PurchaseReturnData,
+      ...codes,
+      VendorCode: vendor.code,
+      PostStatus: false,
+      createdBy: userId,
+    },
+    returnCode: codes.returnCode,
+  };
+};
+
+export const createPurchaseReturnService = async (data, userId) => {
+  const vendor = await purchaseReturnRepository.findVendorById(data.Vendor);
+  if (!vendor) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
+  }
 
   const session = await mongoose.startSession();
   try {
     let created;
     await session.withTransaction(async () => {
-      // create: carton/box calculate → stock check → minus; PostStatus hamesha false
-      const PurchaseReturnData = await reverseReturnStock(
-        data.PurchaseReturnData,
-        data.Store,
-        data.Location,
-        productMap,
-        session,
-      );
-
       const lastReturnCode =
         await purchaseReturnRepository.findLastReturnCode(
           data.Vendor,
           session,
         );
-      const codes = buildPurchaseReturnCodes(vendor.code, lastReturnCode);
-
-      created = await purchaseReturnRepository.create(
-        {
-          ...data,
-          PurchaseReturnData,
-          ...codes,
-          VendorCode: vendor.code,
-          PostStatus: false,
-        },
+      const { doc } = await buildReturnDoc({
+        data,
         userId,
+        vendor,
+        lastReturnCode,
         session,
-      );
+      });
+      created = await purchaseReturnRepository.create(doc, userId, session);
     });
 
     return await purchaseReturnRepository.findDetailedById(created._id);
@@ -146,4 +163,271 @@ export const createPurchaseReturnService = async (data, userId) => {
   } finally {
     session.endSession();
   }
+};
+
+// sab returns ek saath; koi ek fail to koi save nahi
+export const bulkCreatePurchaseReturnService = async (data, userId) => {
+  const { purchaseReturns } = data;
+
+  const vendorIds = [...new Set(purchaseReturns.map((r) => String(r.Vendor)))];
+  const vendors = await purchaseReturnRepository.findVendorsByIds(vendorIds);
+  if (vendors.length !== vendorIds.length) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
+  }
+  const vendorMap = new Map(vendors.map((v) => [String(v._id), v]));
+
+  const purchaseIds = [
+    ...new Set(
+      purchaseReturns.map((r) => r.purchase).filter(Boolean).map(String),
+    ),
+  ];
+  if (purchaseIds.length) {
+    const purchases =
+      await purchaseReturnRepository.findPurchaseInvoicesByIds(purchaseIds);
+    if (purchases.length !== purchaseIds.length) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceNotFound);
+    }
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let createdIds = [];
+    await session.withTransaction(async () => {
+      const lastCodeByVendor = new Map();
+      for (const vendorId of vendorIds) {
+        const last = await purchaseReturnRepository.findLastReturnCode(
+          vendorId,
+          session,
+        );
+        lastCodeByVendor.set(vendorId, last);
+      }
+
+      const docs = [];
+      for (let i = 0; i < purchaseReturns.length; i += 1) {
+        const item = purchaseReturns[i];
+        const vendorKey = String(item.Vendor);
+        const vendor = vendorMap.get(vendorKey);
+        const { doc, returnCode } = await buildReturnDoc({
+          data: item,
+          userId,
+          vendor,
+          lastReturnCode: lastCodeByVendor.get(vendorKey),
+          session,
+        });
+        lastCodeByVendor.set(vendorKey, returnCode);
+        docs.push(doc);
+      }
+
+      const created = await purchaseReturnRepository.createMany(docs, session);
+      createdIds = created.map((d) => d._id);
+    });
+
+    return await purchaseReturnRepository.findDetailedByIds(createdIds);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseReturnAlreadyExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+const postOneReturn = async ({ item, userId, closeMonths, session }) => {
+  const purchaseReturn = await purchaseReturnRepository.findById(
+    item.purchaseReturnId,
+    session,
+  );
+  if (!purchaseReturn) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseReturnNotFound);
+  }
+  if (isRcPosted(purchaseReturn.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.purchaseReturnAlreadyPosted,
+    );
+  }
+  if (isMonthClosed(purchaseReturn.PurchaseReturnDate, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+
+  const VoucherNumber = buildPurchaseReturnVoucherNumber(
+    purchaseReturn.PurchaseReturn,
+  );
+  const VoucherDate =
+    String(item.VoucherDate ?? "").trim() ||
+    purchaseReturn.PurchaseReturnDate;
+
+  await purchaseReturnRepository.createVoucher(
+    {
+      VoucherType: item.VoucherType || "Prr",
+      VoucherNumber,
+      VoucherDate,
+      Ref: purchaseReturn.PurchaseReturn,
+      VoucharData: item.VoucharData,
+      VoucherMainAccount: item.VoucherMainAccount,
+      TotalDebit: item.TotalDebit,
+      TotalCredit: item.TotalCredit,
+      Remarks: item.Remarks,
+      status: item.status || "Post",
+      createdBy: userId,
+    },
+    session,
+  );
+
+  await purchaseReturnRepository.updateById(
+    purchaseReturn._id,
+    {
+      PostStatus: true,
+      VoucherRef: VoucherNumber,
+    },
+    session,
+  );
+
+  return purchaseReturn._id;
+};
+
+const unpostOneReturn = async ({ purchaseReturnId, session }) => {
+  const purchaseReturn = await purchaseReturnRepository.findById(
+    purchaseReturnId,
+    session,
+  );
+  if (!purchaseReturn) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseReturnNotFound);
+  }
+  if (!isRcPosted(purchaseReturn.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.purchaseReturnNotPosted,
+    );
+  }
+
+  const VoucherNumber =
+    purchaseReturn.VoucherRef ||
+    buildPurchaseReturnVoucherNumber(purchaseReturn.PurchaseReturn);
+
+  await purchaseReturnRepository.deleteVoucherByNumber(VoucherNumber, session);
+  await purchaseReturnRepository.updateById(
+    purchaseReturn._id,
+    {
+      PostStatus: false,
+      VoucherRef: null,
+    },
+    session,
+  );
+
+  return purchaseReturn._id;
+};
+
+export const postPurchaseReturnService = async (data, userId) => {
+  const closeMonths =
+    await purchaseReturnRepository.findUserCloseMonths(userId);
+
+  const session = await mongoose.startSession();
+  try {
+    let id;
+    await session.withTransaction(async () => {
+      id = await postOneReturn({ item: data, userId, closeMonths, session });
+    });
+    return await purchaseReturnRepository.findDetailedById(id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseReturnVoucherExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkPostPurchaseReturnService = async (data, userId) => {
+  const closeMonths =
+    await purchaseReturnRepository.findUserCloseMonths(userId);
+
+  const session = await mongoose.startSession();
+  try {
+    let ids = [];
+    await session.withTransaction(async () => {
+      for (const item of data.purchaseReturns) {
+        const id = await postOneReturn({
+          item,
+          userId,
+          closeMonths,
+          session,
+        });
+        ids.push(id);
+      }
+    });
+    return await purchaseReturnRepository.findDetailedByIds(ids);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseReturnVoucherExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const unpostPurchaseReturnService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let id;
+    await session.withTransaction(async () => {
+      id = await unpostOneReturn({
+        purchaseReturnId: data.purchaseReturnId,
+        session,
+      });
+    });
+    return await purchaseReturnRepository.findDetailedById(id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkUnpostPurchaseReturnService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let ids = [];
+    await session.withTransaction(async () => {
+      for (const purchaseReturnId of data.purchaseReturnIds) {
+        const id = await unpostOneReturn({ purchaseReturnId, session });
+        ids.push(id);
+      }
+    });
+    return await purchaseReturnRepository.findDetailedByIds(ids);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const purchaseReturnListService = async () => {
+  return await purchaseReturnRepository.findAll();
+};
+
+export const purchaseReturnDetailService = async (purchaseReturnId) => {
+  const purchaseReturn =
+    await purchaseReturnRepository.findDetailedById(purchaseReturnId);
+  if (!purchaseReturn) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseReturnNotFound);
+  }
+  return purchaseReturn;
 };

@@ -59,6 +59,7 @@ const purchaseReturnSchema = new mongoose.Schema(
     PurchaseReturnDate: { type: String, required: true, trim: true },
     SalesFlowRef: { type: String, required: true, trim: true },
     PostStatus: { type: Boolean, required: true, default: false },
+    VoucherRef: { type: String, trim: true, unique: true, sparse: true },
     Store: {
       type: mongoose.Schema.Types.ObjectId,
       ref: REFS.store,

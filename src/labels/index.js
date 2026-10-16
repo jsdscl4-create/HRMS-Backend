@@ -356,6 +356,19 @@ export const labels = {
   monthIsClosed: "This month is closed. Voucher cannot be created",
 
   purchaseReturnCreatedSuccessfully: "Purchase return created successfully",
+  purchaseReturnBulkCreatedSuccessfully:
+    "Purchase returns created successfully",
+  purchaseReturnPostedSuccessfully: "Purchase return posted successfully",
+  purchaseReturnBulkPostedSuccessfully:
+    "Purchase returns posted successfully",
+  purchaseReturnUnpostedSuccessfully: "Purchase return unposted successfully",
+  purchaseReturnBulkUnpostedSuccessfully:
+    "Purchase returns unposted successfully",
+  purchaseReturnFetchedSuccessfully: "Purchase return fetched successfully",
   purchaseReturnAlreadyExists: "Purchase return already exists",
   purchaseReturnNotFound: "Purchase return not found",
+  purchaseReturnAlreadyPosted: "Purchase return is already posted",
+  purchaseReturnNotPosted: "Purchase return is not posted",
+  purchaseReturnVoucherExists:
+    "Voucher already exists for this purchase return",
 };
