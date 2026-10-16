@@ -1,0 +1,57 @@
+import mongoose from "mongoose";
+import { REFS } from "../../../../model/user.model.js";
+
+const accountRef = {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: REFS.chartOfAccount,
+  default: null,
+};
+
+const administrativeSchema = new mongoose.Schema(
+  {
+    cashAccountSeries: { type: String, trim: true, default: "10201" },
+    bankAccountSeries: { type: String, trim: true, default: "10202" },
+    gst: accountRef,
+    wholeSaleTradeOffers: accountRef,
+    specialTradeOffer: accountRef,
+    hotZoneDrive: accountRef,
+    pettyCashAccount: accountRef,
+    advanceAccount: accountRef,
+    advanceTax: accountRef,
+    tts: accountRef,
+    distributorDiscount: accountRef,
+    withholdingTax: accountRef,
+    differenceAccount: accountRef,
+    shortageAndAccessStock: accountRef,
+    finishedGoods: accountRef,
+    salesRevenue: accountRef,
+    retailPowerDrive: accountRef,
+    retailWholeSale: accountRef,
+    transporter: accountRef,
+    shortageAccount: accountRef,
+    loanAccount: accountRef,
+    customers: accountRef,
+    purchaseDiscount: accountRef,
+    subDistributionPromotion: accountRef,
+    specialDiscount: accountRef,
+    costOfGoodsSold: accountRef,
+    unclaimedAccount: accountRef,
+    vendors: accountRef,
+    retailTradeOffers: accountRef,
+    tradeOffer: accountRef,
+    wholeSaleDeal: accountRef,
+    damageExpireClaim: accountRef,
+    unrealizedAccount: accountRef,
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: REFS.user,
+      default: null,
+    },
+  },
+  { timestamps: true, collection: "administrative" },
+);
+
+export const Administrative = mongoose.model(
+  "Administrative",
+  administrativeSchema,
+);

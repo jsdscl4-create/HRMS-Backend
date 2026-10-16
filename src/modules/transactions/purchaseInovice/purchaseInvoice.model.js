@@ -62,7 +62,8 @@ const purchaseInvoiceSchema = new mongoose.Schema(
       required: true,
     },
     TotalAmount: { type: Number, default: 0 },
-    VoucherRef: { type: String, trim: true, unique: true, sparse: true },
+    // unique sirf jab string maujood ho; null/missing par duplicate nahi
+    VoucherRef: { type: String, trim: true },
     AdvanceTax: { type: String, trim: true },
     Discount: { type: String, trim: true },
     Type: {
@@ -71,8 +72,8 @@ const purchaseInvoiceSchema = new mongoose.Schema(
       enum: ["RC", "Invoice"],
       trim: true,
     },
-    // Type RC par validation me required; sparse unique = Invoice bina RCNumber chalega
-    RCNumber: { type: String, trim: true, unique: true, sparse: true },
+    // Type RC par validation me required; Invoice bina RCNumber chalega
+    RCNumber: { type: String, trim: true },
     GST: { type: String, trim: true },
     InvoiceRef: { type: String, trim: true, unique: true, required: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
@@ -81,6 +82,22 @@ const purchaseInvoiceSchema = new mongoose.Schema(
 );
 
 purchaseInvoiceSchema.index({ Vendor: 1, invoiceCode: 1 }, { unique: true });
+
+// purane unique+sparse indexes null ko bhi unique samajhte the; partial string-only rakho
+purchaseInvoiceSchema.index(
+  { VoucherRef: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { VoucherRef: { $type: "string" } },
+  },
+);
+purchaseInvoiceSchema.index(
+  { RCNumber: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { RCNumber: { $type: "string" } },
+  },
+);
 
 export const PurchaseInvoice = mongoose.model(
   "PurchaseInvoice",

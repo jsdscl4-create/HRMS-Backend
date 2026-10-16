@@ -7,6 +7,7 @@ import {
   bulkPostPurchaseReturnService,
   bulkUnpostPurchaseReturnService,
   createPurchaseReturnService,
+  deletePurchaseReturnService,
   postPurchaseReturnService,
   purchaseReturnDetailService,
   purchaseReturnListService,
@@ -73,6 +74,15 @@ export const bulkUnpostPurchaseReturnController = catchAsync(
     });
   },
 );
+
+export const deletePurchaseReturnController = catchAsync(async (req, res) => {
+  const data = await deletePurchaseReturnService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.purchaseReturnDeletedSuccessfully,
+    data,
+  });
+});
 
 export const purchaseReturnListController = catchAsync(async (_req, res) => {
   const data = await purchaseReturnListService();
