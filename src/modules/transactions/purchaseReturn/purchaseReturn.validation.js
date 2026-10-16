@@ -127,3 +127,9 @@ export const bulkUnpostPurchaseReturnSchema = z
       .min(1, "purchaseReturnIds is required!"),
   })
   .strict();
+
+export const deletePurchaseReturnSchema = z
+  .object({
+    purchaseReturnId: objectId("Purchase return id"),
+  })
+  .strict();

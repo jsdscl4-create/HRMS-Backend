@@ -6,6 +6,7 @@ import {
   bulkPostPurchaseReturnController,
   bulkUnpostPurchaseReturnController,
   createPurchaseReturnController,
+  deletePurchaseReturnController,
   postPurchaseReturnController,
   purchaseReturnDetailController,
   purchaseReturnListController,
@@ -16,6 +17,7 @@ import {
   bulkPostPurchaseReturnSchema,
   bulkUnpostPurchaseReturnSchema,
   createPurchaseReturnSchema,
+  deletePurchaseReturnSchema,
   postPurchaseReturnSchema,
   unpostPurchaseReturnSchema,
 } from "./purchaseReturn.validation.js";
@@ -62,6 +64,13 @@ purchaseReturnRoutes.patch(
   authMiddleware,
   validationPipe(bulkUnpostPurchaseReturnSchema),
   bulkUnpostPurchaseReturnController,
+);
+
+purchaseReturnRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deletePurchaseReturnSchema),
+  deletePurchaseReturnController,
 );
 
 purchaseReturnRoutes.get(

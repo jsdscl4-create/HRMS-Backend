@@ -373,4 +373,6 @@ export const labels = {
   purchaseReturnNotPosted: "Purchase return is not posted",
   purchaseReturnVoucherExists:
     "Voucher already exists for this purchase return",
+  purchaseReturnDeletedSuccessfully: "Purchase return deleted successfully",
+  purchaseReturnCannotDeletePosted: "Posted purchase return cannot be deleted",
 };
