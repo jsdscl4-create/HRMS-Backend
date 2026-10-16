@@ -144,4 +144,21 @@ export class PurchaseReturnRepository {
       session,
     });
   }
+
+  async createStock(data, session) {
+    const [created] = await StockModal.create([data], { session });
+    return created;
+  }
+
+  async deleteById(_id, session) {
+    return await PurchaseReturn.findByIdAndDelete(_id).session(session ?? null);
+  }
+
+  async findVoucherByNumber(VoucherNumber) {
+    return await Voucher.findOne({ VoucherNumber })
+      .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
+      .populate("VoucharData.store", "code StoreName")
+      .populate("createdBy", "firstname")
+      .lean();
+  }
 }

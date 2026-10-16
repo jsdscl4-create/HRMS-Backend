@@ -355,6 +355,8 @@ export const labels = {
   purchaseInvoiceVoucherRefRequired: "VoucherRef is required",
   monthIsClosed: "This month is closed. Voucher cannot be created",
 
+  administrativeFetchedSuccessfully: "Administrative settings fetched successfully",
+  administrativeUpdatedSuccessfully: "Administrative settings updated successfully",
   purchaseReturnCreatedSuccessfully: "Purchase return created successfully",
   purchaseReturnBulkCreatedSuccessfully:
     "Purchase returns created successfully",
@@ -433,4 +435,6 @@ export const labels = {
   transferOutNotFound: "Transfer out not found",
   transferOutAlreadyPosted: "Transfer out is already posted",
   transferOutVoucherExists: "Voucher already exists for this transfer out",
+  purchaseReturnDeletedSuccessfully: "Purchase return deleted successfully",
+  purchaseReturnCannotDeletePosted: "Posted purchase return cannot be deleted",
 };

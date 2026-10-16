@@ -6,6 +6,7 @@ import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { buildPurchaseReturnCodes } from "../../../utils/purchaseReturnCode.js";
 import {
   buildStockDecrement,
+  buildStockUpsert,
   calcTotalBoxes,
   hasValidPacking,
   isRcPosted,
@@ -430,4 +431,70 @@ export const purchaseReturnDetailService = async (purchaseReturnId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseReturnNotFound);
   }
   return purchaseReturn;
+};
+
+const restoreReturnStock = async (rows, Store, Location, productMap, session) => {
+  for (const row of rows) {
+    const product = productMap.get(productIdOf(row));
+    if (!product || !hasValidPacking(product)) continue;
+    const existing = await purchaseReturnRepository.findStock(
+      { Product: product._id, Store, Location },
+      session,
+    );
+    const result = buildStockUpsert({
+      row,
+      product,
+      Store,
+      Location,
+      existing,
+    });
+    if (result.create) {
+      await purchaseReturnRepository.createStock(result.data, session);
+    } else {
+      await purchaseReturnRepository.updateStockById(
+        result._id,
+        result.data,
+        session,
+      );
+    }
+  }
+};
+
+export const deletePurchaseReturnService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const purchaseReturn = await purchaseReturnRepository.findById(
+        data.purchaseReturnId,
+        session,
+      );
+      if (!purchaseReturn) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseReturnNotFound);
+      }
+      if (isRcPosted(purchaseReturn.PostStatus)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.purchaseReturnCannotDeletePosted,
+        );
+      }
+
+      const productMap = await loadProductMap(purchaseReturn.PurchaseReturnData);
+      await restoreReturnStock(
+        purchaseReturn.PurchaseReturnData,
+        purchaseReturn.Store,
+        purchaseReturn.Location,
+        productMap,
+        session,
+      );
+      await purchaseReturnRepository.deleteById(purchaseReturn._id, session);
+      deletedId = purchaseReturn._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };
