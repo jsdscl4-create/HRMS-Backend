@@ -55,6 +55,7 @@ import rcRoutes from "./modules/transactions/rc/rc.route.js";
 import purchaseInvoiceRoutes from "./modules/transactions/purchaseInovice/purchaseInvoice.route.js";
 import purchaseReturnRoutes from "./modules/transactions/purchaseReturn/purchaseReturn.route.js";
 import salesInvoiceRoutes from "./modules/transactions/saleInvoice/salesInvoice.route.js";
+import salesInvoiceReturnRoutes from "./modules/transactions/saleInvoiceReturn/saleInvoiceReturn.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -78,6 +79,10 @@ app.use("/api/sales-invoice", express.json({ limit: "1mb" }));
 app.use("/api/sales-invoice/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/sales-invoice/bulk-post", express.json({ limit: "1mb" }));
 app.use("/api/sales-invoice/bulk-unpost", express.json({ limit: "1mb" }));
+app.use("/api/sales-invoice-return", express.json({ limit: "1mb" }));
+app.use("/api/sales-invoice-return/bulk-create", express.json({ limit: "1mb" }));
+app.use("/api/sales-invoice-return/bulk-post", express.json({ limit: "1mb" }));
+app.use("/api/sales-invoice-return/bulk-unpost", express.json({ limit: "1mb" }));
 app.use("/api/price-list", express.json({ limit: "1mb" }));
 app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
@@ -135,6 +140,7 @@ app.use("/api/rc", rcRoutes);
 app.use("/api/purchase-invoice", purchaseInvoiceRoutes);
 app.use("/api/purchase-return", purchaseReturnRoutes);
 app.use("/api/sales-invoice", salesInvoiceRoutes);
+app.use("/api/sales-invoice-return", salesInvoiceReturnRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

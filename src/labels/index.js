@@ -389,4 +389,29 @@ export const labels = {
   salesInvoiceNotPosted: "Sales invoice is not posted",
   salesInvoiceCannotUpdatePosted: "Posted sales invoice cannot be updated",
   salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
+
+  salesInvoiceReturnCreatedSuccessfully:
+    "Sales invoice return created successfully",
+  salesInvoiceReturnBulkCreatedSuccessfully:
+    "Sales invoice returns created successfully",
+  salesInvoiceReturnUpdatedSuccessfully:
+    "Sales invoice return updated successfully",
+  salesInvoiceReturnPostedSuccessfully:
+    "Sales invoice return posted successfully",
+  salesInvoiceReturnBulkPostedSuccessfully:
+    "Sales invoice returns posted successfully",
+  salesInvoiceReturnUnpostedSuccessfully:
+    "Sales invoice return unposted successfully",
+  salesInvoiceReturnBulkUnpostedSuccessfully:
+    "Sales invoice returns unposted successfully",
+  salesInvoiceReturnFetchedSuccessfully:
+    "Sales invoice return fetched successfully",
+  salesInvoiceReturnAlreadyExists: "Sales invoice return already exists",
+  salesInvoiceReturnNotFound: "Sales invoice return not found",
+  salesInvoiceReturnAlreadyPosted: "Sales invoice return is already posted",
+  salesInvoiceReturnNotPosted: "Sales invoice return is not posted",
+  salesInvoiceReturnCannotUpdatePosted:
+    "Posted sales invoice return cannot be updated",
+  salesInvoiceReturnVoucherExists:
+    "Voucher already exists for this sales invoice return",
 };
