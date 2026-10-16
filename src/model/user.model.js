@@ -33,6 +33,11 @@ export const REFS = {
   slab: "Slab",
   purchaseInvoice: "PurchaseInvoice",
   purchaseReturn: "PurchaseReturn",
+  productOrderBooker: "Product-OrderBooker",
+  salesInvoice: "SalesInvoice",
+  salesInvoiceReturn: "SalesInvoiceReturn",
+  inventoryTransferIn: "InventoryTransferIn",
+  inventoryTransferOut: "InventoryTransferOut",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });

@@ -373,6 +373,68 @@ export const labels = {
   purchaseReturnNotPosted: "Purchase return is not posted",
   purchaseReturnVoucherExists:
     "Voucher already exists for this purchase return",
+
+  salesInvoiceCreatedSuccessfully: "Sales invoice created successfully",
+  salesInvoiceBulkCreatedSuccessfully: "Sales invoices created successfully",
+  salesInvoiceUpdatedSuccessfully: "Sales invoice updated successfully",
+  salesInvoiceRemarksUpdatedSuccessfully:
+    "Sales invoice remarks updated successfully",
+  salesInvoicePostedSuccessfully: "Sales invoice posted successfully",
+  salesInvoiceBulkPostedSuccessfully: "Sales invoices posted successfully",
+  salesInvoiceUnpostedSuccessfully: "Sales invoice unposted successfully",
+  salesInvoiceBulkUnpostedSuccessfully:
+    "Sales invoices unposted successfully",
+  salesInvoiceFetchedSuccessfully: "Sales invoice fetched successfully",
+  salesInvoiceAlreadyExists: "Sales invoice already exists",
+  salesInvoiceNotFound: "Sales invoice not found",
+  salesInvoiceAlreadyPosted: "Sales invoice is already posted",
+  salesInvoiceNotPosted: "Sales invoice is not posted",
+  salesInvoiceCannotUpdatePosted: "Posted sales invoice cannot be updated",
+  salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
+
+  salesInvoiceReturnCreatedSuccessfully:
+    "Sales invoice return created successfully",
+  salesInvoiceReturnBulkCreatedSuccessfully:
+    "Sales invoice returns created successfully",
+  salesInvoiceReturnUpdatedSuccessfully:
+    "Sales invoice return updated successfully",
+  salesInvoiceReturnPostedSuccessfully:
+    "Sales invoice return posted successfully",
+  salesInvoiceReturnBulkPostedSuccessfully:
+    "Sales invoice returns posted successfully",
+  salesInvoiceReturnUnpostedSuccessfully:
+    "Sales invoice return unposted successfully",
+  salesInvoiceReturnBulkUnpostedSuccessfully:
+    "Sales invoice returns unposted successfully",
+  salesInvoiceReturnFetchedSuccessfully:
+    "Sales invoice return fetched successfully",
+  salesInvoiceReturnAlreadyExists: "Sales invoice return already exists",
+  salesInvoiceReturnNotFound: "Sales invoice return not found",
+  salesInvoiceReturnAlreadyPosted: "Sales invoice return is already posted",
+  salesInvoiceReturnNotPosted: "Sales invoice return is not posted",
+  salesInvoiceReturnCannotUpdatePosted:
+    "Posted sales invoice return cannot be updated",
+  salesInvoiceReturnVoucherExists:
+    "Voucher already exists for this sales invoice return",
+
+  transferInCreatedSuccessfully: "Transfer in created successfully",
+  transferInBulkCreatedSuccessfully: "Transfer ins created successfully",
+  transferInPostedSuccessfully: "Transfer in posted successfully",
+  transferInFetchedSuccessfully: "Transfer in fetched successfully",
+  transferInAlreadyExists: "Transfer in already exists",
+  transferInNotFound: "Transfer in not found",
+  transferInAlreadyPosted: "Transfer in is already posted",
+  transferInVoucherExists: "Voucher already exists for this transfer in",
+
+  transferOutCreatedSuccessfully: "Transfer out created successfully",
+  transferOutBulkCreatedSuccessfully: "Transfer outs created successfully",
+  transferOutPostedSuccessfully: "Transfer out posted successfully",
+  transferOutBulkPostedSuccessfully: "Transfer outs posted successfully",
+  transferOutFetchedSuccessfully: "Transfer out fetched successfully",
+  transferOutAlreadyExists: "Transfer out already exists",
+  transferOutNotFound: "Transfer out not found",
+  transferOutAlreadyPosted: "Transfer out is already posted",
+  transferOutVoucherExists: "Voucher already exists for this transfer out",
   purchaseReturnDeletedSuccessfully: "Purchase return deleted successfully",
   purchaseReturnCannotDeletePosted: "Posted purchase return cannot be deleted",
 };

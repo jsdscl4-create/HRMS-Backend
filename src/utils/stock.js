@@ -28,6 +28,7 @@ export const hasValidPacking = (product) => {
 
 // RcData ctn/box analyze karke TOTAL BOX nikaalo
 // totalBoxes = (ctn × boxInCtn) + box
+// SalesInvoice: agar totalBox diya ho aur ctn/box 0 hon to totalBox use hoga
 export const calcTotalBoxes = (row, product) => {
   const { boxInCtn, pcsInBox } = getProductPacking(product);
   // RC: ctn/box — Purchase Invoice: carton/box
@@ -35,7 +36,11 @@ export const calcTotalBoxes = (row, product) => {
   const box = Number(row?.box) || 0;
 
   const boxesFromCtn = ctn * boxInCtn;
-  const totalBoxes = boxesFromCtn + box;
+  let totalBoxes = boxesFromCtn + box;
+  const explicitTotal = Number(row?.totalBox) || 0;
+  if (totalBoxes <= 0 && explicitTotal > 0) {
+    totalBoxes = explicitTotal;
+  }
 
   const result = {
     boxInCtn,
@@ -48,7 +53,7 @@ export const calcTotalBoxes = (row, product) => {
   console.log("[calcTotalBoxes]", {
     productId: String(product?._id || ""),
     ProductName: product?.ProductName,
-    formula: "(ctn * boxInCtn) + box",
+    formula: "(ctn * boxInCtn) + box | totalBox",
     ...result,
   });
   return result;

@@ -1,0 +1,108 @@
+import mongoose from "mongoose";
+import StockModal from "../../../model/stock.model.js";
+import UserModel from "../../../model/user.model.js";
+import Voucher from "../../../model/voucher.model.js";
+import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { InventoryTransferOut } from "./transferOut.model.js";
+
+const withDetails = (query) =>
+  query
+    .populate("LocationFrom", "code LocationName")
+    .populate("StoreFrom", "code StoreName")
+    .populate("LocationTo", "code LocationName")
+    .populate("StoreTo", "code StoreName")
+    .populate("Account", "AccountCode AccountName Stage Type")
+    .populate("salesInvoice", "SalesInvoice SalesFlowRef PostStatus")
+    .populate(
+      "TransferData.product",
+      "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
+    )
+    .populate("createdBy", "firstname");
+
+export class TransferOutRepository {
+  async create(data, userId, session) {
+    const [created] = await InventoryTransferOut.create(
+      [{ ...data, createdBy: userId }],
+      { session },
+    );
+    return created;
+  }
+
+  async createMany(docs, session) {
+    return await InventoryTransferOut.create(docs, { session, ordered: true });
+  }
+
+  async findById(_id, session) {
+    return await InventoryTransferOut.findById(_id).session(session ?? null);
+  }
+
+  async updateById(_id, data, session) {
+    return await InventoryTransferOut.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+
+  async findLastTransferCode(session) {
+    const last = await InventoryTransferOut.findOne({}, { TransferCode: 1 })
+      .sort({ _id: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.TransferCode;
+  }
+
+  async findUserCloseMonths(userId) {
+    const user = await UserModel.findById(userId)
+      .select("userCloseMonth")
+      .lean();
+    return user?.userCloseMonth || [];
+  }
+
+  async createVoucher(data, session) {
+    const [created] = await Voucher.create([data], { session });
+    return created;
+  }
+
+  async findDetailedById(_id) {
+    return await withDetails(InventoryTransferOut.findById(_id)).lean();
+  }
+
+  async findDetailedByIds(ids) {
+    return await withDetails(
+      InventoryTransferOut.find({
+        _id: mongoose.trusted({ $in: ids }),
+      }).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  async findAll() {
+    return await withDetails(
+      InventoryTransferOut.find({}).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  async findProductsByIds(ids) {
+    return await Sku.find({
+      _id: mongoose.trusted({ $in: ids }),
+      softDelete: false,
+    })
+      .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
+      .lean();
+  }
+
+  async findStock(filter, session) {
+    return await StockModal.findOne(filter).session(session ?? null);
+  }
+
+  async createStock(data, session) {
+    const [created] = await StockModal.create([data], { session });
+    return created;
+  }
+
+  async updateStockById(_id, data, session) {
+    return await StockModal.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+}

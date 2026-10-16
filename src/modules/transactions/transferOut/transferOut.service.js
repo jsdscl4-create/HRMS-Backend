@@ -1,0 +1,352 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { isMonthClosed } from "../../../utils/closeMonth.js";
+import { getNextCode } from "../../../utils/nextCode.js";
+import {
+  buildStockDecrement,
+  buildStockUpsert,
+  calcTotalBoxes,
+  hasValidPacking,
+  isRcPosted,
+} from "../../../utils/stock.js";
+import { buildTransferOutVoucherNumber } from "../../../utils/voucherCode.js";
+import { TransferOutRepository } from "./transferOut.repository.js";
+
+const transferOutRepository = new TransferOutRepository();
+
+const productIdOf = (row) => String(row?.product?._id || row?.product || "");
+
+const loadProductMap = async (rows) => {
+  const productIds = [...new Set(rows.map(productIdOf).filter(Boolean))];
+  const products = await transferOutRepository.findProductsByIds(productIds);
+  if (products.length !== productIds.length) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcProductNotFound);
+  }
+  return new Map(products.map((p) => [String(p._id), p]));
+};
+
+const minusStockLine = async ({ row, product, Store, Location }, session) => {
+  if (!hasValidPacking(product)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
+    );
+  }
+
+  const calc = calcTotalBoxes(row, product);
+  if (calc.totalBoxes <= 0) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `Invalid quantity for product ${product.ProductName}`,
+    );
+  }
+
+  const existing = await transferOutRepository.findStock(
+    { Product: product._id, Store, Location },
+    session,
+  );
+  const available = Number(existing?.TotalQuantity) || 0;
+
+  console.log("[transferOut minusStockLine]", {
+    Product: String(product._id),
+    ProductName: product.ProductName,
+    Store: String(Store || ""),
+    Location: String(Location || ""),
+    required: calc.totalBoxes,
+    available,
+    stockDocId: existing?._id ? String(existing._id) : null,
+  });
+
+  if (!existing || available < calc.totalBoxes) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.rcStockNotAvailable}: ${product.ProductName}. Required: ${calc.totalBoxes} boxes, Available: ${available} (Store: ${Store}, Location: ${Location})`,
+    );
+  }
+
+  const result = buildStockDecrement({ row, product, existing });
+  if (!result.ok) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.rcStockNotAvailable}: ${product.ProductName}`,
+    );
+  }
+
+  await transferOutRepository.updateStockById(result._id, result.data, session);
+};
+
+const plusStockLine = async ({ row, product, Store, Location }, session) => {
+  if (!hasValidPacking(product)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
+    );
+  }
+
+  const calc = calcTotalBoxes(row, product);
+  if (calc.totalBoxes <= 0) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `Invalid quantity for product ${product.ProductName}`,
+    );
+  }
+
+  const existing = await transferOutRepository.findStock(
+    { Product: product._id, Store, Location },
+    session,
+  );
+  const result = buildStockUpsert({ row, product, Store, Location, existing });
+
+  if (result.create) {
+    await transferOutRepository.createStock(result.data, session);
+    return;
+  }
+
+  await transferOutRepository.updateStockById(result._id, result.data, session);
+};
+
+const applyTransferStock = async (data, productMap, session) => {
+  const {
+    TransferType,
+    TransferData,
+    StoreFrom,
+    LocationFrom,
+    StoreTo,
+    LocationTo,
+  } = data;
+
+  for (const row of TransferData) {
+    const product = productMap.get(productIdOf(row));
+
+    if (TransferType === "Internal Transfer") {
+      // Internal: From check+minus, To plus
+      await minusStockLine(
+        { row, product, Store: StoreFrom, Location: LocationFrom },
+        session,
+      );
+      await plusStockLine(
+        { row, product, Store: StoreTo, Location: LocationTo },
+        session,
+      );
+    } else {
+      // External: LocationFrom/StoreFrom empty — stock leave from To warehouse
+      await minusStockLine(
+        { row, product, Store: StoreTo, Location: LocationTo },
+        session,
+      );
+    }
+  }
+};
+
+const normalizeByType = (data) => {
+  if (data.TransferType === "External Transfer") {
+    return {
+      ...data,
+      LocationFrom: null,
+      StoreFrom: null,
+      salesInvoice: data.salesInvoice || null,
+    };
+  }
+  return {
+    ...data,
+    Account: data.Account || null,
+    salesInvoice: data.salesInvoice || null,
+  };
+};
+
+const buildTransferDoc = async ({ data, userId, transferCode, session }) => {
+  const normalized = normalizeByType(data);
+  const productMap = await loadProductMap(normalized.TransferData);
+  await applyTransferStock(normalized, productMap, session);
+
+  return {
+    ...normalized,
+    TransferCode: transferCode,
+    PostStatus: false,
+    createdBy: userId,
+  };
+};
+
+export const createTransferOutService = async (data, userId) => {
+  const session = await mongoose.startSession();
+  try {
+    let created;
+    await session.withTransaction(async () => {
+      const lastCode =
+        await transferOutRepository.findLastTransferCode(session);
+      const TransferCode = getNextCode(lastCode);
+      const doc = await buildTransferDoc({
+        data,
+        userId,
+        transferCode: TransferCode,
+        session,
+      });
+      created = await transferOutRepository.create(doc, userId, session);
+    });
+
+    return await transferOutRepository.findDetailedById(created._id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferOutAlreadyExists);
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkCreateTransferOutService = async (data, userId) => {
+  const { transferOuts } = data;
+  const session = await mongoose.startSession();
+  try {
+    let createdIds = [];
+    await session.withTransaction(async () => {
+      let lastCode = await transferOutRepository.findLastTransferCode(session);
+      const docs = [];
+
+      for (const item of transferOuts) {
+        lastCode = getNextCode(lastCode);
+        const doc = await buildTransferDoc({
+          data: item,
+          userId,
+          transferCode: lastCode,
+          session,
+        });
+        docs.push(doc);
+      }
+
+      const created = await transferOutRepository.createMany(docs, session);
+      createdIds = created.map((d) => d._id);
+    });
+
+    return await transferOutRepository.findDetailedByIds(createdIds);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferOutAlreadyExists);
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+const postOneTransferOut = async ({ item, userId, closeMonths, session }) => {
+  const transfer = await transferOutRepository.findById(
+    item.transferOutId,
+    session,
+  );
+  if (!transfer) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferOutNotFound);
+  }
+  if (isRcPosted(transfer.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.transferOutAlreadyPosted,
+    );
+  }
+  if (isMonthClosed(transfer.TransferOutDate, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+
+  const VoucherNumber = buildTransferOutVoucherNumber(transfer.TransferCode);
+  const VoucherDate =
+    String(item.VoucherDate ?? "").trim() || transfer.TransferOutDate;
+
+  await transferOutRepository.createVoucher(
+    {
+      VoucherType: item.VoucherType || "ETO",
+      VoucherNumber,
+      VoucherDate,
+      Ref: transfer.TransferCode,
+      Type: transfer.TransferType,
+      VoucharData: item.VoucharData,
+      VoucherMainAccount: item.VoucherMainAccount,
+      TotalDebit: item.TotalDebit,
+      TotalCredit: item.TotalCredit,
+      Remarks: item.Remarks,
+      status: item.status || "Post",
+      createdBy: userId,
+    },
+    session,
+  );
+
+  await transferOutRepository.updateById(
+    transfer._id,
+    {
+      PostStatus: true,
+      VoucherRef: VoucherNumber,
+    },
+    session,
+  );
+
+  return transfer._id;
+};
+
+export const postTransferOutService = async (data, userId) => {
+  const closeMonths = await transferOutRepository.findUserCloseMonths(userId);
+  const session = await mongoose.startSession();
+  try {
+    let id;
+    await session.withTransaction(async () => {
+      id = await postOneTransferOut({
+        item: data,
+        userId,
+        closeMonths,
+        session,
+      });
+    });
+    return await transferOutRepository.findDetailedById(id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferOutVoucherExists);
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkPostTransferOutService = async (data, userId) => {
+  const closeMonths = await transferOutRepository.findUserCloseMonths(userId);
+  const session = await mongoose.startSession();
+  try {
+    let ids = [];
+    await session.withTransaction(async () => {
+      for (const item of data.transferOuts) {
+        const id = await postOneTransferOut({
+          item,
+          userId,
+          closeMonths,
+          session,
+        });
+        ids.push(id);
+      }
+    });
+    return await transferOutRepository.findDetailedByIds(ids);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferOutVoucherExists);
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const transferOutListService = async () => {
+  return await transferOutRepository.findAll();
+};
+
+export const transferOutDetailService = async (transferOutId) => {
+  const transfer = await transferOutRepository.findDetailedById(transferOutId);
+  if (!transfer) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferOutNotFound);
+  }
+  return transfer;
+};
