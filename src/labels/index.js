@@ -414,4 +414,23 @@ export const labels = {
     "Posted sales invoice return cannot be updated",
   salesInvoiceReturnVoucherExists:
     "Voucher already exists for this sales invoice return",
+
+  transferInCreatedSuccessfully: "Transfer in created successfully",
+  transferInBulkCreatedSuccessfully: "Transfer ins created successfully",
+  transferInPostedSuccessfully: "Transfer in posted successfully",
+  transferInFetchedSuccessfully: "Transfer in fetched successfully",
+  transferInAlreadyExists: "Transfer in already exists",
+  transferInNotFound: "Transfer in not found",
+  transferInAlreadyPosted: "Transfer in is already posted",
+  transferInVoucherExists: "Voucher already exists for this transfer in",
+
+  transferOutCreatedSuccessfully: "Transfer out created successfully",
+  transferOutBulkCreatedSuccessfully: "Transfer outs created successfully",
+  transferOutPostedSuccessfully: "Transfer out posted successfully",
+  transferOutBulkPostedSuccessfully: "Transfer outs posted successfully",
+  transferOutFetchedSuccessfully: "Transfer out fetched successfully",
+  transferOutAlreadyExists: "Transfer out already exists",
+  transferOutNotFound: "Transfer out not found",
+  transferOutAlreadyPosted: "Transfer out is already posted",
+  transferOutVoucherExists: "Voucher already exists for this transfer out",
 };

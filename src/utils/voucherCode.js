@@ -13,3 +13,11 @@ export const buildSalesVoucherNumber = (salesInvoice) =>
 // SR voucher number = "SR" + SalesReturnNumber  e.g. "SR" + "01" => "SR01"
 export const buildSalesReturnVoucherNumber = (salesReturnNumber) =>
   `SR${salesReturnNumber}`;
+
+// ETI voucher number = "ETI" + TransferCode  e.g. "ETI" + "01" => "ETI01"
+export const buildTransferInVoucherNumber = (transferCode) =>
+  `ETI${transferCode}`;
+
+// ETO voucher number = "ETO" + TransferCode  e.g. "ETO" + "01" => "ETO01"
+export const buildTransferOutVoucherNumber = (transferCode) =>
+  `ETO${transferCode}`;
