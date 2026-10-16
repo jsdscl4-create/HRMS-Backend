@@ -1,3 +1,7 @@
 // PR voucher number = "PR" + PurchaseInvoice  e.g. "PR" + "0201" => "PR0201"
 export const buildPurchaseVoucherNumber = (purchaseInvoice) =>
   `PR${purchaseInvoice}`;
+
+// Prr voucher number = "Prr" + PurchaseReturn  e.g. "Prr" + "01000001" => "Prr01000001"
+export const buildPurchaseReturnVoucherNumber = (purchaseReturn) =>
+  `Prr${purchaseReturn}`;
