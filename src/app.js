@@ -62,6 +62,7 @@ import transferOutRoutes from "./modules/transactions/transferOut/transferOut.ro
 import stockAdjustmentRoutes from "./modules/transactions/stockAdjustment/stockAdjustment.route.js";
 import stockReplacementRoutes from "./modules/transactions/stockReplacement/stockReplacement.route.js";
 import bankPaymentRoutes from "./modules/transactions/bankPayment/bankPayment.route.js";
+import cashPaymentRoutes from "./modules/transactions/cashPayment/cashPayment.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -97,6 +98,7 @@ app.use("/api/transfer-out/bulk-post", express.json({ limit: "1mb" }));
 app.use("/api/stock-adjustment", express.json({ limit: "1mb" }));
 app.use("/api/stock-replacement", express.json({ limit: "1mb" }));
 app.use("/api/bank-payment", express.json({ limit: "1mb" }));
+app.use("/api/cash-payment", express.json({ limit: "1mb" }));
 app.use("/api/price-list", express.json({ limit: "1mb" }));
 app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
@@ -161,6 +163,7 @@ app.use("/api/transfer-out", transferOutRoutes);
 app.use("/api/stock-adjustment", stockAdjustmentRoutes);
 app.use("/api/stock-replacement", stockReplacementRoutes);
 app.use("/api/bank-payment", bankPaymentRoutes);
+app.use("/api/cash-payment", cashPaymentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

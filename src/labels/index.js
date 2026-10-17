@@ -477,4 +477,13 @@ export const labels = {
   bankPaymentNotFound: "Bank payment not found",
   bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
   bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
+
+  cashPaymentCreatedSuccessfully: "Cash payment created successfully",
+  cashPaymentUpdatedSuccessfully: "Cash payment updated successfully",
+  cashPaymentDeletedSuccessfully: "Cash payment deleted successfully",
+  cashPaymentFetchedSuccessfully: "Cash payment fetched successfully",
+  cashPaymentAlreadyExists: "Cash payment voucher already exists",
+  cashPaymentNotFound: "Cash payment not found",
+  cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
+  cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
 };

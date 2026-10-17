@@ -38,3 +38,20 @@ export const getNextBankPaymentVoucherNumber = (voucherDate, lastNumber) => {
       : 0;
   return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
 };
+
+// CP voucher number = "CP" + YYYYMM + 0001  e.g. "CP2026100001"
+export const getCashPaymentMonthPrefix = (voucherDate) => {
+  const yyyymm = String(voucherDate ?? "")
+    .replace(/-/g, "")
+    .slice(0, 6);
+  return `CP${yyyymm}`;
+};
+
+export const getNextCashPaymentVoucherNumber = (voucherDate, lastNumber) => {
+  const prefix = getCashPaymentMonthPrefix(voucherDate);
+  const lastSeq =
+    lastNumber && String(lastNumber).startsWith(prefix)
+      ? Number(String(lastNumber).slice(prefix.length)) || 0
+      : 0;
+  return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
+};
