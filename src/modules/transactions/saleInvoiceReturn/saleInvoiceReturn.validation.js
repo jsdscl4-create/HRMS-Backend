@@ -153,3 +153,9 @@ export const bulkUnpostSalesInvoiceReturnSchema = z
       .min(1, "salesInvoiceReturnIds is required!"),
   })
   .strict();
+
+export const deleteSalesInvoiceReturnSchema = z
+  .object({
+    salesInvoiceReturnId: objectId("Sales invoice return id"),
+  })
+  .strict();

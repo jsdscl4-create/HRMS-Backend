@@ -428,11 +428,12 @@ const unpostOneSalesInvoiceReturn = async ({
     VoucherNumber,
     session,
   );
+  // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
   await salesInvoiceReturnRepository.updateById(
     doc._id,
     {
-      PostStatus: false,
-      VoucherRef: null,
+      $set: { PostStatus: false },
+      $unset: { VoucherRef: "" },
     },
     session,
   );
@@ -534,6 +535,48 @@ export const bulkUnpostSalesInvoiceReturnService = async (data) => {
       }
     });
     return await salesInvoiceReturnRepository.findDetailedByIds(ids);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const deleteSalesInvoiceReturnService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const salesReturn = await salesInvoiceReturnRepository.findById(
+        data.salesInvoiceReturnId,
+        session,
+      );
+      if (!salesReturn) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.salesInvoiceReturnNotFound,
+        );
+      }
+      if (isRcPosted(salesReturn.PostStatus)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.salesInvoiceReturnCannotDeletePosted,
+        );
+      }
+
+      const productMap = await loadProductMap(salesReturn.SalesData || []);
+      await minusReturnStock(
+        salesReturn.SalesData || [],
+        salesReturn.Store,
+        salesReturn.Location,
+        productMap,
+        session,
+      );
+      await salesInvoiceReturnRepository.deleteById(salesReturn._id, session);
+      deletedId = salesReturn._id;
+    });
+    return { _id: deletedId };
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw error;

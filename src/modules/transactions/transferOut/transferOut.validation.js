@@ -40,6 +40,7 @@ const transferLineSchema = z
     Rate: num("Rate"),
     value: num("Value"),
     GrossAmount: num("Gross amount"),
+    Reason: optStr,
   })
   .passthrough();
 
@@ -165,5 +166,19 @@ export const bulkPostTransferOutSchema = z
         message: "transferOuts is required!",
       })
       .min(1, "transferOuts is required!"),
+  })
+  .strict();
+
+export const updateTransferOutSchema = z
+  .object({
+    transferOutId: objectId("Transfer out id"),
+    ...transferOutBody,
+  })
+  .strict()
+  .superRefine(transferTypeRules);
+
+export const deleteTransferOutSchema = z
+  .object({
+    transferOutId: objectId("Transfer out id"),
   })
   .strict();

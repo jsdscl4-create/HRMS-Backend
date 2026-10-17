@@ -105,4 +105,10 @@ export class TransferOutRepository {
       session,
     });
   }
+
+  async deleteById(_id, session) {
+    return await InventoryTransferOut.findByIdAndDelete(_id).session(
+      session ?? null,
+    );
+  }
 }

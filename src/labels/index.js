@@ -414,6 +414,10 @@ export const labels = {
   salesInvoiceReturnNotPosted: "Sales invoice return is not posted",
   salesInvoiceReturnCannotUpdatePosted:
     "Posted sales invoice return cannot be updated",
+  salesInvoiceReturnDeletedSuccessfully:
+    "Sales invoice return deleted successfully",
+  salesInvoiceReturnCannotDeletePosted:
+    "Posted sales invoice return cannot be deleted",
   salesInvoiceReturnVoucherExists:
     "Voucher already exists for this sales invoice return",
 
@@ -428,12 +432,16 @@ export const labels = {
 
   transferOutCreatedSuccessfully: "Transfer out created successfully",
   transferOutBulkCreatedSuccessfully: "Transfer outs created successfully",
+  transferOutUpdatedSuccessfully: "Transfer out updated successfully",
+  transferOutDeletedSuccessfully: "Transfer out deleted successfully",
   transferOutPostedSuccessfully: "Transfer out posted successfully",
   transferOutBulkPostedSuccessfully: "Transfer outs posted successfully",
   transferOutFetchedSuccessfully: "Transfer out fetched successfully",
   transferOutAlreadyExists: "Transfer out already exists",
   transferOutNotFound: "Transfer out not found",
   transferOutAlreadyPosted: "Transfer out is already posted",
+  transferOutCannotUpdatePosted: "Posted transfer out cannot be updated",
+  transferOutCannotDeletePosted: "Posted transfer out cannot be deleted",
   transferOutVoucherExists: "Voucher already exists for this transfer out",
   purchaseReturnDeletedSuccessfully: "Purchase return deleted successfully",
   purchaseReturnCannotDeletePosted: "Posted purchase return cannot be deleted",

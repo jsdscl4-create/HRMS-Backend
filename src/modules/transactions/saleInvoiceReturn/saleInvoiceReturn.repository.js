@@ -132,4 +132,10 @@ export class SalesInvoiceReturnRepository {
       session,
     });
   }
+
+  async deleteById(_id, session) {
+    return await SalesInvoiceReturn.findByIdAndDelete(_id).session(
+      session ?? null,
+    );
+  }
 }

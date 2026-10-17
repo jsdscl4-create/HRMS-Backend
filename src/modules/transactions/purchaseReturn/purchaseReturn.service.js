@@ -312,11 +312,12 @@ const unpostOneReturn = async ({ purchaseReturnId, session }) => {
     buildPurchaseReturnVoucherNumber(purchaseReturn.PurchaseReturn);
 
   await purchaseReturnRepository.deleteVoucherByNumber(VoucherNumber, session);
+  // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
   await purchaseReturnRepository.updateById(
     purchaseReturn._id,
     {
-      PostStatus: false,
-      VoucherRef: null,
+      $set: { PostStatus: false },
+      $unset: { VoucherRef: "" },
     },
     session,
   );

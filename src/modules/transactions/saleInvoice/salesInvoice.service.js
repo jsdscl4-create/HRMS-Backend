@@ -405,11 +405,12 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
     invoice.VoucherRef || buildSalesVoucherNumber(invoice.SalesInvoice);
 
   await salesInvoiceRepository.deleteVoucherByNumber(VoucherNumber, session);
+  // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
   await salesInvoiceRepository.updateById(
     invoice._id,
     {
-      PostStatus: false,
-      VoucherRef: null,
+      $set: { PostStatus: false },
+      $unset: { VoucherRef: "" },
     },
     session,
   );

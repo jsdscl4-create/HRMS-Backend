@@ -7,6 +7,7 @@ import {
   bulkPostSalesInvoiceReturnService,
   bulkUnpostSalesInvoiceReturnService,
   createSalesInvoiceReturnService,
+  deleteSalesInvoiceReturnService,
   postSalesInvoiceReturnService,
   salesInvoiceReturnDetailService,
   salesInvoiceReturnListService,
@@ -117,6 +118,17 @@ export const salesInvoiceReturnDetailController = catchAsync(
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
       message: labels.salesInvoiceReturnFetchedSuccessfully,
+      data,
+    });
+  },
+);
+
+export const deleteSalesInvoiceReturnController = catchAsync(
+  async (req, res) => {
+    const data = await deleteSalesInvoiceReturnService(req.body);
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.salesInvoiceReturnDeletedSuccessfully,
       data,
     });
   },
