@@ -59,6 +59,7 @@ import salesInvoiceRoutes from "./modules/transactions/saleInvoice/salesInvoice.
 import salesInvoiceReturnRoutes from "./modules/transactions/saleInvoiceReturn/saleInvoiceReturn.route.js";
 import transferInRoutes from "./modules/transactions/transferIn/transferIn.route.js";
 import transferOutRoutes from "./modules/transactions/transferOut/transferOut.route.js";
+import stockAdjustmentRoutes from "./modules/transactions/stockAdjustment/stockAdjustment.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -91,6 +92,7 @@ app.use("/api/transfer-in/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/transfer-out", express.json({ limit: "1mb" }));
 app.use("/api/transfer-out/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/transfer-out/bulk-post", express.json({ limit: "1mb" }));
+app.use("/api/stock-adjustment", express.json({ limit: "1mb" }));
 app.use("/api/price-list", express.json({ limit: "1mb" }));
 app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
@@ -152,6 +154,7 @@ app.use("/api/sales-invoice", salesInvoiceRoutes);
 app.use("/api/sales-invoice-return", salesInvoiceReturnRoutes);
 app.use("/api/transfer-in", transferInRoutes);
 app.use("/api/transfer-out", transferOutRoutes);
+app.use("/api/stock-adjustment", stockAdjustmentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

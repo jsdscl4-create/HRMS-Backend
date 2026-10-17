@@ -437,4 +437,15 @@ export const labels = {
   transferOutVoucherExists: "Voucher already exists for this transfer out",
   purchaseReturnDeletedSuccessfully: "Purchase return deleted successfully",
   purchaseReturnCannotDeletePosted: "Posted purchase return cannot be deleted",
+
+  stockAdjustmentCreatedSuccessfully: "Stock adjustment created successfully",
+  stockAdjustmentUpdatedSuccessfully: "Stock adjustment updated successfully",
+  stockAdjustmentDeletedSuccessfully: "Stock adjustment deleted successfully",
+  stockAdjustmentFetchedSuccessfully: "Stock adjustment fetched successfully",
+  stockAdjustmentAlreadyExists: "Stock adjustment already exists",
+  stockAdjustmentNotFound: "Stock adjustment not found",
+  stockAdjustmentCannotUpdatePosted: "Posted stock adjustment cannot be updated",
+  stockAdjustmentCannotDeletePosted: "Posted stock adjustment cannot be deleted",
+  stockAdjustmentStockNotFound:
+    "Stock not found for this product at the given store and location",
 };
