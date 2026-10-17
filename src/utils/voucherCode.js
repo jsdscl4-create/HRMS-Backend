@@ -21,3 +21,20 @@ export const buildTransferInVoucherNumber = (transferCode) =>
 // ETO voucher number = "ETO" + TransferCode  e.g. "ETO" + "01" => "ETO01"
 export const buildTransferOutVoucherNumber = (transferCode) =>
   `ETO${transferCode}`;
+
+// BP voucher number = "BP" + YYYYMM + 0001  e.g. "BP2026100001"
+export const getBankPaymentMonthPrefix = (voucherDate) => {
+  const yyyymm = String(voucherDate ?? "")
+    .replace(/-/g, "")
+    .slice(0, 6);
+  return `BP${yyyymm}`;
+};
+
+export const getNextBankPaymentVoucherNumber = (voucherDate, lastNumber) => {
+  const prefix = getBankPaymentMonthPrefix(voucherDate);
+  const lastSeq =
+    lastNumber && String(lastNumber).startsWith(prefix)
+      ? Number(String(lastNumber).slice(prefix.length)) || 0
+      : 0;
+  return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
+};

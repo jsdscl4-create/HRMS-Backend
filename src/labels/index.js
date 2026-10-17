@@ -468,4 +468,13 @@ export const labels = {
   stockReplacementDamageNotFound: "Damage product not found for reverse",
   stockReplacementDamageNotEnough:
     "Damage product quantity not enough for reverse",
+
+  bankPaymentCreatedSuccessfully: "Bank payment created successfully",
+  bankPaymentUpdatedSuccessfully: "Bank payment updated successfully",
+  bankPaymentDeletedSuccessfully: "Bank payment deleted successfully",
+  bankPaymentFetchedSuccessfully: "Bank payment fetched successfully",
+  bankPaymentAlreadyExists: "Bank payment voucher already exists",
+  bankPaymentNotFound: "Bank payment not found",
+  bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
+  bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
 };
