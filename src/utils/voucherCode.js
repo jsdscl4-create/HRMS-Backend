@@ -55,3 +55,36 @@ export const getNextCashPaymentVoucherNumber = (voucherDate, lastNumber) => {
       : 0;
   return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
 };
+
+const monthKey = (voucherDate) => {
+  const raw =
+    voucherDate instanceof Date
+      ? `${voucherDate.getFullYear()}-${String(voucherDate.getMonth() + 1).padStart(2, "0")}`
+      : String(voucherDate ?? "");
+  return /^\d{4}-\d{2}/.test(raw)
+    ? raw.slice(0, 7).replace("-", "")
+    : raw.replace(/-/g, "").slice(0, 6);
+};
+
+// BR / CR voucher number = type + YYYYMM + 0001  e.g. "BR2026100001", "CR2026100001"
+export const getReceiptMonthPrefix = (voucherType, voucherDate) =>
+  `${String(voucherType).toUpperCase()}${monthKey(voucherDate)}`;
+
+export const getNextReceiptVoucherNumber = (
+  voucherType,
+  voucherDate,
+  lastNumber,
+) => {
+  const prefix = getReceiptMonthPrefix(voucherType, voucherDate);
+  const lastSeq =
+    lastNumber && String(lastNumber).startsWith(prefix)
+      ? Number(String(lastNumber).slice(prefix.length)) || 0
+      : 0;
+  return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
+};
+
+export const getBankReceiptMonthPrefix = (voucherDate) =>
+  getReceiptMonthPrefix("BR", voucherDate);
+
+export const getNextBankReceiptVoucherNumber = (voucherDate, lastNumber) =>
+  getNextReceiptVoucherNumber("BR", voucherDate, lastNumber);

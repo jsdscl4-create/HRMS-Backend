@@ -1,32 +1,73 @@
 import mongoose from "mongoose";
 import { REFS } from "./user.model.js";
 
+const emptyToUndefined = (v) => (v === "" || v === null ? undefined : v);
+const toNumber = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const toBoolStatus = (v) => {
+  if (v === true || v === "True" || v === "true" || v === "Post") return true;
+  if (v === false || v === "False" || v === "false" || v === "Unpost")
+    return false;
+  return Boolean(v);
+};
+
 const voucherItemSchema = new mongoose.Schema(
   {
+    id: { type: Number },
     Account: {
       type: mongoose.Schema.Types.ObjectId,
       ref: REFS.chartOfAccount,
       required: true,
     },
-    Debit: { type: Number, default: 0 },
-    Credit: { type: Number, default: 0 },
     store: {
       type: mongoose.Schema.Types.ObjectId,
       ref: REFS.store,
+      set: emptyToUndefined,
     },
-    Client: { type: String },
-    ClientRef2: { type: String },
+    Client: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: REFS.customer,
+      set: emptyToUndefined,
+    },
+    vendor: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: REFS.vendor,
+      set: emptyToUndefined,
+    },
+    Debit: { type: Number, default: 0, set: toNumber },
+    Credit: { type: Number, default: 0, set: toNumber },
+    Ref: { type: String, trim: true },
+    ClientRef2: { type: String, trim: true },
+    Narration: { type: String, trim: true },
+    Slip: { type: String, trim: true },
+    show: { type: Boolean },
   },
   { strict: false },
 );
 
 const voucherSchema = new mongoose.Schema(
   {
-    VoucherType: { type: String, required: true, trim: true },
-    Ref: { type: String, trim: true },
+    VoucherType: {
+      type: String,
+      required: true,
+      trim: true,
+      enum: ["BR", "CR", "BP", "CP", "JV", "PR", "Prr", "SL", "SR", "ETI", "ETO"],
+    },
     VoucherNumber: { type: String, required: true, unique: true, trim: true },
-    VoucherDate: { type: String, required: true, trim: true },
-    VoucherMainAccount: { type: String, trim: true },
+    VoucherDate: { type: Date, required: true },
+    PaidTo: { type: String, trim: true },
+    PaidFor: { type: String, trim: true },
+    Type: { type: String, trim: true },
+    Ref: { type: String, trim: true },
+    Cheque: { type: String, trim: true },
+    Remarks: { type: String, trim: true },
+    VoucherMainAccount: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: REFS.chartOfAccount,
+      set: emptyToUndefined,
+    },
     VoucharData: {
       type: [voucherItemSchema],
       required: true,
@@ -35,23 +76,20 @@ const voucherSchema = new mongoose.Schema(
         "At least one voucher row is required",
       ],
     },
-    status: { type: String, default: "Unpost", trim: true },
-    PaidFor: { type: String, trim: true },
+    status: { type: Boolean, default: false, set: toBoolStatus },
     ChequeNumber: { type: String, trim: true },
     ChequeBook: { type: String, trim: true },
-    TotalDebit: { type: String, trim: true },
-    TotalCredit: { type: String, trim: true },
-    PaidTo: { type: String, trim: true },
-    Remarks: { type: String, trim: true },
-    Type: { type: String, trim: true },
+    TotalDebit: { type: Number, default: 0, set: toNumber },
+    TotalCredit: { type: Number, default: 0, set: toNumber },
+    invoiceData: { type: [mongoose.Schema.Types.Mixed], default: [] },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
-    createDate: { type: String, trim: true },
   },
   { timestamps: true, collection: "vouchers" },
 );
 
 voucherSchema.index({ "VoucharData.Client": 1 });
 voucherSchema.index({ "VoucharData.ClientRef2": 1 });
+voucherSchema.index({ VoucherType: 1, VoucherDate: -1 });
 
 export const Voucher = mongoose.model("Voucher", voucherSchema);
 export default Voucher;
