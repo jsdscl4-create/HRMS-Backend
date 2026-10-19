@@ -5,15 +5,19 @@ import {
   bulkCreateTransferOutController,
   bulkPostTransferOutController,
   createTransferOutController,
+  deleteTransferOutController,
   postTransferOutController,
   transferOutDetailController,
   transferOutListController,
+  updateTransferOutController,
 } from "./transferOut.controller.js";
 import {
   bulkCreateTransferOutSchema,
   bulkPostTransferOutSchema,
   createTransferOutSchema,
+  deleteTransferOutSchema,
   postTransferOutSchema,
+  updateTransferOutSchema,
 } from "./transferOut.validation.js";
 
 const transferOutRoutes = Router();
@@ -44,6 +48,20 @@ transferOutRoutes.patch(
   authMiddleware,
   validationPipe(bulkPostTransferOutSchema),
   bulkPostTransferOutController,
+);
+
+transferOutRoutes.patch(
+  "/update",
+  authMiddleware,
+  validationPipe(updateTransferOutSchema),
+  updateTransferOutController,
+);
+
+transferOutRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteTransferOutSchema),
+  deleteTransferOutController,
 );
 
 transferOutRoutes.get("/list", authMiddleware, transferOutListController);

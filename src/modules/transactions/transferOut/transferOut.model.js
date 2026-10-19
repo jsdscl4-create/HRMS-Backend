@@ -18,6 +18,7 @@ const transferItemSchema = new Schema(
     Rate: { type: Number, default: 0, min: 0 },
     value: { type: Number, default: 0 },
     GrossAmount: { type: Number, default: 0, min: 0 },
+    Reason: { type: String, default: "", trim: true },
   },
   { _id: false },
 );

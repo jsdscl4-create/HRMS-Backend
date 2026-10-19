@@ -10,10 +10,15 @@ export const errorHandler = (err, req, res, _next) => {
     if (err.code === 11000) {
         statusCode = 409;
         const keys = Object.keys(err.keyValue || {});
-        message = `Duplicate value: ${keys.join(", ")}`;
+        const keyLabel = keys.join(", ") || "value";
+        message = `Duplicate value: ${keyLabel}`;
         const errors = {};
         keys.forEach((key) => {
-            errors[key] = "An opening for this date already exists";
+            // Opening modules use date uniqueness; other models use their own unique fields
+            errors[key] =
+                key === "date" || key === "OpeningDate" || key === "year"
+                    ? "An opening for this date already exists"
+                    : `Duplicate ${key}`;
         });
         return res.status(statusCode).json({
             success: false,

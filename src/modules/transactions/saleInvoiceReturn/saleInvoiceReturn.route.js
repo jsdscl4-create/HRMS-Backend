@@ -6,6 +6,7 @@ import {
   bulkPostSalesInvoiceReturnController,
   bulkUnpostSalesInvoiceReturnController,
   createSalesInvoiceReturnController,
+  deleteSalesInvoiceReturnController,
   postSalesInvoiceReturnController,
   salesInvoiceReturnDetailController,
   salesInvoiceReturnListController,
@@ -17,6 +18,7 @@ import {
   bulkPostSalesInvoiceReturnSchema,
   bulkUnpostSalesInvoiceReturnSchema,
   createSalesInvoiceReturnSchema,
+  deleteSalesInvoiceReturnSchema,
   postSalesInvoiceReturnSchema,
   unpostSalesInvoiceReturnSchema,
   updateSalesInvoiceReturnSchema,
@@ -71,6 +73,13 @@ salesInvoiceReturnRoutes.patch(
   authMiddleware,
   validationPipe(bulkUnpostSalesInvoiceReturnSchema),
   bulkUnpostSalesInvoiceReturnController,
+);
+
+salesInvoiceReturnRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteSalesInvoiceReturnSchema),
+  deleteSalesInvoiceReturnController,
 );
 
 salesInvoiceReturnRoutes.get(

@@ -6,9 +6,11 @@ import {
   bulkCreateTransferOutService,
   bulkPostTransferOutService,
   createTransferOutService,
+  deleteTransferOutService,
   postTransferOutService,
   transferOutDetailService,
   transferOutListService,
+  updateTransferOutService,
 } from "./transferOut.service.js";
 
 export const createTransferOutController = catchAsync(async (req, res) => {
@@ -61,6 +63,24 @@ export const transferOutDetailController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.transferOutFetchedSuccessfully,
+    data,
+  });
+});
+
+export const updateTransferOutController = catchAsync(async (req, res) => {
+  const data = await updateTransferOutService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.transferOutUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const deleteTransferOutController = catchAsync(async (req, res) => {
+  const data = await deleteTransferOutService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.transferOutDeletedSuccessfully,
     data,
   });
 });
