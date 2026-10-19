@@ -1,0 +1,208 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { isMonthClosed } from "../../../utils/closeMonth.js";
+import {
+  applyInvoiceKnockoff,
+  buildKnockoffFromVoucharData,
+} from "../../../utils/knockoff.js";
+import {
+  getNextReceiptVoucherNumber,
+  getReceiptMonthPrefix,
+} from "../../../utils/voucherCode.js";
+import { JournalVoucherRepository } from "./journalVoucher.repository.js";
+
+const journalVoucherRepository = new JournalVoucherRepository();
+
+const assertJvBalance = (rows) => {
+  let TotalDebit = 0;
+  let TotalCredit = 0;
+
+  for (const line of rows || []) {
+    TotalDebit += Number(line.Debit) || 0;
+    TotalCredit += Number(line.Credit) || 0;
+  }
+
+  if (TotalDebit <= 0 || TotalCredit <= 0 || TotalDebit !== TotalCredit) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.journalVoucherBalanceInvalid,
+    );
+  }
+
+  return { TotalDebit, TotalCredit };
+};
+
+const normalizeStatus = (value) => {
+  if (value === undefined || value === null || value === "") return false;
+  if (
+    value === true ||
+    value === "True" ||
+    value === "true" ||
+    value === "Post"
+  ) {
+    return true;
+  }
+  if (
+    value === false ||
+    value === "False" ||
+    value === "false" ||
+    value === "Unpost"
+  ) {
+    return false;
+  }
+  return Boolean(value);
+};
+
+const assertMonthOpen = async (voucherDate, userId) => {
+  const closeMonths =
+    await journalVoucherRepository.findUserCloseMonths(userId);
+  if (isMonthClosed(voucherDate, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+};
+
+const knockoffMeta = (voucher) => ({
+  VoucherNumber: voucher.VoucherNumber,
+  VoucherType: "JV",
+  VoucherDate: voucher.VoucherDate,
+});
+
+export const createJournalVoucherService = async (data, userId) => {
+  await assertMonthOpen(data.VoucherDate, userId);
+  const { TotalDebit, TotalCredit } = assertJvBalance(data.VoucharData);
+  const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
+
+  const session = await mongoose.startSession();
+  try {
+    let created;
+    await session.withTransaction(async () => {
+      const prefix = getReceiptMonthPrefix("JV", data.VoucherDate);
+      const lastNumber =
+        await journalVoucherRepository.findLastJvNumberForMonth(
+          prefix,
+          session,
+        );
+      const VoucherNumber = getNextReceiptVoucherNumber(
+        "JV",
+        data.VoucherDate,
+        lastNumber,
+      );
+
+      created = await journalVoucherRepository.create(
+        {
+          VoucherType: "JV",
+          VoucherNumber,
+          VoucherDate: data.VoucherDate,
+          Cheque: data.Cheque || "",
+          Remarks: data.Remarks || "",
+          status: normalizeStatus(data.status),
+          VoucharData: data.VoucharData,
+          TotalDebit,
+          TotalCredit,
+          invoiceData,
+          createdBy: userId,
+        },
+        session,
+      );
+
+      await applyInvoiceKnockoff({
+        invoiceData,
+        meta: knockoffMeta(created),
+        reverse: false,
+        session,
+      });
+    });
+
+    return await journalVoucherRepository.findDetailedById(created._id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.journalVoucherAlreadyExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const updateJournalVoucherService = async (data, userId) => {
+  const { journalVoucherId, ...payload } = data;
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const doc = await journalVoucherRepository.findById(
+        journalVoucherId,
+        session,
+      );
+      if (!doc || doc.VoucherType !== "JV") {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.journalVoucherNotFound,
+        );
+      }
+
+      const nextDate = payload.VoucherDate ?? doc.VoucherDate;
+      await assertMonthOpen(doc.VoucherDate, userId);
+      await assertMonthOpen(nextDate, userId);
+
+      const oldKnockoff = buildKnockoffFromVoucharData(doc.VoucharData);
+      await applyInvoiceKnockoff({
+        invoiceData: oldKnockoff.length ? oldKnockoff : doc.invoiceData || [],
+        meta: knockoffMeta(doc),
+        reverse: true,
+        session,
+      });
+
+      const rows = payload.VoucharData ?? doc.VoucharData;
+      const { TotalDebit, TotalCredit } = assertJvBalance(rows);
+      const invoiceData = buildKnockoffFromVoucharData(rows);
+
+      if (payload.VoucherDate !== undefined) doc.VoucherDate = payload.VoucherDate;
+      if (payload.Cheque !== undefined) doc.Cheque = payload.Cheque;
+      if (payload.Remarks !== undefined) doc.Remarks = payload.Remarks;
+      if (payload.status !== undefined) {
+        doc.status = normalizeStatus(payload.status);
+      }
+      if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+      doc.invoiceData = invoiceData;
+      doc.TotalDebit = TotalDebit;
+      doc.TotalCredit = TotalCredit;
+
+      await doc.save({ session });
+
+      await applyInvoiceKnockoff({
+        invoiceData,
+        meta: knockoffMeta(doc),
+        reverse: false,
+        session,
+      });
+
+      updatedId = doc._id;
+    });
+
+    return await journalVoucherRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const journalVoucherListService = async () =>
+  journalVoucherRepository.findAll();
+
+export const journalVoucherDetailService = async (journalVoucherId) => {
+  const doc =
+    await journalVoucherRepository.findDetailedById(journalVoucherId);
+  if (!doc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.journalVoucherNotFound);
+  }
+  return doc;
+};
