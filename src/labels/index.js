@@ -445,4 +445,53 @@ export const labels = {
   transferOutVoucherExists: "Voucher already exists for this transfer out",
   purchaseReturnDeletedSuccessfully: "Purchase return deleted successfully",
   purchaseReturnCannotDeletePosted: "Posted purchase return cannot be deleted",
+
+  stockAdjustmentCreatedSuccessfully: "Stock adjustment created successfully",
+  stockAdjustmentUpdatedSuccessfully: "Stock adjustment updated successfully",
+  stockAdjustmentDeletedSuccessfully: "Stock adjustment deleted successfully",
+  stockAdjustmentFetchedSuccessfully: "Stock adjustment fetched successfully",
+  stockAdjustmentAlreadyExists: "Stock adjustment already exists",
+  stockAdjustmentNotFound: "Stock adjustment not found",
+  stockAdjustmentCannotUpdatePosted: "Posted stock adjustment cannot be updated",
+  stockAdjustmentCannotDeletePosted: "Posted stock adjustment cannot be deleted",
+  stockAdjustmentStockNotFound:
+    "Stock not found for this product at the given store and location",
+
+  stockReplacementCreatedSuccessfully:
+    "Stock replacement created successfully",
+  stockReplacementUpdatedSuccessfully:
+    "Stock replacement updated successfully",
+  stockReplacementDeletedSuccessfully:
+    "Stock replacement deleted successfully",
+  stockReplacementFetchedSuccessfully:
+    "Stock replacement fetched successfully",
+  stockReplacementAlreadyExists: "Stock replacement already exists",
+  stockReplacementNotFound: "Stock replacement not found",
+  stockReplacementCannotUpdatePosted:
+    "Posted stock replacement cannot be updated",
+  stockReplacementCannotDeletePosted:
+    "Posted stock replacement cannot be deleted",
+  stockReplacementStockNotFound:
+    "Stock not found for this product at the given store and location",
+  stockReplacementDamageNotFound: "Damage product not found for reverse",
+  stockReplacementDamageNotEnough:
+    "Damage product quantity not enough for reverse",
+
+  bankPaymentCreatedSuccessfully: "Bank payment created successfully",
+  bankPaymentUpdatedSuccessfully: "Bank payment updated successfully",
+  bankPaymentDeletedSuccessfully: "Bank payment deleted successfully",
+  bankPaymentFetchedSuccessfully: "Bank payment fetched successfully",
+  bankPaymentAlreadyExists: "Bank payment voucher already exists",
+  bankPaymentNotFound: "Bank payment not found",
+  bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
+  bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
+
+  cashPaymentCreatedSuccessfully: "Cash payment created successfully",
+  cashPaymentUpdatedSuccessfully: "Cash payment updated successfully",
+  cashPaymentDeletedSuccessfully: "Cash payment deleted successfully",
+  cashPaymentFetchedSuccessfully: "Cash payment fetched successfully",
+  cashPaymentAlreadyExists: "Cash payment voucher already exists",
+  cashPaymentNotFound: "Cash payment not found",
+  cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
+  cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
 };
