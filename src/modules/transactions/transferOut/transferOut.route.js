@@ -4,19 +4,23 @@ import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   bulkCreateTransferOutController,
   bulkPostTransferOutController,
+  bulkUnpostTransferOutController,
   createTransferOutController,
   deleteTransferOutController,
   postTransferOutController,
   transferOutDetailController,
   transferOutListController,
+  unpostTransferOutController,
   updateTransferOutController,
 } from "./transferOut.controller.js";
 import {
   bulkCreateTransferOutSchema,
   bulkPostTransferOutSchema,
+  bulkUnpostTransferOutSchema,
   createTransferOutSchema,
   deleteTransferOutSchema,
   postTransferOutSchema,
+  unpostTransferOutSchema,
   updateTransferOutSchema,
 } from "./transferOut.validation.js";
 
@@ -48,6 +52,20 @@ transferOutRoutes.patch(
   authMiddleware,
   validationPipe(bulkPostTransferOutSchema),
   bulkPostTransferOutController,
+);
+
+transferOutRoutes.patch(
+  "/unpost",
+  authMiddleware,
+  validationPipe(unpostTransferOutSchema),
+  unpostTransferOutController,
+);
+
+transferOutRoutes.patch(
+  "/bulk-unpost",
+  authMiddleware,
+  validationPipe(bulkUnpostTransferOutSchema),
+  bulkUnpostTransferOutController,
 );
 
 transferOutRoutes.patch(

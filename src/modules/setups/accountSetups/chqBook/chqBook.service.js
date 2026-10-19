@@ -23,14 +23,35 @@ const loadBook = async (chqBookId) => {
   return book;
 };
 
+const buildUnusedCheques = (startValue, endValue) => {
+  const start = Number(startValue);
+  const end = Number(endValue);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
+    return [];
+  }
+  const cheques = [];
+  for (let number = start; number <= end; number += 1) {
+    cheques.push({ chq: String(number), status: "unUsed" });
+  }
+  return cheques;
+};
+
 export const createChqBookService = async (data, userId) => {
   const bank = await loadBank(data.Bank);
+  const cheques = buildUnusedCheques(data.CheuquesStart, data.CheuquesEnd);
+  if (!cheques.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      "Cheque end cannot be before start!",
+    );
+  }
   const created = await chqBookRepository.create({
     Bank: bank._id,
     Prefix: data.Prefix,
     CheuquesStart: data.CheuquesStart,
     CheuquesEnd: data.CheuquesEnd,
-    ...(data.Status !== undefined ? { Status: data.Status } : {}),
+    Cheuques: [cheques],
+    Status: data.Status || "Chq Book Create",
     userId,
   });
   return await chqBookRepository.findDetailedById(created._id);

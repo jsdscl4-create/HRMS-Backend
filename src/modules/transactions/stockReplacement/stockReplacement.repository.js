@@ -27,6 +27,18 @@ export class StockReplacementRepository {
     return created;
   }
 
+  async createMany(docs, session) {
+    return await StockReplacement.create(docs, { session, ordered: true });
+  }
+
+  async findDetailedByIds(ids) {
+    return await withDetails(
+      StockReplacement.find({
+        _id: mongoose.trusted({ $in: ids }),
+      }).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
   async findById(_id, session) {
     return await StockReplacement.findById(_id).session(session ?? null);
   }

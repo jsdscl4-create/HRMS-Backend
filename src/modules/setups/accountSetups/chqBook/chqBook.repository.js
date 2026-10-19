@@ -9,7 +9,8 @@ const withBank = (query) =>
 
 export class ChqBookRepository {
   async create(data) {
-    return await ChqBook.create({ ...data, createdBy: data?.userId });
+    const { userId, ...rest } = data || {};
+    return await ChqBook.create({ ...rest, createdBy: userId });
   }
 
   async findById(_id) {
