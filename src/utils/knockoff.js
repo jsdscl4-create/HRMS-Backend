@@ -27,6 +27,11 @@ const invoiceRefOf = (row) =>
       "",
   ).trim();
 
+const isAdvanceRef = (ref) =>
+  String(ref || "")
+    .trim()
+    .toLowerCase() === "advance";
+
 /**
  * VoucharData se knockoff rows: jahan Ref ya Slip diya ho
  * amount = Credit (warna Debit)
@@ -35,7 +40,7 @@ export const buildKnockoffFromVoucharData = (voucharData = []) => {
   const rows = [];
   for (const line of voucharData || []) {
     const ref = invoiceRefOf(line);
-    if (!ref) continue;
+    if (!ref || isAdvanceRef(ref)) continue;
 
     const credit = Number(line.Credit) || 0;
     const debit = Number(line.Debit) || 0;
