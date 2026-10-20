@@ -513,4 +513,37 @@ export const labels = {
   cashPaymentNotFound: "Cash payment not found",
   cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
   cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
+
+  bankReceiptCreatedSuccessfully: "Bank receipt created successfully",
+  bankReceiptUpdatedSuccessfully: "Bank receipt updated successfully",
+  bankReceiptFetchedSuccessfully: "Bank receipt fetched successfully",
+  bankReceiptAlreadyExists: "Bank receipt already exists",
+  bankReceiptNotFound: "Bank receipt not found",
+  bankReceiptBalanceInvalid:
+    "Bank receipt requires at least one credit line and total credit must equal main account debit",
+
+  cashReceiptCreatedSuccessfully: "Cash receipt created successfully",
+  cashReceiptUpdatedSuccessfully: "Cash receipt updated successfully",
+  cashReceiptDeletedSuccessfully: "Cash receipt deleted successfully",
+  cashReceiptFetchedSuccessfully: "Cash receipt fetched successfully",
+  cashReceiptAlreadyExists: "Cash receipt already exists",
+  cashReceiptNotFound: "Cash receipt not found",
+  cashReceiptCannotUpdatePosted: "Posted cash receipt cannot be updated",
+  cashReceiptCannotDeletePosted: "Posted cash receipt cannot be deleted",
+  cashReceiptBalanceInvalid:
+    "Cash receipt requires at least one credit line and total credit must equal main account debit",
+
+  knockoffInvoiceNotFound: "Sales invoice not found for knockoff",
+  knockoffAmountInvalid: "Knockoff amount must be greater than 0",
+  knockoffAmountExceedsRemaining:
+    "Knockoff amount exceeds invoice remaining amount",
+  knockoffReverseFailed: "Cannot reverse knockoff for sales invoice",
+
+  journalVoucherCreatedSuccessfully: "Journal voucher created successfully",
+  journalVoucherUpdatedSuccessfully: "Journal voucher updated successfully",
+  journalVoucherFetchedSuccessfully: "Journal voucher fetched successfully",
+  journalVoucherAlreadyExists: "Journal voucher already exists",
+  journalVoucherNotFound: "Journal voucher not found",
+  journalVoucherBalanceInvalid:
+    "Journal voucher total debit must equal total credit and be greater than 0",
 };
