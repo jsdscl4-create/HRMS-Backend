@@ -41,6 +41,8 @@ export const REFS = {
   stockAdjustment: "StockAdjustment",
   stockReplacement: "StockReplacement",
   damageProduct: "DamageProduct",
+  voucher: "Voucher",
+  paymentReceived: "PaymentRecived",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });
