@@ -527,4 +527,17 @@ export const labels = {
   journalVoucherNotFound: "Journal voucher not found",
   journalVoucherBalanceInvalid:
     "Journal voucher total debit must equal total credit and be greater than 0",
+
+  paymentReceivedCreatedSuccessfully: "Payment received created successfully",
+  paymentReceivedAcceptedSuccessfully:
+    "Payment received accepted and voucher created successfully",
+  paymentReceivedRejectedSuccessfully:
+    "Payment received rejected and knockoff reversed successfully",
+  paymentReceivedFetchedSuccessfully: "Payment received fetched successfully",
+  paymentReceivedAlreadyExists: "Payment received already exists",
+  paymentReceivedNotFound: "Payment received not found",
+  paymentReceivedAlreadyProcessed:
+    "Payment received is already accepted or rejected",
+  paymentReceivedVoucherExists:
+    "Voucher already exists for this payment received",
 };
