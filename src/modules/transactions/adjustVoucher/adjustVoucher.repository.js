@@ -75,4 +75,25 @@ export class AdjustVoucherRepository {
   async savePaymentReceived(doc, session) {
     return await doc.save({ session });
   }
+
+  async findLastJvNumberForMonth(prefix, session) {
+    const last = await Voucher.findOne(
+      {
+        VoucherType: "JV",
+        VoucherNumber: mongoose.trusted({
+          $regex: `^${prefix}`,
+        }),
+      },
+      { VoucherNumber: 1 },
+    )
+      .sort({ VoucherNumber: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.VoucherNumber;
+  }
+
+  async createVoucher(data, session) {
+    const [created] = await Voucher.create([data], { session });
+    return created;
+  }
 }

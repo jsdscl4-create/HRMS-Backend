@@ -550,4 +550,8 @@ export const labels = {
     "Adjust amount exceeds remaining advance on voucher entry",
   adjustVoucherAmountExceedsInvoice:
     "Adjust amount exceeds invoice remaining amount",
+  adjustVoucherInvoiceDataRequired:
+    "invoiceData with inv number is required for invoice adjust",
+  invoiceAdjustJvSuccessfully:
+    "Invoice adjust journal voucher created successfully",
 };

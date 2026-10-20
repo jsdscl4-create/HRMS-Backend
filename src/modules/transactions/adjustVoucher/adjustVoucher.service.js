@@ -3,6 +3,14 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
+import {
+  applyInvoiceKnockoff,
+  resolveInvoiceAdjustKnockoff,
+} from "../../../utils/knockoff.js";
+import {
+  getNextReceiptVoucherNumber,
+  getReceiptMonthPrefix,
+} from "../../../utils/voucherCode.js";
 import { AdjustVoucherRepository } from "./adjustVoucher.repository.js";
 
 const adjustVoucherRepository = new AdjustVoucherRepository();
@@ -275,6 +283,126 @@ export const adjustVoucherService = async (data, userId) => {
     });
 
     return await adjustVoucherRepository.findDetailedVoucherById(voucherId);
+  } finally {
+    session.endSession();
+  }
+};
+
+const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+const assertJvBalance = (rows) => {
+  let TotalDebit = 0;
+  let TotalCredit = 0;
+  for (const line of rows || []) {
+    TotalDebit += Number(line.Debit) || 0;
+    TotalCredit += Number(line.Credit) || 0;
+  }
+  TotalDebit = money(TotalDebit);
+  TotalCredit = money(TotalCredit);
+  if (TotalDebit <= 0 || TotalCredit <= 0 || TotalDebit !== TotalCredit) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.journalVoucherBalanceInvalid,
+    );
+  }
+  return { TotalDebit, TotalCredit };
+};
+
+const normalizeStatus = (value) => {
+  if (value === undefined || value === null || value === "") return false;
+  if (
+    value === true ||
+    value === "True" ||
+    value === "true" ||
+    value === "Post"
+  ) {
+    return true;
+  }
+  if (
+    value === false ||
+    value === "False" ||
+    value === "false" ||
+    value === "Unpost"
+  ) {
+    return false;
+  }
+  return Boolean(value);
+};
+
+/** Invoice adjust: JV create + knockoff against invoiceData.inv */
+export const invoiceAdjustJvService = async (data, userId) => {
+  await assertMonthOpen(data.VoucherDate, userId);
+  const { TotalDebit, TotalCredit } = assertJvBalance(data.VoucharData);
+  const invoiceData = resolveInvoiceAdjustKnockoff(
+    data.invoiceData,
+    data.VoucharData,
+  );
+
+  if (!invoiceData.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.adjustVoucherInvoiceDataRequired,
+    );
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let createdId;
+    await session.withTransaction(async () => {
+      const prefix = getReceiptMonthPrefix("JV", data.VoucherDate);
+      const lastNumber =
+        await adjustVoucherRepository.findLastJvNumberForMonth(
+          prefix,
+          session,
+        );
+      const VoucherNumber = getNextReceiptVoucherNumber(
+        "JV",
+        data.VoucherDate,
+        lastNumber,
+      );
+
+      const created = await adjustVoucherRepository.createVoucher(
+        {
+          VoucherType: "JV",
+          VoucherNumber,
+          VoucherDate: data.VoucherDate,
+          Cheque: data.Cheque || "",
+          Remarks: data.Remarks || "",
+          Ref: data.Ref || "",
+          status: normalizeStatus(data.status),
+          VoucharData: data.VoucharData,
+          TotalDebit,
+          TotalCredit,
+          invoiceData,
+          createdBy: userId,
+        },
+        session,
+      );
+
+      await applyInvoiceKnockoff({
+        invoiceData,
+        meta: {
+          VoucherNumber: created.VoucherNumber,
+          VoucherType: "JV",
+          VoucherDate: created.VoucherDate,
+        },
+        reverse: false,
+        session,
+      });
+
+      createdId = created._id;
+    });
+
+    return await adjustVoucherRepository.findDetailedVoucherById(createdId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.journalVoucherAlreadyExists,
+      );
+    }
+    throw error;
   } finally {
     session.endSession();
   }

@@ -15,6 +15,8 @@ import { JournalVoucherRepository } from "./journalVoucher.repository.js";
 
 const journalVoucherRepository = new JournalVoucherRepository();
 
+const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
 const assertJvBalance = (rows) => {
   let TotalDebit = 0;
   let TotalCredit = 0;
@@ -23,6 +25,9 @@ const assertJvBalance = (rows) => {
     TotalDebit += Number(line.Debit) || 0;
     TotalCredit += Number(line.Credit) || 0;
   }
+
+  TotalDebit = money(TotalDebit);
+  TotalCredit = money(TotalCredit);
 
   if (TotalDebit <= 0 || TotalCredit <= 0 || TotalDebit !== TotalCredit) {
     throw new AppError(
@@ -72,6 +77,7 @@ const knockoffMeta = (voucher) => ({
 export const createJournalVoucherService = async (data, userId) => {
   await assertMonthOpen(data.VoucherDate, userId);
   const { TotalDebit, TotalCredit } = assertJvBalance(data.VoucharData);
+  // normal JV knockoff: Ref / Slip only (invoice adjust alag API me hai)
   const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
 
   const session = await mongoose.startSession();
@@ -97,6 +103,7 @@ export const createJournalVoucherService = async (data, userId) => {
           VoucherDate: data.VoucherDate,
           Cheque: data.Cheque || "",
           Remarks: data.Remarks || "",
+          Ref: data.Ref || "",
           status: normalizeStatus(data.status),
           VoucharData: data.VoucharData,
           TotalDebit,
@@ -166,6 +173,7 @@ export const updateJournalVoucherService = async (data, userId) => {
       if (payload.VoucherDate !== undefined) doc.VoucherDate = payload.VoucherDate;
       if (payload.Cheque !== undefined) doc.Cheque = payload.Cheque;
       if (payload.Remarks !== undefined) doc.Remarks = payload.Remarks;
+      if (payload.Ref !== undefined) doc.Ref = payload.Ref;
       if (payload.status !== undefined) {
         doc.status = normalizeStatus(payload.status);
       }
