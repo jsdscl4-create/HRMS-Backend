@@ -540,4 +540,14 @@ export const labels = {
     "Payment received is already accepted or rejected",
   paymentReceivedVoucherExists:
     "Voucher already exists for this payment received",
+
+  adjustVoucherSuccessfully: "Voucher adjusted successfully",
+  adjustVoucherNotFound: "Voucher not found",
+  adjustVoucherEntryNotFound: "Voucher entry not found",
+  adjustVoucherNotAdvance: "Only advance voucher entries can be adjusted",
+  adjustVoucherInvoiceNotFound: "Invoice not found",
+  adjustVoucherAmountExceedsAdvance:
+    "Adjust amount exceeds remaining advance on voucher entry",
+  adjustVoucherAmountExceedsInvoice:
+    "Adjust amount exceeds invoice remaining amount",
 };
