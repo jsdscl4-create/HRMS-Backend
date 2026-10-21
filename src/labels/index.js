@@ -561,6 +561,7 @@ export const labels = {
     "Voucher already exists for this payment received",
 
   adjustVoucherSuccessfully: "Voucher adjusted successfully",
+  adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",
   adjustVoucherNotFound: "Voucher not found",
   adjustVoucherEntryNotFound: "Voucher entry not found",
   adjustVoucherNotAdvance: "Only advance voucher entries can be adjusted",
