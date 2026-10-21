@@ -1,0 +1,459 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { isMonthClosed } from "../../../utils/closeMonth.js";
+import {
+  applyInvoiceKnockoff,
+  buildKnockoffFromCustomerCheque,
+} from "../../../utils/knockoff.js";
+import {
+  getNextReceiptVoucherNumber,
+  getReceiptMonthPrefix,
+} from "../../../utils/voucherCode.js";
+import { CustomerChequeRepository } from "./customerCheque.repository.js";
+
+const customerChequeRepository = new CustomerChequeRepository();
+
+const ROLLBACK_STATUSES = new Set([
+  "Rejected",
+  "Return To Customer",
+  "Bounce",
+]);
+
+const normalizeStatus = (value) => {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (raw.toLowerCase() === "bonce") return "Bounce";
+  return raw;
+};
+
+const buildGroupedFromTable = (table = [], fallbackStatus = "Pending") => {
+  const map = new Map();
+
+  for (const row of table) {
+    const chq = String(row?.chq || "").trim();
+    if (!chq) continue;
+
+    if (!map.has(chq)) {
+      map.set(chq, {
+        chq,
+        status: String(row?.staus || fallbackStatus).trim() || "Pending",
+        items: [],
+        knockoffReversed: false,
+      });
+    }
+    map.get(chq).items.push(row);
+  }
+
+  return [...map.values()];
+};
+
+const docBaseRef = (doc) => doc.Code1 || `CCR-${doc._id}`;
+
+const chqKnockoffMeta = (doc, chq) => ({
+  VoucherNumber: `${docBaseRef(doc)}-${chq}`,
+  VoucherType: "CHQ",
+  VoucherDate: doc.ChqDate,
+  Ref: chq,
+});
+
+const normalizeDoc = (data, userId) => {
+  const table = data.table || [];
+  const status = normalizeStatus(data.status) || "Pending";
+  const grouped =
+    Array.isArray(data.grouped) && data.grouped.length
+      ? data.grouped.map((g) => ({
+          ...g,
+          status: normalizeStatus(g.status) || status,
+          knockoffReversed: false,
+        }))
+      : buildGroupedFromTable(table, status);
+
+  return {
+    Code1: data.Code1 || "",
+    ChqDate: data.ChqDate,
+    Customer: data.Customer,
+    Store: data.Store,
+    status,
+    invoiceArray: data.invoiceArray || [],
+    table,
+    grouped,
+    knockoffReversed: false,
+    createdBy: userId,
+  };
+};
+
+const applyChequeKnockoff = async (doc, session) => {
+  const groups =
+    Array.isArray(doc.grouped) && doc.grouped.length
+      ? doc.grouped
+      : buildGroupedFromTable(doc.table, doc.status);
+
+  for (const group of groups) {
+    const items = group.items?.length
+      ? group.items
+      : (doc.table || []).filter(
+          (row) => String(row.chq || "").trim() === String(group.chq).trim(),
+        );
+    const invoiceData = buildKnockoffFromCustomerCheque(items, []);
+    if (!invoiceData.length) continue;
+
+    await applyInvoiceKnockoff({
+      invoiceData,
+      meta: chqKnockoffMeta(doc, group.chq),
+      reverse: false,
+      session,
+    });
+  }
+};
+
+const reverseChequeKnockoff = async (doc, chq, session) => {
+  const items = (doc.table || []).filter(
+    (row) => String(row.chq || "").trim() === String(chq).trim(),
+  );
+  const invoiceData = buildKnockoffFromCustomerCheque(items, []);
+  if (!invoiceData.length) return;
+
+  await applyInvoiceKnockoff({
+    invoiceData,
+    meta: chqKnockoffMeta(doc, chq),
+    reverse: true,
+    session,
+  });
+};
+
+const assertMonthOpen = async (date, userId) => {
+  const closeMonths =
+    await customerChequeRepository.findUserCloseMonths(userId);
+  if (isMonthClosed(date, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+};
+
+const setStatusOnDoc = (doc, status, chqFilter, extra = {}) => {
+  const targetChq = chqFilter ? String(chqFilter).trim() : null;
+
+  doc.table = (doc.table || []).map((row) => {
+    const plain = row.toObject?.() || row;
+    if (targetChq && String(plain.chq || "").trim() !== targetChq) return plain;
+    return {
+      ...plain,
+      staus: status,
+      RealizeDate:
+        extra.RealizeDate !== undefined
+          ? extra.RealizeDate
+          : plain.RealizeDate || "",
+    };
+  });
+
+  doc.grouped = (doc.grouped || []).map((group) => {
+    const plain = group.toObject?.() || group;
+    if (targetChq && String(plain.chq || "").trim() !== targetChq) {
+      return plain;
+    }
+    return {
+      ...plain,
+      status,
+      knockoffReversed:
+        extra.knockoffReversed !== undefined
+          ? extra.knockoffReversed
+          : plain.knockoffReversed,
+      Voucher:
+        extra.Voucher !== undefined ? extra.Voucher : plain.Voucher,
+      items: (plain.items || []).map((item) => {
+        const itemPlain = item.toObject?.() || item;
+        return {
+          ...itemPlain,
+          staus: status,
+          RealizeDate:
+            extra.RealizeDate !== undefined
+              ? extra.RealizeDate
+              : itemPlain.RealizeDate || "",
+        };
+      }),
+    };
+  });
+
+  if (!targetChq) {
+    doc.status = status;
+    if (extra.knockoffReversed !== undefined) {
+      doc.knockoffReversed = extra.knockoffReversed;
+    }
+    if (extra.Voucher !== undefined) doc.Voucher = extra.Voucher;
+  } else {
+    const statuses = (doc.grouped || []).map((g) => g.status);
+    const unique = [...new Set(statuses)];
+    if (unique.length === 1) doc.status = unique[0];
+  }
+};
+
+const getTargetGroups = (doc, chqFilter) => {
+  const groups =
+    Array.isArray(doc.grouped) && doc.grouped.length
+      ? doc.grouped.map((g) => g.toObject?.() || g)
+      : buildGroupedFromTable(doc.table, doc.status);
+
+  if (!chqFilter) return groups;
+  const chq = String(chqFilter).trim();
+  const matched = groups.filter((g) => String(g.chq).trim() === chq);
+  if (!matched.length) {
+    throw new AppError(
+      HTTP_STATUS.NOT_FOUND,
+      labels.customerChequeChqNotFound,
+    );
+  }
+  return matched;
+};
+
+const createClearBrVoucher = async ({
+  doc,
+  groups,
+  VoucherMainAccount,
+  Account,
+  VoucherDate,
+  userId,
+  session,
+}) => {
+  const items = groups.flatMap((g) => {
+    if (g.items?.length) return g.items;
+    return (doc.table || []).filter(
+      (row) => String(row.chq || "").trim() === String(g.chq).trim(),
+    );
+  });
+
+  const total = items.reduce((sum, row) => sum + (Number(row.Amount) || 0), 0);
+  if (total <= 0) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.customerChequeClearAmountInvalid,
+    );
+  }
+
+  const chequeNos = [...new Set(groups.map((g) => g.chq))].join(", ");
+  const date = VoucherDate || doc.ChqDate;
+
+  await assertMonthOpen(date, userId);
+
+  const prefix = getReceiptMonthPrefix("BR", date);
+  const lastNumber =
+    await customerChequeRepository.findLastBrNumberForMonth(prefix, session);
+  const VoucherNumber = getNextReceiptVoucherNumber("BR", date, lastNumber);
+
+  return await customerChequeRepository.createVoucher(
+    {
+      VoucherType: "BR",
+      VoucherNumber,
+      VoucherDate: date,
+      PaidTo: chequeNos,
+      Cheque: chequeNos,
+      Ref: doc.Code1 || String(doc._id),
+      Type: "Cheque",
+      Remarks: `Customer cheque clear - ${chequeNos}`,
+      VoucherMainAccount,
+      VoucharData: [
+        {
+          id: 1,
+          Account: VoucherMainAccount,
+          Debit: total,
+          Credit: 0,
+          Client: doc.Customer,
+          store: doc.Store,
+          Narration: `Cheque clear ${chequeNos}`,
+        },
+        {
+          id: 2,
+          Account,
+          Debit: 0,
+          Credit: total,
+          Client: doc.Customer,
+          store: doc.Store,
+          Narration: `Cheque clear ${chequeNos}`,
+          ClientRef2: chequeNos,
+        },
+      ],
+      TotalDebit: total,
+      TotalCredit: total,
+      status: true,
+      createdBy: userId,
+    },
+    session,
+  );
+};
+
+export const createCustomerChequeService = async (data, userId) => {
+  const session = await mongoose.startSession();
+  try {
+    let createdId;
+    await session.withTransaction(async () => {
+      const created = await customerChequeRepository.create(
+        normalizeDoc(data, userId),
+        session,
+      );
+      await applyChequeKnockoff(created, session);
+      createdId = created._id;
+    });
+    return await customerChequeRepository.findDetailedById(createdId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkCreateCustomerChequeService = async (data, userId) => {
+  const { customerCheques } = data;
+  const session = await mongoose.startSession();
+  try {
+    let createdIds = [];
+    await session.withTransaction(async () => {
+      const docs = customerCheques.map((item) => normalizeDoc(item, userId));
+      const created = await customerChequeRepository.createMany(docs, session);
+      for (const doc of created) {
+        await applyChequeKnockoff(doc, session);
+      }
+      createdIds = created.map((d) => d._id);
+    });
+    return await customerChequeRepository.findDetailedByIds(createdIds);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const updateCustomerChequeStatusService = async (data, userId) => {
+  const status = normalizeStatus(data.status);
+  const chqFilter = data.chq ? String(data.chq).trim() : null;
+  const session = await mongoose.startSession();
+
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const doc = await customerChequeRepository.findById(
+        data.customerChequeId,
+        session,
+      );
+      if (!doc) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.customerChequeNotFound,
+        );
+      }
+
+      const targets = getTargetGroups(doc, chqFilter);
+
+      for (const group of targets) {
+        if (String(group.status) === status) {
+          throw new AppError(
+            HTTP_STATUS.BAD_REQUEST,
+            labels.customerChequeStatusAlreadySet,
+          );
+        }
+        if (group.status === "Clear" && group.Voucher) {
+          throw new AppError(
+            HTTP_STATUS.BAD_REQUEST,
+            labels.customerChequeAlreadyCleared,
+          );
+        }
+      }
+
+      if (ROLLBACK_STATUSES.has(status)) {
+        for (const group of targets) {
+          if (group.knockoffReversed) continue;
+          if (group.status === "Clear") {
+            throw new AppError(
+              HTTP_STATUS.BAD_REQUEST,
+              labels.customerChequeAlreadyCleared,
+            );
+          }
+          await reverseChequeKnockoff(doc, group.chq, session);
+        }
+        setStatusOnDoc(doc, status, chqFilter, {
+          knockoffReversed: true,
+          RealizeDate: data.RealizeDate || "",
+        });
+      } else if (status === "Clear") {
+        if (!data.VoucherMainAccount || !data.Account) {
+          throw new AppError(
+            HTTP_STATUS.BAD_REQUEST,
+            labels.customerChequeClearAccountsRequired,
+          );
+        }
+
+        for (const group of targets) {
+          if (group.knockoffReversed || ROLLBACK_STATUSES.has(group.status)) {
+            throw new AppError(
+              HTTP_STATUS.BAD_REQUEST,
+              labels.customerChequeCannotClearAfterRollback,
+            );
+          }
+        }
+
+        const voucher = await createClearBrVoucher({
+          doc,
+          groups: targets,
+          VoucherMainAccount: data.VoucherMainAccount,
+          Account: data.Account,
+          VoucherDate: data.VoucherDate,
+          userId,
+          session,
+        });
+
+        setStatusOnDoc(doc, status, chqFilter, {
+          Voucher: voucher._id,
+          RealizeDate: data.RealizeDate || data.VoucherDate || doc.ChqDate,
+        });
+      } else {
+        // Pending / Received / Deposit — status only
+        for (const group of targets) {
+          if (ROLLBACK_STATUSES.has(group.status) || group.knockoffReversed) {
+            throw new AppError(
+              HTTP_STATUS.BAD_REQUEST,
+              labels.customerChequeCannotChangeAfterRollback,
+            );
+          }
+          if (group.status === "Clear") {
+            throw new AppError(
+              HTTP_STATUS.BAD_REQUEST,
+              labels.customerChequeAlreadyCleared,
+            );
+          }
+        }
+        setStatusOnDoc(doc, status, chqFilter, {
+          RealizeDate: data.RealizeDate,
+        });
+      }
+
+      await customerChequeRepository.save(doc, session);
+      updatedId = doc._id;
+    });
+
+    return await customerChequeRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.customerChequeVoucherExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const customerChequeListService = async () =>
+  customerChequeRepository.findAll();
+
+export const customerChequeDetailService = async (customerChequeId) => {
+  const doc =
+    await customerChequeRepository.findDetailedById(customerChequeId);
+  if (!doc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerChequeNotFound);
+  }
+  return doc;
+};

@@ -10,6 +10,7 @@ const idOf = (value) => String(value?._id || value || "").trim();
 const knockoffAmountOf = (row) =>
   Number(
     row?.amount ??
+      row?.Amount ??
       row?.ReceivedAmount ??
       row?.RecivedAmount ??
       row?.knockoffAmount ??
@@ -58,6 +59,37 @@ const toKnockoffRow = (ref, amount, extra = {}) => {
     Debit: Number(extra.Debit) || 0,
     store: extra.store || "",
   };
+};
+
+/**
+ * Customer cheque: table[{ Invoice, Amount }] pehle, warna invoiceArray[{ invoice, Amount }]
+ * same invoice amounts merge (ek PaymentDetail / reverse safe)
+ */
+export const buildKnockoffFromCustomerCheque = (
+  table = [],
+  invoiceArray = [],
+) => {
+  const source =
+    Array.isArray(table) && table.length
+      ? table
+      : Array.isArray(invoiceArray)
+        ? invoiceArray
+        : [];
+
+  const merged = new Map();
+  for (const row of source) {
+    const ref = String(row?.Invoice || row?.invoice || row?.inv || "").trim();
+    const amount = knockoffAmountOf(row);
+    if (!ref || amount <= 0 || isAdvanceRef(ref)) continue;
+    merged.set(ref, (merged.get(ref) || 0) + amount);
+  }
+
+  const rows = [];
+  for (const [ref, amount] of merged.entries()) {
+    const built = toKnockoffRow(ref, amount);
+    if (built) rows.push(built);
+  }
+  return rows;
 };
 
 /**
