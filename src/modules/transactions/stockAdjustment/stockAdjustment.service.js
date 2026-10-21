@@ -54,7 +54,7 @@ const applyStockLine = async (
   if (!existing) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
-      `${labels.stockAdjustmentStockNotFound}: ${product.ProductName} (Store: ${Store}, Location: ${Location})`,
+      `${labels.stockAdjustmentStockNotFound}: ${product.ProductName}`,
     );
   }
 

@@ -111,7 +111,7 @@ export const buildKnockoffFromInvoiceData = (invoiceData = []) => {
 export const buildKnockoffFromVoucharData = (voucharData = []) => {
   const rows = [];
   for (const line of voucharData || []) {
-    const ref = String(line?.Ref || line?.Slip || "").trim();
+    const ref = invoiceRefOf(line);
     if (!ref || isAdvanceRef(ref)) continue;
 
     const credit = Number(line.Credit) || 0;

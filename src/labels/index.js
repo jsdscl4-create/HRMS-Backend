@@ -423,11 +423,15 @@ export const labels = {
 
   transferInCreatedSuccessfully: "Transfer in created successfully",
   transferInBulkCreatedSuccessfully: "Transfer ins created successfully",
+  transferInUpdatedSuccessfully: "Transfer in updated successfully",
+  transferInDeletedSuccessfully: "Transfer in deleted successfully",
   transferInPostedSuccessfully: "Transfer in posted successfully",
   transferInFetchedSuccessfully: "Transfer in fetched successfully",
   transferInAlreadyExists: "Transfer in already exists",
   transferInNotFound: "Transfer in not found",
   transferInAlreadyPosted: "Transfer in is already posted",
+  transferInCannotUpdatePosted: "Posted transfer in cannot be updated",
+  transferInCannotDeletePosted: "Posted transfer in cannot be deleted",
   transferInVoucherExists: "Voucher already exists for this transfer in",
 
   transferOutCreatedSuccessfully: "Transfer out created successfully",
@@ -436,10 +440,13 @@ export const labels = {
   transferOutDeletedSuccessfully: "Transfer out deleted successfully",
   transferOutPostedSuccessfully: "Transfer out posted successfully",
   transferOutBulkPostedSuccessfully: "Transfer outs posted successfully",
+  transferOutUnpostedSuccessfully: "Transfer out unposted successfully",
+  transferOutBulkUnpostedSuccessfully: "Transfer outs unposted successfully",
   transferOutFetchedSuccessfully: "Transfer out fetched successfully",
   transferOutAlreadyExists: "Transfer out already exists",
   transferOutNotFound: "Transfer out not found",
   transferOutAlreadyPosted: "Transfer out is already posted",
+  transferOutNotPosted: "Transfer out is not posted",
   transferOutCannotUpdatePosted: "Posted transfer out cannot be updated",
   transferOutCannotDeletePosted: "Posted transfer out cannot be deleted",
   transferOutVoucherExists: "Voucher already exists for this transfer out",
@@ -459,14 +466,26 @@ export const labels = {
 
   stockReplacementCreatedSuccessfully:
     "Stock replacement created successfully",
+  stockReplacementBulkCreatedSuccessfully:
+    "Stock replacements created successfully",
   stockReplacementUpdatedSuccessfully:
     "Stock replacement updated successfully",
   stockReplacementDeletedSuccessfully:
     "Stock replacement deleted successfully",
   stockReplacementFetchedSuccessfully:
     "Stock replacement fetched successfully",
+  stockReplacementPostedSuccessfully:
+    "Stock replacement posted successfully",
+  stockReplacementBulkPostedSuccessfully:
+    "Stock replacements posted successfully",
+  stockReplacementUnpostedSuccessfully:
+    "Stock replacement unposted successfully",
+  stockReplacementBulkUnpostedSuccessfully:
+    "Stock replacements unposted successfully",
   stockReplacementAlreadyExists: "Stock replacement already exists",
   stockReplacementNotFound: "Stock replacement not found",
+  stockReplacementAlreadyPosted: "Stock replacement is already posted",
+  stockReplacementNotPosted: "Stock replacement is not posted",
   stockReplacementCannotUpdatePosted:
     "Posted stock replacement cannot be updated",
   stockReplacementCannotDeletePosted:
@@ -542,6 +561,7 @@ export const labels = {
     "Voucher already exists for this payment received",
 
   adjustVoucherSuccessfully: "Voucher adjusted successfully",
+  adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",
   adjustVoucherNotFound: "Voucher not found",
   adjustVoucherEntryNotFound: "Voucher entry not found",
   adjustVoucherNotAdvance: "Only advance voucher entries can be adjusted",

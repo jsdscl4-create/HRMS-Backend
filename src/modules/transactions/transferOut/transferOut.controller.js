@@ -5,11 +5,13 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   bulkCreateTransferOutService,
   bulkPostTransferOutService,
+  bulkUnpostTransferOutService,
   createTransferOutService,
   deleteTransferOutService,
   postTransferOutService,
   transferOutDetailService,
   transferOutListService,
+  unpostTransferOutService,
   updateTransferOutService,
 } from "./transferOut.service.js";
 
@@ -81,6 +83,24 @@ export const deleteTransferOutController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.transferOutDeletedSuccessfully,
+    data,
+  });
+});
+
+export const unpostTransferOutController = catchAsync(async (req, res) => {
+  const data = await unpostTransferOutService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.transferOutUnpostedSuccessfully,
+    data,
+  });
+});
+
+export const bulkUnpostTransferOutController = catchAsync(async (req, res) => {
+  const data = await bulkUnpostTransferOutService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.transferOutBulkUnpostedSuccessfully,
     data,
   });
 });

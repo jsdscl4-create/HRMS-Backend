@@ -119,6 +119,31 @@ const applyTransferStock = async (data, productMap, session) => {
   }
 };
 
+const reverseTransferStock = async (data, productMap, session) => {
+  const {
+    TransferType,
+    TransferData,
+    StoreFrom,
+    LocationFrom,
+    StoreTo,
+    LocationTo,
+  } = data;
+
+  for (const row of TransferData) {
+    const product = productMap.get(productIdOf(row));
+    await minusStockLine(
+      { row, product, Store: StoreTo, Location: LocationTo },
+      session,
+    );
+    if (TransferType === "Internal Transfer") {
+      await plusStockLine(
+        { row, product, Store: StoreFrom, Location: LocationFrom },
+        session,
+      );
+    }
+  }
+};
+
 const normalizeByType = (data) => {
   if (data.TransferType === "External Transfer") {
     return {
@@ -281,4 +306,87 @@ export const transferInDetailService = async (transferInId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferInNotFound);
   }
   return transfer;
+};
+
+export const updateTransferInService = async (data) => {
+  const { transferInId, ...fields } = data;
+  const existing = await transferInRepository.findById(transferInId);
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferInNotFound);
+  }
+  if (isRcPosted(existing.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.transferInCannotUpdatePosted,
+    );
+  }
+
+  const normalized = normalizeByType(fields);
+  const oldProductMap = await loadProductMap(existing.TransferData || []);
+  const newProductMap = await loadProductMap(normalized.TransferData);
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await reverseTransferStock(existing, oldProductMap, session);
+      await applyTransferStock(normalized, newProductMap, session);
+      await transferInRepository.updateById(
+        transferInId,
+        {
+          SalesFlowRef: normalized.SalesFlowRef,
+          TransferInDate: normalized.TransferInDate,
+          TransferType: normalized.TransferType,
+          LocationFrom: normalized.LocationFrom,
+          StoreFrom: normalized.StoreFrom,
+          LocationTo: normalized.LocationTo,
+          StoreTo: normalized.StoreTo,
+          Account: normalized.Account,
+          TransferData: normalized.TransferData,
+          PostStatus: false,
+        },
+        session,
+      );
+    });
+    return await transferInRepository.findDetailedById(transferInId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferInAlreadyExists);
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const deleteTransferInService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const transfer = await transferInRepository.findById(
+        data.transferInId,
+        session,
+      );
+      if (!transfer) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferInNotFound);
+      }
+      if (isRcPosted(transfer.PostStatus)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.transferInCannotDeletePosted,
+        );
+      }
+      const productMap = await loadProductMap(transfer.TransferData || []);
+      await reverseTransferStock(transfer, productMap, session);
+      await transferInRepository.deleteById(transfer._id, session);
+      deletedId = transfer._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };

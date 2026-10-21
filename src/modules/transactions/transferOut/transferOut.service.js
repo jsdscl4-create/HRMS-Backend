@@ -370,6 +370,70 @@ export const bulkPostTransferOutService = async (data, userId) => {
   }
 };
 
+const unpostOneTransferOut = async ({ transferOutId, session }) => {
+  const transfer = await transferOutRepository.findById(transferOutId, session);
+  if (!transfer) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferOutNotFound);
+  }
+  if (!isRcPosted(transfer.PostStatus)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.transferOutNotPosted);
+  }
+
+  const VoucherNumber =
+    transfer.VoucherRef ||
+    buildTransferOutVoucherNumber(transfer.TransferCode);
+
+  await transferOutRepository.deleteVoucherByNumber(VoucherNumber, session);
+  await transferOutRepository.updateById(
+    transfer._id,
+    {
+      $set: { PostStatus: false },
+      $unset: { VoucherRef: "" },
+    },
+    session,
+  );
+
+  return transfer._id;
+};
+
+export const unpostTransferOutService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let id;
+    await session.withTransaction(async () => {
+      id = await unpostOneTransferOut({
+        transferOutId: data.transferOutId,
+        session,
+      });
+    });
+    return await transferOutRepository.findDetailedById(id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkUnpostTransferOutService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let ids = [];
+    await session.withTransaction(async () => {
+      for (const transferOutId of data.transferOutIds) {
+        const id = await unpostOneTransferOut({ transferOutId, session });
+        ids.push(id);
+      }
+    });
+    return await transferOutRepository.findDetailedByIds(ids);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
 export const transferOutListService = async () => {
   return await transferOutRepository.findAll();
 };

@@ -5,9 +5,11 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   bulkCreateTransferInService,
   createTransferInService,
+  deleteTransferInService,
   postTransferInService,
   transferInDetailService,
   transferInListService,
+  updateTransferInService,
 } from "./transferIn.service.js";
 
 export const createTransferInController = catchAsync(async (req, res) => {
@@ -51,6 +53,24 @@ export const transferInDetailController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.transferInFetchedSuccessfully,
+    data,
+  });
+});
+
+export const updateTransferInController = catchAsync(async (req, res) => {
+  const data = await updateTransferInService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.transferInUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const deleteTransferInController = catchAsync(async (req, res) => {
+  const data = await deleteTransferInService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.transferInDeletedSuccessfully,
     data,
   });
 });

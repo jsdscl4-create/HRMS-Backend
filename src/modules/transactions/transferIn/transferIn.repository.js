@@ -62,6 +62,12 @@ export class TransferInRepository {
     return created;
   }
 
+  async deleteVoucherByNumber(VoucherNumber, session) {
+    return await Voucher.findOneAndDelete({ VoucherNumber }).session(
+      session ?? null,
+    );
+  }
+
   async findDetailedById(_id) {
     return await withDetails(InventoryTransferIn.findById(_id)).lean();
   }
@@ -103,5 +109,11 @@ export class TransferInRepository {
       new: true,
       session,
     });
+  }
+
+  async deleteById(_id, session) {
+    return await InventoryTransferIn.findByIdAndDelete(_id).session(
+      session ?? null,
+    );
   }
 }

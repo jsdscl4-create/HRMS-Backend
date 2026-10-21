@@ -511,3 +511,164 @@ export const stockReplacementDetailService = async (stockReplacementId) => {
   }
   return doc;
 };
+
+export const bulkCreateStockReplacementService = async (data, userId) => {
+  const { stockReplacements } = data;
+  const session = await mongoose.startSession();
+  try {
+    let createdIds = [];
+    await session.withTransaction(async () => {
+      let lastNumber =
+        await stockReplacementRepository.findLastReplacementNumber(session);
+      const docs = [];
+      for (const item of stockReplacements) {
+        const customer = await stockReplacementRepository.findCustomerById(
+          item.Customer,
+        );
+        if (!customer) {
+          throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
+        }
+        lastNumber = getNextReplacementNumber(lastNumber);
+        const doc = await buildReplacementDoc({
+          data: item,
+          userId,
+          replacementNumber: lastNumber,
+          session,
+        });
+        docs.push(doc);
+      }
+      const created = await stockReplacementRepository.createMany(docs, session);
+      createdIds = created.map((d) => d._id);
+    });
+    return await stockReplacementRepository.findDetailedByIds(createdIds);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.stockReplacementAlreadyExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+const postOne = async ({ stockReplacementId, session }) => {
+  const existing = await stockReplacementRepository.findById(
+    stockReplacementId,
+    session,
+  );
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.stockReplacementNotFound);
+  }
+  if (isRcPosted(existing.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.stockReplacementAlreadyPosted,
+    );
+  }
+  await stockReplacementRepository.updateById(
+    existing._id,
+    { PostStatus: true },
+    session,
+  );
+  return existing._id;
+};
+
+const unpostOne = async ({ stockReplacementId, session }) => {
+  const existing = await stockReplacementRepository.findById(
+    stockReplacementId,
+    session,
+  );
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.stockReplacementNotFound);
+  }
+  if (!isRcPosted(existing.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.stockReplacementNotPosted,
+    );
+  }
+  await stockReplacementRepository.updateById(
+    existing._id,
+    { PostStatus: false },
+    session,
+  );
+  return existing._id;
+};
+
+export const postStockReplacementService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let id;
+    await session.withTransaction(async () => {
+      id = await postOne({
+        stockReplacementId: data.stockReplacementId,
+        session,
+      });
+    });
+    return await stockReplacementRepository.findDetailedById(id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkPostStockReplacementService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let ids = [];
+    await session.withTransaction(async () => {
+      for (const stockReplacementId of data.stockReplacementIds) {
+        ids.push(await postOne({ stockReplacementId, session }));
+      }
+    });
+    return await stockReplacementRepository.findDetailedByIds(ids);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const unpostStockReplacementService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let id;
+    await session.withTransaction(async () => {
+      id = await unpostOne({
+        stockReplacementId: data.stockReplacementId,
+        session,
+      });
+    });
+    return await stockReplacementRepository.findDetailedById(id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const bulkUnpostStockReplacementService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let ids = [];
+    await session.withTransaction(async () => {
+      for (const stockReplacementId of data.stockReplacementIds) {
+        ids.push(await unpostOne({ stockReplacementId, session }));
+      }
+    });
+    return await stockReplacementRepository.findDetailedByIds(ids);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};

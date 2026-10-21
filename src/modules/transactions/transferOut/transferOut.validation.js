@@ -182,3 +182,19 @@ export const deleteTransferOutSchema = z
     transferOutId: objectId("Transfer out id"),
   })
   .strict();
+
+export const unpostTransferOutSchema = z
+  .object({
+    transferOutId: objectId("Transfer out id"),
+  })
+  .strict();
+
+export const bulkUnpostTransferOutSchema = z
+  .object({
+    transferOutIds: z
+      .array(objectId("Transfer out id"), {
+        message: "transferOutIds is required!",
+      })
+      .min(1, "transferOutIds is required!"),
+  })
+  .strict();

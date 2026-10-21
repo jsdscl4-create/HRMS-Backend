@@ -67,3 +67,45 @@ export const deleteStockReplacementSchema = z
     stockReplacementId: objectId("Stock replacement id"),
   })
   .strict();
+
+export const bulkCreateStockReplacementSchema = z
+  .object({
+    stockReplacements: z
+      .array(z.object(stockReplacementBody).strict(), {
+        message: "stockReplacements is required!",
+      })
+      .min(1, "stockReplacements is required!"),
+  })
+  .strict();
+
+export const postStockReplacementSchema = z
+  .object({
+    stockReplacementId: objectId("Stock replacement id"),
+  })
+  .strict();
+
+export const bulkPostStockReplacementSchema = z
+  .object({
+    stockReplacementIds: z
+      .array(objectId("Stock replacement id"), {
+        message: "stockReplacementIds is required!",
+      })
+      .min(1, "stockReplacementIds is required!"),
+  })
+  .strict();
+
+export const unpostStockReplacementSchema = z
+  .object({
+    stockReplacementId: objectId("Stock replacement id"),
+  })
+  .strict();
+
+export const bulkUnpostStockReplacementSchema = z
+  .object({
+    stockReplacementIds: z
+      .array(objectId("Stock replacement id"), {
+        message: "stockReplacementIds is required!",
+      })
+      .min(1, "stockReplacementIds is required!"),
+  })
+  .strict();

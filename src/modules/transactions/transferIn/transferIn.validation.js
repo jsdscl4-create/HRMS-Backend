@@ -153,3 +153,17 @@ export const postTransferInSchema = z
     Remarks: optStr,
   })
   .strict();
+
+export const updateTransferInSchema = z
+  .object({
+    transferInId: objectId("Transfer in id"),
+    ...transferInBody,
+  })
+  .strict()
+  .superRefine(transferTypeRules);
+
+export const deleteTransferInSchema = z
+  .object({
+    transferInId: objectId("Transfer in id"),
+  })
+  .strict();

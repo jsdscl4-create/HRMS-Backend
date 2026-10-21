@@ -4,14 +4,18 @@ import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   bulkCreateTransferInController,
   createTransferInController,
+  deleteTransferInController,
   postTransferInController,
   transferInDetailController,
   transferInListController,
+  updateTransferInController,
 } from "./transferIn.controller.js";
 import {
   bulkCreateTransferInSchema,
   createTransferInSchema,
+  deleteTransferInSchema,
   postTransferInSchema,
+  updateTransferInSchema,
 } from "./transferIn.validation.js";
 
 const transferInRoutes = Router();
@@ -35,6 +39,20 @@ transferInRoutes.patch(
   authMiddleware,
   validationPipe(postTransferInSchema),
   postTransferInController,
+);
+
+transferInRoutes.patch(
+  "/update",
+  authMiddleware,
+  validationPipe(updateTransferInSchema),
+  updateTransferInController,
+);
+
+transferInRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteTransferInSchema),
+  deleteTransferInController,
 );
 
 transferInRoutes.get("/list", authMiddleware, transferInListController);
