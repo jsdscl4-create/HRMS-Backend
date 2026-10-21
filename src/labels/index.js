@@ -573,4 +573,23 @@ export const labels = {
     "invoiceData with inv number is required for invoice adjust",
   invoiceAdjustJvSuccessfully:
     "Invoice adjust journal voucher created successfully",
+
+  customerChequeCreatedSuccessfully: "Customer cheque created successfully",
+  customerChequeBulkCreatedSuccessfully:
+    "Customer cheques created successfully",
+  customerChequeFetchedSuccessfully: "Customer cheque fetched successfully",
+  customerChequeNotFound: "Customer cheque not found",
+  customerChequeChqNotFound: "Cheque number not found on this record",
+  customerChequeStatusUpdatedSuccessfully:
+    "Customer cheque status updated successfully",
+  customerChequeStatusAlreadySet: "Cheque already has this status",
+  customerChequeAlreadyCleared: "Cheque is already cleared",
+  customerChequeCannotClearAfterRollback:
+    "Cannot clear cheque after Rejected / Return To Customer / Bounce",
+  customerChequeCannotChangeAfterRollback:
+    "Cannot change status after Rejected / Return To Customer / Bounce",
+  customerChequeClearAccountsRequired:
+    "VoucherMainAccount and Account are required to clear cheque",
+  customerChequeClearAmountInvalid: "Clear amount must be greater than 0",
+  customerChequeVoucherExists: "Bank receipt voucher already exists",
 };
