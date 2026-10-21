@@ -1,6 +1,8 @@
+import mongoose from "mongoose";
 import { HTTP_STATUS } from "../constants/httpStatus.js";
 import { AppError } from "../errors/AppError.js";
 import { labels } from "../labels/index.js";
+import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
 
 const idOf = (value) => String(value?._id || value || "").trim();
@@ -17,23 +19,61 @@ const knockoffAmountOf = (row) =>
       0,
   ) || 0;
 
-const invoiceRefOf = (row) =>
-  String(
-    row?.Ref ||
-      row?.Slip ||
-      row?.SalesFlowRef ||
-      row?.SalesInvoice ||
-      row?.invoiceRef ||
-      "",
-  ).trim();
-
-const isAdvanceRef = (ref) =>
-  String(ref || "")
+const isAdvanceRef = (value) =>
+  String(value || "")
     .trim()
     .toLowerCase() === "advance";
 
+export const invoiceRefOf = (row) => {
+  const candidates = [
+    row?.inv,
+    row?.Ref,
+    row?.Slip,
+    row?.SalesFlowRef,
+    row?.SalesInvoice,
+    row?.invoiceRef,
+    row?.Invoice,
+  ];
+
+  for (const value of candidates) {
+    const ref = String(value || "").trim();
+    if (ref && !isAdvanceRef(ref)) return ref;
+  }
+  return "";
+};
+
+const toKnockoffRow = (ref, amount, extra = {}) => {
+  const cleanRef = String(ref || "").trim();
+  const cleanAmount = Number(amount) || 0;
+  if (!cleanRef || cleanAmount <= 0 || isAdvanceRef(cleanRef)) return null;
+  return {
+    Ref: cleanRef,
+    Slip: String(extra.Slip || "").trim(),
+    SalesFlowRef: cleanRef,
+    SalesInvoice: cleanRef,
+    invoiceRef: cleanRef,
+    inv: cleanRef,
+    amount: cleanAmount,
+    Credit: Number(extra.Credit) || 0,
+    Debit: Number(extra.Debit) || 0,
+    store: extra.store || "",
+  };
+};
+
 /**
- * VoucharData se knockoff rows: jahan Ref ya Slip diya ho
+ * Payload invoiceData: [{ amount, inv }] — invoice adjust JV
+ */
+export const buildKnockoffFromInvoiceData = (invoiceData = []) => {
+  const rows = [];
+  for (const row of invoiceData || []) {
+    const built = toKnockoffRow(invoiceRefOf(row), knockoffAmountOf(row), row);
+    if (built) rows.push(built);
+  }
+  return rows;
+};
+
+/**
+ * VoucharData se knockoff: Ref / Slip (CR / JV normal)
  * amount = Credit (warna Debit)
  */
 export const buildKnockoffFromVoucharData = (voucharData = []) => {
@@ -45,18 +85,37 @@ export const buildKnockoffFromVoucharData = (voucharData = []) => {
     const credit = Number(line.Credit) || 0;
     const debit = Number(line.Debit) || 0;
     const amount = credit > 0 ? credit : debit;
-    if (amount <= 0) continue;
-
-    rows.push({
-      Ref: ref,
-      Slip: String(line.Slip || "").trim(),
-      SalesFlowRef: ref,
-      SalesInvoice: ref,
-      invoiceRef: ref,
-      amount,
+    const built = toKnockoffRow(ref, amount, {
+      ...line,
       Credit: credit,
       Debit: debit,
     });
+    if (built) rows.push(built);
+  }
+  return rows;
+};
+
+/**
+ * Invoice adjust: pehle invoiceData.inv, warna ClientRef2 (Advance nahi)
+ */
+export const resolveInvoiceAdjustKnockoff = (invoiceData, voucharData) => {
+  const fromInvoiceData = buildKnockoffFromInvoiceData(invoiceData);
+  if (fromInvoiceData.length) return fromInvoiceData;
+
+  const rows = [];
+  for (const line of voucharData || []) {
+    const ref = String(line?.ClientRef2 || line?.Ref || line?.Slip || "").trim();
+    if (!ref || isAdvanceRef(ref)) continue;
+
+    const credit = Number(line.Credit) || 0;
+    const debit = Number(line.Debit) || 0;
+    const amount = credit > 0 ? credit : debit;
+    const built = toKnockoffRow(ref, amount, {
+      ...line,
+      Credit: credit,
+      Debit: debit,
+    });
+    if (built) rows.push(built);
   }
   return rows;
 };
@@ -70,13 +129,20 @@ const findSalesInvoice = async (row, session) => {
   const ref = invoiceRefOf(row);
   if (!ref) return null;
 
-  // Ref / Slip = SalesFlowRef ya SalesInvoice number
   return SalesInvoice.findOne({
     $or: [{ SalesFlowRef: ref }, { SalesInvoice: ref }],
   }).session(session ?? null);
 };
 
-const applyOne = async ({ invoice, amount, meta, reverse }, session) => {
+const findOpeningByInvoiceNumber = async (invoiceNumber, session) => {
+  if (!invoiceNumber) return null;
+  return InvoiceOpening.findOne({
+    softDelete: mongoose.trusted({ $ne: true }),
+    "InvoiceData.Invoice": invoiceNumber,
+  }).session(session ?? null);
+};
+
+const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
   const total = Number(invoice.TotalAmount) || 0;
   const received = Number(invoice.RecivedAmount) || 0;
   const remaining =
@@ -130,6 +196,61 @@ const applyOne = async ({ invoice, amount, meta, reverse }, session) => {
   );
 };
 
+const applyOpeningOne = async (
+  { opening, invoiceNumber, amount, reverse },
+  session,
+) => {
+  const invoiceData = Array.isArray(opening.InvoiceData)
+    ? opening.InvoiceData.map((row) => row.toObject?.() || { ...row })
+    : [];
+  const idx = invoiceData.findIndex(
+    (inv) => String(inv?.Invoice || "").trim() === invoiceNumber,
+  );
+  if (idx < 0) {
+    throw new AppError(
+      HTTP_STATUS.NOT_FOUND,
+      `${labels.knockoffInvoiceNotFound}: ${invoiceNumber}`,
+    );
+  }
+
+  const inv = invoiceData[idx];
+  const received = Number(inv.RecivedAmount || 0);
+  const remaining = Number(inv.RemaingAmount ?? inv.RemainingAmount ?? 0);
+
+  let nextReceived;
+  let nextRemaining;
+
+  if (reverse) {
+    nextReceived = received - amount;
+    if (nextReceived < 0) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.knockoffReverseFailed}: ${invoiceNumber}`,
+      );
+    }
+    nextRemaining = remaining + amount;
+  } else {
+    if (amount > remaining) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.knockoffAmountExceedsRemaining}: ${invoiceNumber}. Required: ${amount}, Remaining: ${remaining}`,
+      );
+    }
+    nextReceived = received + amount;
+    nextRemaining = Math.max(remaining - amount, 0);
+  }
+
+  inv.RecivedAmount = Number(nextReceived.toFixed(2));
+  inv.RemaingAmount = Number(nextRemaining.toFixed(2));
+  invoiceData[idx] = inv;
+
+  await InvoiceOpening.findByIdAndUpdate(
+    opening._id,
+    { InvoiceData: invoiceData },
+    { session, new: true },
+  );
+};
+
 export const applyInvoiceKnockoff = async ({
   invoiceData = [],
   meta = {},
@@ -145,22 +266,39 @@ export const applyInvoiceKnockoff = async ({
       throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.knockoffAmountInvalid);
     }
 
-    const invoice = await findSalesInvoice(row, session);
-    if (!invoice) {
-      throw new AppError(
-        HTTP_STATUS.NOT_FOUND,
-        `${labels.knockoffInvoiceNotFound}: ${invoiceRefOf(row)}`,
+    const ref = invoiceRefOf(row);
+    const salesInvoice = await findSalesInvoice(row, session);
+
+    if (salesInvoice) {
+      await applySalesOne(
+        {
+          invoice: salesInvoice,
+          amount,
+          meta: { ...meta, Ref: ref },
+          reverse,
+        },
+        session,
       );
+      continue;
     }
 
-    await applyOne(
-      {
-        invoice,
-        amount,
-        meta: { ...meta, Ref: invoiceRefOf(row) },
-        reverse,
-      },
-      session,
+    const opening = await findOpeningByInvoiceNumber(ref, session);
+    if (opening) {
+      await applyOpeningOne(
+        {
+          opening,
+          invoiceNumber: ref,
+          amount,
+          reverse,
+        },
+        session,
+      );
+      continue;
+    }
+
+    throw new AppError(
+      HTTP_STATUS.NOT_FOUND,
+      `${labels.knockoffInvoiceNotFound}: ${ref}`,
     );
   }
 };

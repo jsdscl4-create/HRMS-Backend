@@ -38,6 +38,7 @@ const journalVoucherBody = {
   VoucherDate: z.union([z.string(), z.date()]),
   Cheque: optStr,
   Remarks: optStr,
+  Ref: optStr,
   status: z.union([z.boolean(), z.string()]).optional(),
   VoucherType: z.literal("JV").optional(),
   VoucherNumber: optStr,

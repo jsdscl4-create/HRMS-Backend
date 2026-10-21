@@ -546,4 +546,31 @@ export const labels = {
   journalVoucherNotFound: "Journal voucher not found",
   journalVoucherBalanceInvalid:
     "Journal voucher total debit must equal total credit and be greater than 0",
+
+  paymentReceivedCreatedSuccessfully: "Payment received created successfully",
+  paymentReceivedAcceptedSuccessfully:
+    "Payment received accepted and voucher created successfully",
+  paymentReceivedRejectedSuccessfully:
+    "Payment received rejected and knockoff reversed successfully",
+  paymentReceivedFetchedSuccessfully: "Payment received fetched successfully",
+  paymentReceivedAlreadyExists: "Payment received already exists",
+  paymentReceivedNotFound: "Payment received not found",
+  paymentReceivedAlreadyProcessed:
+    "Payment received is already accepted or rejected",
+  paymentReceivedVoucherExists:
+    "Voucher already exists for this payment received",
+
+  adjustVoucherSuccessfully: "Voucher adjusted successfully",
+  adjustVoucherNotFound: "Voucher not found",
+  adjustVoucherEntryNotFound: "Voucher entry not found",
+  adjustVoucherNotAdvance: "Only advance voucher entries can be adjusted",
+  adjustVoucherInvoiceNotFound: "Invoice not found",
+  adjustVoucherAmountExceedsAdvance:
+    "Adjust amount exceeds remaining advance on voucher entry",
+  adjustVoucherAmountExceedsInvoice:
+    "Adjust amount exceeds invoice remaining amount",
+  adjustVoucherInvoiceDataRequired:
+    "invoiceData with inv number is required for invoice adjust",
+  invoiceAdjustJvSuccessfully:
+    "Invoice adjust journal voucher created successfully",
 };
