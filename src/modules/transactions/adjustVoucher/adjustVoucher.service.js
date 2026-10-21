@@ -23,6 +23,8 @@ const assertMonthOpen = async (voucherDate, userId) => {
   }
 };
 
+const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
 const lineAmount = (line) => {
   const credit = Number(line?.Credit) || 0;
   const debit = Number(line?.Debit) || 0;
@@ -66,20 +68,20 @@ const applyOpeningInvoice = async ({
   if (idx < 0) return false;
 
   const inv = { ...(invoiceData[idx].toObject?.() || invoiceData[idx]) };
-  const remaining = Number(inv.RemaingAmount ?? inv.RemainingAmount ?? 0);
-  if (invoiceAmount > remaining) {
+  const remaining = money(inv.RemaingAmount ?? inv.RemainingAmount ?? 0);
+  const amount = money(invoiceAmount);
+  if (amount > remaining) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
-      `${labels.adjustVoucherAmountExceedsInvoice}: ${invoiceNumber}. Required: ${invoiceAmount}, Remaining: ${remaining}`,
+      `${labels.adjustVoucherAmountExceedsInvoice}: ${invoiceNumber}. Required: ${amount}, Remaining: ${remaining}`,
     );
   }
 
-  const nextReceived =
-    Number(inv.RecivedAmount || 0) + Number(invoiceAmount);
-  const nextRemaining = Math.max(remaining - Number(invoiceAmount), 0);
+  const nextReceived = money(Number(inv.RecivedAmount || 0) + amount);
+  const nextRemaining = money(Math.max(remaining - amount, 0));
 
-  inv.RecivedAmount = Number(nextReceived.toFixed(2));
-  inv.RemaingAmount = Number(nextRemaining.toFixed(2));
+  inv.RecivedAmount = nextReceived;
+  inv.RemaingAmount = nextRemaining;
   invoiceData[idx] = inv;
 
   await adjustVoucherRepository.updateOpeningById(
@@ -96,20 +98,22 @@ const applySalesInvoice = async ({
   meta,
   session,
 }) => {
-  const total = Number(salesInvoice.TotalAmount) || 0;
-  const received = Number(salesInvoice.RecivedAmount) || 0;
-  const remaining =
-    Number(salesInvoice.RemainingAmount) || Math.max(total - received, 0);
+  const total = money(salesInvoice.TotalAmount);
+  const received = money(salesInvoice.RecivedAmount);
+  const remaining = money(
+    Number(salesInvoice.RemainingAmount) || Math.max(total - received, 0),
+  );
+  const amount = money(invoiceAmount);
 
-  if (invoiceAmount > remaining) {
+  if (amount > remaining) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
-      `${labels.adjustVoucherAmountExceedsInvoice}: ${salesInvoice.SalesInvoice}. Required: ${invoiceAmount}, Remaining: ${remaining}`,
+      `${labels.adjustVoucherAmountExceedsInvoice}: ${salesInvoice.SalesInvoice}. Required: ${amount}, Remaining: ${remaining}`,
     );
   }
 
-  const nextReceived = received + invoiceAmount;
-  const nextRemaining = Math.max(total - nextReceived, 0);
+  const nextReceived = money(received + amount);
+  const nextRemaining = money(Math.max(total - nextReceived, 0));
   const paymentDetail = Array.isArray(salesInvoice.PaymentDetail)
     ? [...salesInvoice.PaymentDetail]
     : [];
@@ -119,7 +123,7 @@ const applySalesInvoice = async ({
     VoucherType: meta.VoucherType,
     VoucherDate: meta.VoucherDate,
     Ref: meta.Ref || salesInvoice.SalesInvoice,
-    amount: invoiceAmount,
+    amount,
     adjust: true,
     at: new Date(),
   });
@@ -161,6 +165,88 @@ const syncPaymentReceivedLine = async ({
     },
   );
   await adjustVoucherRepository.savePaymentReceived(paymentReceived, session);
+};
+
+export const knockoffDataService = async (clientId) => {
+  if (!clientId || !/^[a-fA-F0-9]{24}$/.test(String(clientId))) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.adjustVoucherNotFound);
+  }
+
+  const vouchers =
+    await adjustVoucherRepository.findAdvanceVouchersByClient(clientId);
+  const voucherOptions = [];
+
+  for (const voucher of vouchers || []) {
+    const lines = Array.isArray(voucher.VoucharData) ? voucher.VoucharData : [];
+    lines.forEach((line) => {
+      if (!isAdvanceLine(line)) return;
+      if (String(line?.Client?._id || line?.Client || "") !== String(clientId)) {
+        return;
+      }
+      const total = lineAmount(line);
+      const used = Number(line.Remain || 0);
+      const available = money(Math.max(total - used, 0));
+      if (available <= 0) return;
+      voucherOptions.push({
+        voucherNumber: voucher.VoucherNumber,
+        voucherType: voucher.VoucherType,
+        entryId: Number(line.id),
+        available,
+        label: `${voucher.VoucherNumber} (${available})`,
+      });
+    });
+  }
+
+  const salesInvoices =
+    await adjustVoucherRepository.findOpenSalesInvoicesByClient(clientId);
+  const invoiceMap = new Map();
+
+  for (const invoice of salesInvoices || []) {
+    const total = Number(invoice.TotalAmount) || 0;
+    const received = Number(invoice.RecivedAmount) || 0;
+    const remaining = money(
+      Number(invoice.RemainingAmount) || Math.max(total - received, 0),
+    );
+    if (remaining <= 0) continue;
+    const number = String(
+      invoice.SalesInvoice || invoice.SalesFlowRef || "",
+    ).trim();
+    if (!number) continue;
+    invoiceMap.set(number, {
+      invoice: number,
+      remaining,
+      label: `${number} (${remaining})`,
+      source: "sales",
+    });
+  }
+
+  const openings =
+    await adjustVoucherRepository.findOpenOpeningInvoicesByClient(clientId);
+  for (const opening of openings || []) {
+    const rows = Array.isArray(opening.InvoiceData) ? opening.InvoiceData : [];
+    rows.forEach((row) => {
+      if (String(row?.Client?._id || row?.Client || "") !== String(clientId)) {
+        return;
+      }
+      const remaining = money(
+        Number(row.RemaingAmount ?? row.RemainingAmount ?? 0),
+      );
+      if (remaining <= 0) return;
+      const number = String(row.Invoice || "").trim();
+      if (!number || invoiceMap.has(number)) return;
+      invoiceMap.set(number, {
+        invoice: number,
+        remaining,
+        label: `${number} (${remaining})`,
+        source: "opening",
+      });
+    });
+  }
+
+  return {
+    vouchers: voucherOptions,
+    invoices: [...invoiceMap.values()],
+  };
 };
 
 export const adjustVoucherService = async (data, userId) => {
@@ -209,11 +295,12 @@ export const adjustVoucherService = async (data, userId) => {
 
       const advanceTotal = lineAmount(line);
       const used = Number(line.Remain || 0);
-      const available = Math.max(advanceTotal - used, 0);
-      if (invoiceAmount > available) {
+      const available = money(Math.max(advanceTotal - used, 0));
+      const amount = money(invoiceAmount);
+      if (amount > available) {
         throw new AppError(
           HTTP_STATUS.BAD_REQUEST,
-          `${labels.adjustVoucherAmountExceedsAdvance}. Required: ${invoiceAmount}, Available: ${available}`,
+          `${labels.adjustVoucherAmountExceedsAdvance}. Required: ${amount}, Available: ${available}`,
         );
       }
 
@@ -226,7 +313,7 @@ export const adjustVoucherService = async (data, userId) => {
         const applied = await applyOpeningInvoice({
           opening,
           invoiceNumber: invoice,
-          invoiceAmount,
+          invoiceAmount: amount,
           session,
         });
         if (!applied) {
@@ -250,7 +337,7 @@ export const adjustVoucherService = async (data, userId) => {
 
         await applySalesInvoice({
           salesInvoice,
-          invoiceAmount,
+          invoiceAmount: amount,
           meta: {
             VoucherNumber: voucher.VoucherNumber,
             VoucherType: voucher.VoucherType,
@@ -265,7 +352,7 @@ export const adjustVoucherService = async (data, userId) => {
       lines[lineIndex] = {
         ...plainLine,
         ClientRef2: appendInvoiceRef(plainLine.ClientRef2, invoice),
-        Remain: used + invoiceAmount,
+        Remain: money(used + amount),
         Ref: plainLine.Ref || invoice,
       };
       voucher.VoucharData = lines;
@@ -275,7 +362,7 @@ export const adjustVoucherService = async (data, userId) => {
         voucherId: voucher._id,
         entryId,
         invoice,
-        invoiceAmount,
+        invoiceAmount: amount,
         session,
       });
 
@@ -287,8 +374,6 @@ export const adjustVoucherService = async (data, userId) => {
     session.endSession();
   }
 };
-
-const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const assertJvBalance = (rows) => {
   let TotalDebit = 0;

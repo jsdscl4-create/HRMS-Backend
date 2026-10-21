@@ -96,4 +96,30 @@ export class AdjustVoucherRepository {
     const [created] = await Voucher.create([data], { session });
     return created;
   }
+
+  async findAdvanceVouchersByClient(clientId) {
+    return await withVoucherDetails(
+      Voucher.find({
+        "VoucharData.Client": clientId,
+      }).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  async findOpenSalesInvoicesByClient(clientId) {
+    return await SalesInvoice.find({ Client: clientId })
+      .select(
+        "SalesInvoice SalesFlowRef TotalAmount RecivedAmount RemainingAmount Client",
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+
+  async findOpenOpeningInvoicesByClient(clientId) {
+    return await InvoiceOpening.find({
+      softDelete: mongoose.trusted({ $ne: true }),
+      "InvoiceData.Client": clientId,
+    })
+      .select("InvoiceData")
+      .lean();
+  }
 }

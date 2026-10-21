@@ -4,6 +4,7 @@ import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   adjustVoucherController,
   invoiceAdjustJvController,
+  knockoffDataController,
 } from "./adjustVoucher.controller.js";
 import {
   adjustVoucherSchema,
@@ -24,6 +25,12 @@ adjustVoucherRoutes.post(
   authMiddleware,
   validationPipe(invoiceAdjustJvSchema),
   invoiceAdjustJvController,
+);
+
+adjustVoucherRoutes.get(
+  "/knockoff-data/:clientId",
+  authMiddleware,
+  knockoffDataController,
 );
 
 export default adjustVoucherRoutes;

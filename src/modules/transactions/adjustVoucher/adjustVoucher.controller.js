@@ -5,6 +5,7 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   adjustVoucherService,
   invoiceAdjustJvService,
+  knockoffDataService,
 } from "./adjustVoucher.service.js";
 
 export const adjustVoucherController = catchAsync(async (req, res) => {
@@ -21,6 +22,15 @@ export const invoiceAdjustJvController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.CREATED, {
     success: true,
     message: labels.invoiceAdjustJvSuccessfully,
+    data,
+  });
+});
+
+export const knockoffDataController = catchAsync(async (req, res) => {
+  const data = await knockoffDataService(req.params.clientId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.adjustVoucherKnockoffDataFetched,
     data,
   });
 });
