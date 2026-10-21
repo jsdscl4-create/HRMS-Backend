@@ -1,0 +1,76 @@
+import mongoose from "mongoose";
+import UserModel from "../../../model/user.model.js";
+import Voucher from "../../../model/voucher.model.js";
+import { CustomerChqReceived } from "./customerCheque.model.js";
+
+const withDetails = (query) =>
+  query
+    .populate("Customer", "code CutomerName")
+    .populate("Store", "code StoreName")
+    .populate("Voucher", "VoucherNumber VoucherType VoucherDate status")
+    .populate("grouped.Voucher", "VoucherNumber VoucherType VoucherDate status")
+    .populate("createdBy", "firstname");
+
+export class CustomerChequeRepository {
+  async create(data, session) {
+    const [created] = await CustomerChqReceived.create([data], { session });
+    return created;
+  }
+
+  async createMany(docs, session) {
+    return await CustomerChqReceived.create(docs, { session, ordered: true });
+  }
+
+  async findById(_id, session) {
+    return await CustomerChqReceived.findById(_id).session(session ?? null);
+  }
+
+  async save(doc, session) {
+    return await doc.save({ session });
+  }
+
+  async findDetailedById(_id) {
+    return await withDetails(CustomerChqReceived.findById(_id)).lean();
+  }
+
+  async findDetailedByIds(ids = []) {
+    if (!ids.length) return [];
+    return await withDetails(
+      CustomerChqReceived.find({ _id: { $in: ids } }).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  async findAll() {
+    return await withDetails(
+      CustomerChqReceived.find({}).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  async findUserCloseMonths(userId) {
+    const user = await UserModel.findById(userId)
+      .select("userCloseMonth")
+      .lean();
+    return user?.userCloseMonth || [];
+  }
+
+  async findLastBrNumberForMonth(prefix, session) {
+    const last = await Voucher.findOne(
+      {
+        VoucherType: "BR",
+        VoucherNumber: mongoose.trusted({
+          $regex: `^${prefix}`,
+        }),
+      },
+      { VoucherNumber: 1 },
+    )
+      .sort({ VoucherNumber: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.VoucherNumber;
+  }
+
+  async createVoucher(data, session) {
+    const [created] = await Voucher.create([data], { session });
+    return created;
+  }
+}

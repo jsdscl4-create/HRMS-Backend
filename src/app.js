@@ -68,6 +68,7 @@ import cashReceiptRoutes from "./modules/transactions/cashReceipt/cashReceipt.ro
 import journalVoucherRoutes from "./modules/transactions/journalVoucher/journalVoucher.route.js";
 import paymentReceivedRoutes from "./modules/transactions/paymentReceived/paymentReceived.route.js";
 import adjustVoucherRoutes from "./modules/transactions/adjustVoucher/adjustVoucher.route.js";
+import customerChequeRoutes from "./modules/transactions/customerCheque/customerCheque.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -109,6 +110,8 @@ app.use("/api/cash-receipt", express.json({ limit: "1mb" }));
 app.use("/api/journal-voucher", express.json({ limit: "1mb" }));
 app.use("/api/payment-received", express.json({ limit: "1mb" }));
 app.use("/api/adjust-voucher", express.json({ limit: "1mb" }));
+app.use("/api/customer-cheque", express.json({ limit: "1mb" }));
+app.use("/api/customer-cheque/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/price-list", express.json({ limit: "1mb" }));
 app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
@@ -179,6 +182,7 @@ app.use("/api/cash-receipt", cashReceiptRoutes);
 app.use("/api/journal-voucher", journalVoucherRoutes);
 app.use("/api/payment-received", paymentReceivedRoutes);
 app.use("/api/adjust-voucher", adjustVoucherRoutes);
+app.use("/api/customer-cheque", customerChequeRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
