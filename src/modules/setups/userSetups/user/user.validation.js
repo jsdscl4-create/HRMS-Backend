@@ -25,14 +25,21 @@ const flag = (label) =>
     z.boolean({ message: `${label} must be true or false` }),
   );
 
+const normalizePhone = (v) => {
+  if (v === "" || v === null || v === undefined) return undefined;
+  let digits = String(v).replace(/\D/g, "");
+  if (!digits) return undefined;
+  if (digits.startsWith("92") && digits.length >= 12) {
+    digits = `0${digits.slice(2)}`;
+  } else if (!digits.startsWith("0")) {
+    digits = `0${digits}`;
+  }
+  return digits.slice(0, 20);
+};
+
 const phone = z.preprocess(
-  blank,
-  z
-    .string()
-    .trim()
-    .max(20, "Phone number is too long")
-    .regex(/^[0-9+\-\s()]{7,20}$/, "Phone number is invalid")
-    .optional(),
+  normalizePhone,
+  z.string().regex(/^\d{7,20}$/, "Phone number is invalid").optional(),
 );
 
 const email = z.preprocess(

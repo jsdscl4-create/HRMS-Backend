@@ -36,6 +36,10 @@ const chqItemSchema = z
       .string({ message: "chq is required!" })
       .trim()
       .min(1, "chq is required!"),
+    BankName: z
+      .string({ message: "BankName is required!" })
+      .trim()
+      .min(1, "BankName is required!"),
     staus: optStr,
     Invoice: z
       .string({ message: "Invoice is required!" })
