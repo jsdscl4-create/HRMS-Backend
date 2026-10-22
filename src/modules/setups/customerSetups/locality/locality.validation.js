@@ -19,7 +19,7 @@ export const bulkCreateLocalitySchema = z
     entries: z
       .array(createLocalitySchema, { message: "Entries must be a list" })
       .min(1, "At least 1 entry is required!")
-      .max(100, "Maximum 100 entries allowed!"),
+      .max(500, "Maximum 500 entries allowed!"),
   })
   .strict()
   .refine((d) => !hasDuplicates(d.entries.map((e) => e.LocalityName)), {

@@ -48,7 +48,7 @@ export const bulkCreateDistributorOrderBookerSchema = z
         message: "Entries must be a list",
       })
       .min(1, "At least 1 entry is required!")
-      .max(100, "Maximum 100 entries allowed!"),
+      .max(500, "Maximum 500 entries allowed!"),
   })
   .strict()
   .refine(

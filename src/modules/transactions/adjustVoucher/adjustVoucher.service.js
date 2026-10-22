@@ -202,6 +202,12 @@ export const knockoffDataService = async (clientId) => {
   const invoiceMap = new Map();
 
   for (const invoice of salesInvoices || []) {
+    if (
+      invoice.PostStatus !== true &&
+      invoice.PostStatus !== "true"
+    ) {
+      continue;
+    }
     const total = Number(invoice.TotalAmount) || 0;
     const received = Number(invoice.RecivedAmount) || 0;
     const remaining = money(
@@ -454,7 +460,12 @@ export const invoiceAdjustJvService = async (data, userId) => {
           Cheque: data.Cheque || "",
           Remarks: data.Remarks || "",
           Ref: data.Ref || "",
-          status: normalizeStatus(data.status),
+          // Invoice adjust creates a posted JV (knockoff applied in same txn)
+          status: normalizeStatus(
+            data.status === undefined || data.status === null || data.status === ""
+              ? true
+              : data.status,
+          ),
           VoucharData: data.VoucharData,
           TotalDebit,
           TotalCredit,

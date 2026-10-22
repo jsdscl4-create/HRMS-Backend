@@ -9,6 +9,7 @@ const withDetails = (query) =>
     .populate("Store", "code StoreName")
     .populate("Voucher", "VoucherNumber VoucherType VoucherDate status")
     .populate("grouped.Voucher", "VoucherNumber VoucherType VoucherDate status")
+    .populate("grouped.Bank", "AccountCode AccountName")
     .populate("createdBy", "firstname");
 
 export class CustomerChequeRepository {
@@ -44,6 +45,14 @@ export class CustomerChequeRepository {
     return await withDetails(
       CustomerChqReceived.find({}).sort({ createdAt: -1 }),
     ).lean();
+  }
+
+  async findLastCode1(session) {
+    const last = await CustomerChqReceived.findOne({}, { Code1: 1 })
+      .sort({ _id: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.Code1;
   }
 
   async findUserCloseMonths(userId) {
