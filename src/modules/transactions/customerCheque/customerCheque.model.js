@@ -48,6 +48,11 @@ const GroupedSchema = new Schema(
     },
     items: { type: [ChqItemSchema], default: [] },
     knockoffReversed: { type: Boolean, default: false },
+    Bank: {
+      type: Schema.Types.ObjectId,
+      ref: REFS.chartOfAccount,
+      set: emptyToUndefined,
+    },
     Voucher: { type: Schema.Types.ObjectId, ref: REFS.voucher },
   },
   { _id: false },

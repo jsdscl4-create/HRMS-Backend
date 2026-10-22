@@ -110,6 +110,7 @@ export const updateCustomerChequeStatusSchema = z
     VoucherDate: optStr,
     VoucherMainAccount: optObjectId,
     Account: optObjectId,
+    Bank: optObjectId,
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -117,6 +118,13 @@ export const updateCustomerChequeStatusSchema = z
       String(data.status || "").toLowerCase() === "bonce"
         ? "Bounce"
         : data.status;
+    if (status === "Deposit" && !data.Bank && !data.VoucherMainAccount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["Bank"],
+        message: "Bank is required for Deposit!",
+      });
+    }
     if (status === "Clear") {
       if (!data.VoucherMainAccount) {
         ctx.addIssue({

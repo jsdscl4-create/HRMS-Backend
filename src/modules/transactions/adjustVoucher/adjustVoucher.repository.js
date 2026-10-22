@@ -106,9 +106,12 @@ export class AdjustVoucherRepository {
   }
 
   async findOpenSalesInvoicesByClient(clientId) {
-    return await SalesInvoice.find({ Client: clientId })
+    return await SalesInvoice.find({
+      Client: clientId,
+      PostStatus: true,
+    })
       .select(
-        "SalesInvoice SalesFlowRef TotalAmount RecivedAmount RemainingAmount Client",
+        "SalesInvoice SalesFlowRef TotalAmount RecivedAmount RemainingAmount Client PostStatus",
       )
       .sort({ createdAt: -1 })
       .lean();

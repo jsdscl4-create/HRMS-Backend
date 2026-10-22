@@ -7,6 +7,7 @@ import {
   applyInvoiceKnockoff,
   buildKnockoffFromCustomerCheque,
 } from "../../../utils/knockoff.js";
+import { getNextCode } from "../../../utils/nextCode.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -71,7 +72,7 @@ const normalizeDoc = (data, userId) => {
       : buildGroupedFromTable(table, status);
 
   return {
-    Code1: data.Code1 || "",
+    Code1: String(data.Code1 || "").trim(),
     ChqDate: data.ChqDate,
     Customer: data.Customer,
     Store: data.Store,
@@ -159,6 +160,7 @@ const setStatusOnDoc = (doc, status, chqFilter, extra = {}) => {
         extra.knockoffReversed !== undefined
           ? extra.knockoffReversed
           : plain.knockoffReversed,
+      Bank: extra.Bank !== undefined ? extra.Bank : plain.Bank,
       Voucher:
         extra.Voucher !== undefined ? extra.Voucher : plain.Voucher,
       items: (plain.items || []).map((item) => {
@@ -286,10 +288,16 @@ export const createCustomerChequeService = async (data, userId) => {
   try {
     let createdId;
     await session.withTransaction(async () => {
-      const created = await customerChequeRepository.create(
-        normalizeDoc(data, userId),
-        session,
+      const lastCode =
+        await customerChequeRepository.findLastCode1(session);
+      const payload = normalizeDoc(
+        {
+          ...data,
+          Code1: String(data.Code1 || "").trim() || getNextCode(lastCode),
+        },
+        userId,
       );
+      const created = await customerChequeRepository.create(payload, session);
       await applyChequeKnockoff(created, session);
       createdId = created._id;
     });
@@ -308,7 +316,15 @@ export const bulkCreateCustomerChequeService = async (data, userId) => {
   try {
     let createdIds = [];
     await session.withTransaction(async () => {
-      const docs = customerCheques.map((item) => normalizeDoc(item, userId));
+      let lastCode = await customerChequeRepository.findLastCode1(session);
+      const docs = customerCheques.map((item) => {
+        const provided = String(item.Code1 || "").trim();
+        if (!provided) lastCode = getNextCode(lastCode);
+        return normalizeDoc(
+          { ...item, Code1: provided || lastCode },
+          userId,
+        );
+      });
       const created = await customerChequeRepository.createMany(docs, session);
       for (const doc of created) {
         await applyChequeKnockoff(doc, session);
@@ -424,6 +440,9 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
         }
         setStatusOnDoc(doc, status, chqFilter, {
           RealizeDate: data.RealizeDate,
+          ...(status === "Deposit"
+            ? { Bank: data.Bank || data.VoucherMainAccount || undefined }
+            : {}),
         });
       }
 

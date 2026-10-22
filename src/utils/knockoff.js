@@ -7,8 +7,11 @@ import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.m
 
 const idOf = (value) => String(value?._id || value || "").trim();
 
+/** Always compare / persist money at 2dp to avoid float false exceeds */
+const money = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
 const knockoffAmountOf = (row) =>
-  Number(
+  money(
     row?.amount ??
       row?.Amount ??
       row?.ReceivedAmount ??
@@ -18,7 +21,7 @@ const knockoffAmountOf = (row) =>
       row?.Credit ??
       row?.Debit ??
       0,
-  ) || 0;
+  );
 
 const isAdvanceRef = (value) =>
   String(value || "")
@@ -45,7 +48,7 @@ export const invoiceRefOf = (row) => {
 
 const toKnockoffRow = (ref, amount, extra = {}) => {
   const cleanRef = String(ref || "").trim();
-  const cleanAmount = Number(amount) || 0;
+  const cleanAmount = money(amount);
   if (!cleanRef || cleanAmount <= 0 || isAdvanceRef(cleanRef)) return null;
   return {
     Ref: cleanRef,
@@ -55,8 +58,8 @@ const toKnockoffRow = (ref, amount, extra = {}) => {
     invoiceRef: cleanRef,
     inv: cleanRef,
     amount: cleanAmount,
-    Credit: Number(extra.Credit) || 0,
-    Debit: Number(extra.Debit) || 0,
+    Credit: money(extra.Credit),
+    Debit: money(extra.Debit),
     store: extra.store || "",
   };
 };
@@ -81,7 +84,7 @@ export const buildKnockoffFromCustomerCheque = (
     const ref = String(row?.Invoice || row?.invoice || row?.inv || "").trim();
     const amount = knockoffAmountOf(row);
     if (!ref || amount <= 0 || isAdvanceRef(ref)) continue;
-    merged.set(ref, (merged.get(ref) || 0) + amount);
+    merged.set(ref, money((merged.get(ref) || 0) + amount));
   }
 
   const rows = [];
@@ -114,8 +117,8 @@ export const buildKnockoffFromVoucharData = (voucharData = []) => {
     const ref = invoiceRefOf(line);
     if (!ref || isAdvanceRef(ref)) continue;
 
-    const credit = Number(line.Credit) || 0;
-    const debit = Number(line.Debit) || 0;
+    const credit = money(line.Credit);
+    const debit = money(line.Debit);
     const amount = credit > 0 ? credit : debit;
     const built = toKnockoffRow(ref, amount, {
       ...line,
@@ -139,8 +142,8 @@ export const resolveInvoiceAdjustKnockoff = (invoiceData, voucharData) => {
     const ref = String(line?.ClientRef2 || line?.Ref || line?.Slip || "").trim();
     if (!ref || isAdvanceRef(ref)) continue;
 
-    const credit = Number(line.Credit) || 0;
-    const debit = Number(line.Debit) || 0;
+    const credit = money(line.Credit);
+    const debit = money(line.Debit);
     const amount = credit > 0 ? credit : debit;
     const built = toKnockoffRow(ref, amount, {
       ...line,
@@ -175,10 +178,12 @@ const findOpeningByInvoiceNumber = async (invoiceNumber, session) => {
 };
 
 const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
-  const total = Number(invoice.TotalAmount) || 0;
-  const received = Number(invoice.RecivedAmount) || 0;
-  const remaining =
-    Number(invoice.RemainingAmount) || Math.max(total - received, 0);
+  const total = money(invoice.TotalAmount);
+  const received = money(invoice.RecivedAmount);
+  const remaining = money(
+    Number(invoice.RemainingAmount) || Math.max(total - received, 0),
+  );
+  const payAmount = money(amount);
 
   let nextReceived;
   let nextRemaining;
@@ -187,32 +192,32 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
     : [];
 
   if (reverse) {
-    nextReceived = received - amount;
+    nextReceived = money(received - payAmount);
     if (nextReceived < 0) {
       throw new AppError(
         HTTP_STATUS.BAD_REQUEST,
         `${labels.knockoffReverseFailed}: ${invoice.SalesInvoice}`,
       );
     }
-    nextRemaining = Math.max(total - nextReceived, 0);
+    nextRemaining = money(Math.max(total - nextReceived, 0));
     nextPaymentDetail = nextPaymentDetail.filter(
       (p) => String(p?.VoucherNumber || "") !== String(meta.VoucherNumber || ""),
     );
   } else {
-    if (amount > remaining) {
+    if (payAmount > remaining) {
       throw new AppError(
         HTTP_STATUS.BAD_REQUEST,
-        `${labels.knockoffAmountExceedsRemaining}: ${invoice.SalesInvoice}. Required: ${amount}, Remaining: ${remaining}`,
+        `${labels.knockoffAmountExceedsRemaining}: ${invoice.SalesInvoice}. Required: ${payAmount}, Remaining: ${remaining}`,
       );
     }
-    nextReceived = received + amount;
-    nextRemaining = Math.max(total - nextReceived, 0);
+    nextReceived = money(received + payAmount);
+    nextRemaining = money(Math.max(total - nextReceived, 0));
     nextPaymentDetail.push({
       VoucherNumber: meta.VoucherNumber,
       VoucherType: meta.VoucherType,
       VoucherDate: meta.VoucherDate,
       Ref: meta.Ref || "",
-      amount,
+      amount: payAmount,
       at: new Date(),
     });
   }
@@ -246,34 +251,36 @@ const applyOpeningOne = async (
   }
 
   const inv = invoiceData[idx];
-  const received = Number(inv.RecivedAmount || 0);
-  const remaining = Number(inv.RemaingAmount ?? inv.RemainingAmount ?? 0);
+  const received = money(inv.RecivedAmount);
+  const remaining = money(inv.RemaingAmount ?? inv.RemainingAmount);
+  const payAmount = money(amount);
 
   let nextReceived;
   let nextRemaining;
 
   if (reverse) {
-    nextReceived = received - amount;
+    nextReceived = money(received - payAmount);
     if (nextReceived < 0) {
       throw new AppError(
         HTTP_STATUS.BAD_REQUEST,
         `${labels.knockoffReverseFailed}: ${invoiceNumber}`,
       );
     }
-    nextRemaining = remaining + amount;
+    nextRemaining = money(remaining + payAmount);
   } else {
-    if (amount > remaining) {
+    if (payAmount > remaining) {
       throw new AppError(
         HTTP_STATUS.BAD_REQUEST,
-        `${labels.knockoffAmountExceedsRemaining}: ${invoiceNumber}. Required: ${amount}, Remaining: ${remaining}`,
+        `${labels.knockoffAmountExceedsRemaining}: ${invoiceNumber}. Required: ${payAmount}, Remaining: ${remaining}`,
       );
     }
-    nextReceived = received + amount;
-    nextRemaining = Math.max(remaining - amount, 0);
+    nextReceived = money(received + payAmount);
+    nextRemaining = money(Math.max(remaining - payAmount, 0));
   }
 
-  inv.RecivedAmount = Number(nextReceived.toFixed(2));
-  inv.RemaingAmount = Number(nextRemaining.toFixed(2));
+  inv.RecivedAmount = nextReceived;
+  inv.RemaingAmount = nextRemaining;
+  if (inv.RemainingAmount != null) inv.RemainingAmount = nextRemaining;
   invoiceData[idx] = inv;
 
   await InvoiceOpening.findByIdAndUpdate(
