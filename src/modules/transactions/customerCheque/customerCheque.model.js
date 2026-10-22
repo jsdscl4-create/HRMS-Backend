@@ -19,6 +19,7 @@ const ChqItemSchema = new Schema(
     id: { type: Number },
     Amount: { type: Number, required: true, default: 0 },
     chq: { type: String, required: true, trim: true },
+    BankName: { type: String, required: true, trim: true },
     staus: { type: String, trim: true, default: "Pending" },
     Invoice: { type: String, required: true, trim: true },
     RealizeDate: { type: String, trim: true, default: "" },

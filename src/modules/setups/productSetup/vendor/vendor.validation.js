@@ -10,14 +10,11 @@ const objectId = (label) =>
     .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`);
 
 const optStr = (label, max = 200) =>
-  z.preprocess(
-    blank,
-    z
-      .string({ message: `${label} must be text` })
-      .trim()
-      .max(max, `${label} is too long`)
-      .optional(),
-  );
+  z.preprocess((v) => {
+    if (v === "" || v === null || v === undefined) return undefined;
+    // type=number inputs / JSON may send digits as numbers (e.g. ContactPerson)
+    return String(v).trim() || undefined;
+  }, z.string().max(max, `${label} is too long`).optional());
 
 // frontend number string me bhi bhej sakta hai ("10"), is liye coerce
 const optAmount = (label) =>
@@ -50,13 +47,21 @@ const email = z.preprocess(
     .optional(),
 );
 
+const normalizePhone = (v) => {
+  if (v === "" || v === null || v === undefined) return undefined;
+  let digits = String(v).replace(/\D/g, "");
+  if (!digits) return undefined;
+  if (digits.startsWith("92") && digits.length >= 12) {
+    digits = `0${digits.slice(2)}`;
+  } else if (!digits.startsWith("0")) {
+    digits = `0${digits}`;
+  }
+  return digits.slice(0, 20);
+};
+
 const phone = z.preprocess(
-  blank,
-  z
-    .string()
-    .trim()
-    .regex(/^[0-9+\-\s()]{7,20}$/, "Phone number is invalid")
-    .optional(),
+  normalizePhone,
+  z.string().regex(/^\d{7,20}$/, "Phone number is invalid").optional(),
 );
 
 const purchaseDate = z.preprocess(
