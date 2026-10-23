@@ -23,31 +23,47 @@ const assertMonthOpen = async (voucherDate, userId) => {
   }
 };
 
+const accountIdOf = (value) => String(value?._id ?? value ?? "").trim();
+
+/**
+ * Receipt: party Credit >= party Debit; main Debit = Credit - Debit (net > 0).
+ */
 const assertCrBalance = (data) => {
-  const mainId = String(data.VoucherMainAccount);
-  let mainDebit = 0;
+  const mainId = accountIdOf(data.VoucherMainAccount);
+  let totalDebit = 0;
   let totalCredit = 0;
-  let nonMain = 0;
+  let mainDebit = 0;
+  let partyDebit = 0;
+  let partyCredit = 0;
 
   for (const line of data.VoucharData || []) {
     const debit = Number(line.Debit) || 0;
     const credit = Number(line.Credit) || 0;
-    if (String(line.Account) === mainId) {
+    const accountId = accountIdOf(line.Account);
+    totalDebit += debit;
+    totalCredit += credit;
+    if (mainId && accountId === mainId) {
       mainDebit += debit;
     } else {
-      nonMain += 1;
-      totalCredit += credit;
+      partyDebit += debit;
+      partyCredit += credit;
     }
   }
 
-  if (nonMain < 1 || totalCredit <= 0 || totalCredit !== mainDebit) {
+  const net = Number((partyCredit - partyDebit).toFixed(2));
+  if (
+    partyCredit <= 0 ||
+    net <= 0 ||
+    Math.abs(mainDebit - net) > 0.01 ||
+    Math.abs(totalDebit - totalCredit) > 0.01
+  ) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.cashReceiptBalanceInvalid,
     );
   }
 
-  return { TotalDebit: mainDebit, TotalCredit: totalCredit };
+  return { TotalDebit: totalDebit, TotalCredit: totalCredit };
 };
 
 const normalizeStatus = (value) => {

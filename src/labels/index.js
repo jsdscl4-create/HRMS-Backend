@@ -276,6 +276,7 @@ export const labels = {
   chqBookAlreadyCreated: "Cheque book is already created",
   chqBookChequesAddedSuccessfully: "Cheques added successfully",
   chqBookChequeNotFound: "No matching cheques found",
+  chqBookChequeAlreadyUsed: "Selected cheque is already used",
   chqBookChequeStatusUpdatedSuccessfully: "Cheque status updated successfully",
   chqBookOpenFetchedSuccessfully: "Open cheque books fetched successfully",
   chqBookLastFetchedSuccessfully: "Last cheque book fetched successfully",
@@ -506,6 +507,8 @@ export const labels = {
   bankPaymentNotFound: "Bank payment not found",
   bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
   bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
+  bankPaymentBalanceInvalid:
+    "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
   cashPaymentCreatedSuccessfully: "Cash payment created successfully",
   cashPaymentUpdatedSuccessfully: "Cash payment updated successfully",
@@ -515,6 +518,8 @@ export const labels = {
   cashPaymentNotFound: "Cash payment not found",
   cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
   cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
+  cashPaymentBalanceInvalid:
+    "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
   bankReceiptCreatedSuccessfully: "Bank receipt created successfully",
   bankReceiptUpdatedSuccessfully: "Bank receipt updated successfully",
@@ -522,7 +527,7 @@ export const labels = {
   bankReceiptAlreadyExists: "Bank receipt already exists",
   bankReceiptNotFound: "Bank receipt not found",
   bankReceiptBalanceInvalid:
-    "Bank receipt requires at least one credit line and total credit must equal main account debit",
+    "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
   cashReceiptCreatedSuccessfully: "Cash receipt created successfully",
   cashReceiptUpdatedSuccessfully: "Cash receipt updated successfully",
@@ -533,7 +538,7 @@ export const labels = {
   cashReceiptCannotUpdatePosted: "Posted cash receipt cannot be updated",
   cashReceiptCannotDeletePosted: "Posted cash receipt cannot be deleted",
   cashReceiptBalanceInvalid:
-    "Cash receipt requires at least one credit line and total credit must equal main account debit",
+    "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
   knockoffInvoiceNotFound: "Sales invoice not found for knockoff",
   knockoffAmountInvalid: "Knockoff amount must be greater than 0",
