@@ -59,6 +59,8 @@ export const labels = {
   distributorOrderBookerDeletedSuccessfully:
     "Distributor order booker deleted successfully",
   distributorOrderBookerNotFound: "Distributor order booker not found",
+  distributorOrderBookerNameExists:
+    "Order booker with this name already exists",
   distributorOrderBookerFetchedSuccessfully:
     "Distributor order booker fetched successfully",
 
