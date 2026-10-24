@@ -56,6 +56,7 @@ const distributorSchema = new mongoose.Schema(
     STNStatus: text,
     CreditLimit: { type: Number, min: 0 },
     CreditDays: { type: Number, min: 0 },
+    checkCredit: { type: Boolean, default: false },
     CompanyType: text,
     Channel: text,
 

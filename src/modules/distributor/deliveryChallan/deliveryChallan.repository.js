@@ -1,0 +1,152 @@
+import mongoose from "mongoose";
+import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
+import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
+import { OrderDc } from "./deliveryChallan.model.js";
+
+const withDetails = (query) =>
+  query
+    .populate(
+      "Distrbutor",
+      "DistrbutorSystemCode DistrbutorName City",
+    )
+    .populate("Location", "code LocationName")
+    .populate("Store", "code StoreName")
+    .populate("Transporter", "code TransporterName")
+    .populate(
+      "DCData.product",
+      "code ProductCode ProductName OpeningRate RetailPrice",
+    )
+    .populate("createdBy", "firstname");
+
+const orderQty = (row) => {
+  const total = Number(row?.totalBox);
+  if (Number.isFinite(total) && total > 0) return total;
+  const box = Number(row?.BOX);
+  if (Number.isFinite(box) && box > 0) return box;
+  return (Number(row?.carton) || 0) + (Number(row?.box) || 0);
+};
+
+const deliveredQty = (row) => {
+  const delivered = Number(row?.DeliveredBox);
+  if (Number.isFinite(delivered) && delivered > 0) return delivered;
+  return orderQty(row);
+};
+
+export class DeliveryChallanRepository {
+  async findDistributorById(_id) {
+    return await Distributor.findById(_id).select("_id").lean();
+  }
+
+  async findLastDcCode(session) {
+    const last = await OrderDc.findOne({}, { DCCode: 1 })
+      .sort({ DCCode: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.DCCode;
+  }
+
+  async create(data, session) {
+    const [created] = await OrderDc.create([data], { session });
+    return created;
+  }
+
+  async findDetailedById(_id) {
+    return await withDetails(OrderDc.findById(_id)).lean();
+  }
+
+  async findAll() {
+    return await withDetails(OrderDc.find({}).sort({ createdAt: -1 })).lean();
+  }
+
+  async findSaleOrdersByCodes(orderCodes = [], session) {
+    if (!orderCodes.length) return [];
+    return await DistributorSaleOrder.find({
+      OrderCode: mongoose.trusted({ $in: orderCodes }),
+    })
+      .session(session ?? null)
+      .lean();
+  }
+
+  async findOpenSaleOrdersByDistributor(distributorId) {
+    return await DistributorSaleOrder.find({
+      Distrbutor: distributorId,
+      PostStatus: mongoose.trusted({ $in: ["Accepted", "Process"] }),
+    })
+      .populate(
+        "OrderData.product",
+        "code ProductCode ProductName OpeningRate RetailPrice BoxinCarton PcsinBox",
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+
+  async findDcLinesByOrderCodes(orderCodes = [], session, excludeId) {
+    if (!orderCodes.length) return [];
+    const filter = {
+      "DCData.Order": mongoose.trusted({ $in: orderCodes }),
+      PostStatus: mongoose.trusted({ $ne: "Cancelled" }),
+    };
+    if (excludeId) {
+      filter._id = mongoose.trusted({ $ne: excludeId });
+    }
+    return await OrderDc.find(filter)
+      .select("DCData PostStatus")
+      .session(session ?? null)
+      .lean();
+  }
+
+  async updateSaleOrderStatusByCode(OrderCode, PostStatus, session) {
+    return await DistributorSaleOrder.findOneAndUpdate(
+      { OrderCode },
+      { $set: { PostStatus } },
+      { new: true, session },
+    ).lean();
+  }
+
+  async updateBilty(_id, data) {
+    return await OrderDc.findByIdAndUpdate(
+      _id,
+      {
+        $set: {
+          Transporter: data.Transporter,
+          BiltyAmount: data.BiltyAmount ?? "",
+          BiltyNumber: data.BiltyNumber ?? "",
+          Biltytype: data.Biltytype ?? "",
+          Status: data.Status ?? "",
+          PostStatus: "Invoiced",
+        },
+      },
+      { new: true },
+    ).lean();
+  }
+
+  async updateStatus(_id, PostStatus, session) {
+    return await OrderDc.findByIdAndUpdate(
+      _id,
+      { $set: { PostStatus } },
+      { new: true, session: session ?? null },
+    ).lean();
+  }
+
+  buildDeliveredMap(dcDocs = []) {
+    const map = new Map();
+    for (const dc of dcDocs) {
+      if (dc?.PostStatus === "Cancelled") continue;
+      for (const row of dc.DCData || []) {
+        const orderCode = String(row?.Order || "").trim();
+        const productId = String(row?.product?._id || row?.product || "");
+        if (!orderCode || !productId) continue;
+        const key = `${orderCode}:${productId}`;
+        map.set(key, (map.get(key) || 0) + deliveredQty(row));
+      }
+    }
+    return map;
+  }
+
+  remainingForOrderLine(orderCode, row, deliveredMap) {
+    const productId = String(row?.product?._id || row?.product || "");
+    const ordered = orderQty(row);
+    const delivered = deliveredMap.get(`${orderCode}:${productId}`) || 0;
+    return Math.max(0, ordered - delivered);
+  }
+}

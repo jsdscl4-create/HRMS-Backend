@@ -1,0 +1,317 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { getNextCode } from "../../../utils/nextCode.js";
+import { DeliveryChallanRepository } from "./deliveryChallan.repository.js";
+
+const deliveryChallanRepository = new DeliveryChallanRepository();
+
+/** After DC create/cancel: SO → Delivered if no remaining, else Process if any delivered, else Accepted */
+const resolveSaleOrderStatusFromRemaining = (order, deliveredMap) => {
+  let anyRemaining = false;
+  let anyDelivered = false;
+
+  for (const row of order.OrderData || []) {
+    const remaining = deliveryChallanRepository.remainingForOrderLine(
+      order.OrderCode,
+      row,
+      deliveredMap,
+    );
+    const productId = String(row?.product?._id || row?.product || "");
+    const delivered =
+      deliveredMap.get(`${order.OrderCode}:${productId}`) || 0;
+    if (remaining > 0) anyRemaining = true;
+    if (delivered > 0) anyDelivered = true;
+  }
+
+  if (anyDelivered && !anyRemaining) return "Delivered";
+  if (anyDelivered && anyRemaining) return "Process";
+  return "Accepted";
+};
+
+const orderCodesFromDcData = (dcData = []) => [
+  ...new Set(
+    dcData
+      .map((row) => String(row?.Order || "").trim())
+      .filter(Boolean),
+  ),
+];
+
+export const createDeliveryChallanService = async (data, userId) => {
+  const dist = await deliveryChallanRepository.findDistributorById(
+    data.Distrbutor,
+  );
+  if (!dist) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+  }
+
+  const orderCodes = orderCodesFromDcData(data.DCData);
+
+  const session = await mongoose.startSession();
+  try {
+    let createdId;
+    await session.withTransaction(async () => {
+      if (orderCodes.length) {
+        const orders =
+          await deliveryChallanRepository.findSaleOrdersByCodes(
+            orderCodes,
+            session,
+          );
+        const found = new Set(orders.map((o) => o.OrderCode));
+        for (const code of orderCodes) {
+          if (!found.has(code)) {
+            throw new AppError(
+              HTTP_STATUS.NOT_FOUND,
+              `${labels.saleOrderNotFound}: ${code}`,
+            );
+          }
+        }
+
+        for (const order of orders) {
+          if (order.PostStatus === "Cancelled") {
+            throw new AppError(
+              HTTP_STATUS.BAD_REQUEST,
+              `${labels.deliveryChallanCannotUseCancelledOrder}: ${order.OrderCode}`,
+            );
+          }
+        }
+      }
+
+      const lastCode = await deliveryChallanRepository.findLastDcCode(session);
+      const DCCode = getNextCode(lastCode);
+
+      // Create always Delivered — Invoiced only after Save Bilty
+      const created = await deliveryChallanRepository.create(
+        {
+          DCCode,
+          DCData: data.DCData,
+          Distrbutor: data.Distrbutor,
+          DCDate: data.DCDate,
+          PostStatus: "Delivered",
+          Location: data.Location,
+          Store: data.Store,
+          Invoice: data.Invoice || "",
+          Transporter: data.Transporter,
+          BiltyAmount: "",
+          BiltyNumber: "",
+          Biltytype: "",
+          Status: data.Status || "",
+          createdBy: userId,
+        },
+        session,
+      );
+
+      if (orderCodes.length) {
+        const orders =
+          await deliveryChallanRepository.findSaleOrdersByCodes(
+            orderCodes,
+            session,
+          );
+        const dcDocs =
+          await deliveryChallanRepository.findDcLinesByOrderCodes(
+            orderCodes,
+            session,
+          );
+        const deliveredMap =
+          deliveryChallanRepository.buildDeliveredMap(dcDocs);
+
+        for (const order of orders) {
+          if (order.PostStatus === "Cancelled") continue;
+          const nextStatus = resolveSaleOrderStatusFromRemaining(
+            order,
+            deliveredMap,
+          );
+          await deliveryChallanRepository.updateSaleOrderStatusByCode(
+            order.OrderCode,
+            nextStatus,
+            session,
+          );
+        }
+      }
+
+      createdId = created._id;
+    });
+
+    return await deliveryChallanRepository.findDetailedById(createdId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.deliveryChallanAlreadyExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const deliveryChallanListService = async () =>
+  deliveryChallanRepository.findAll();
+
+export const deliveryChallanDetailService = async (deliveryChallanId) => {
+  const doc =
+    await deliveryChallanRepository.findDetailedById(deliveryChallanId);
+  if (!doc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
+  }
+  return doc;
+};
+
+export const openOrdersForDeliveryService = async (distributorId) => {
+  const dist =
+    await deliveryChallanRepository.findDistributorById(distributorId);
+  if (!dist) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+  }
+
+  const orders =
+    await deliveryChallanRepository.findOpenSaleOrdersByDistributor(
+      distributorId,
+    );
+  const orderCodes = orders.map((o) => o.OrderCode).filter(Boolean);
+  const dcDocs =
+    await deliveryChallanRepository.findDcLinesByOrderCodes(orderCodes);
+  const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
+
+  return orders
+    .map((order) => {
+      const lines = (order.OrderData || [])
+        .map((row, index) => {
+          const remaining = deliveryChallanRepository.remainingForOrderLine(
+            order.OrderCode,
+            row,
+            deliveredMap,
+          );
+          if (remaining <= 0) return null;
+          return {
+            id: row.id ?? index + 1,
+            product: row.product,
+            Rate: row.Rate,
+            carton: row.carton,
+            box: row.box,
+            BOX: row.BOX,
+            totalBox: row.totalBox,
+            GrossAmount: row.GrossAmount,
+            netAmunt: row.netAmunt,
+            ValueAfterDiscout: row.ValueAfterDiscout,
+            OriginalRemainingBox: remaining,
+            ReamingBox: remaining,
+            Remaining: remaining,
+          };
+        })
+        .filter(Boolean);
+
+      if (!lines.length) return null;
+      return {
+        _id: order._id,
+        OrderCode: order.OrderCode,
+        OrderDate: order.OrderDate,
+        PostStatus: order.PostStatus,
+        TotalAmount: order.TotalAmount,
+        lines,
+      };
+    })
+    .filter(Boolean);
+};
+
+export const updateDeliveryChallanBiltyService = async (data) => {
+  const existing = await deliveryChallanRepository.findDetailedById(
+    data.deliveryChallanId,
+  );
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
+  }
+
+  if (existing.PostStatus === "Cancelled") {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanCannotAddBiltyCancelled,
+    );
+  }
+
+  if (existing.PostStatus !== "Delivered") {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanBiltyOnlyDelivered,
+    );
+  }
+
+  await deliveryChallanRepository.updateBilty(data.deliveryChallanId, {
+    Transporter: data.Transporter,
+    BiltyAmount: data.BiltyAmount,
+    BiltyNumber: data.BiltyNumber,
+    Biltytype: data.Biltytype,
+    Status: data.Status,
+  });
+
+  return deliveryChallanRepository.findDetailedById(data.deliveryChallanId);
+};
+
+/** Delivered DC → Cancelled (UI: Mark as Pending) + restore sale-order open qty */
+export const cancelDeliveryChallanService = async (data) => {
+  const existing = await deliveryChallanRepository.findDetailedById(
+    data.deliveryChallanId,
+  );
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
+  }
+
+  if (existing.PostStatus !== "Delivered") {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanCancelOnlyDelivered,
+    );
+  }
+
+  const orderCodes = [
+    ...new Set(
+      (existing.DCData || [])
+        .map((row) => String(row?.Order || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await deliveryChallanRepository.updateStatus(
+        data.deliveryChallanId,
+        "Cancelled",
+        session,
+      );
+
+      if (!orderCodes.length) return;
+
+      const orders = await deliveryChallanRepository.findSaleOrdersByCodes(
+        orderCodes,
+        session,
+      );
+      const dcDocs = await deliveryChallanRepository.findDcLinesByOrderCodes(
+        orderCodes,
+        session,
+        data.deliveryChallanId,
+      );
+      const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
+
+      for (const order of orders) {
+        if (order.PostStatus === "Cancelled") continue;
+        const nextStatus = resolveSaleOrderStatusFromRemaining(
+          order,
+          deliveredMap,
+        );
+        await deliveryChallanRepository.updateSaleOrderStatusByCode(
+          order.OrderCode,
+          nextStatus,
+          session,
+        );
+      }
+    });
+
+    return deliveryChallanRepository.findDetailedById(data.deliveryChallanId);
+  } finally {
+    session.endSession();
+  }
+};
