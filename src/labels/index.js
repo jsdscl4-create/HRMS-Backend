@@ -603,4 +603,33 @@ export const labels = {
 
   salesFlowRefRequired: "SalesFlowRef is required",
   salesFlowRefAlreadyExists: "SalesFlowRef already exists",
+
+  saleOrderCreatedSuccessfully: "Sale order created successfully",
+  saleOrderFetchedSuccessfully: "Sale order fetched successfully",
+  saleOrderAlreadyExists: "Sale order already exists",
+  saleOrderNotFound: "Sale order not found",
+  saleOrderStatusUpdatedSuccessfully: "Sale order status updated successfully",
+  saleOrderStatusLocked: "Only Accepted sale orders can change status",
+  saleOrderStatusInvalid: "Status must be Process or Cancelled",
+  saleOrderCreditCheckedSuccessfully: "Sale order credit checked successfully",
+  creditLimitExceeded: "Credit limit exceeded",
+
+  deliveryChallanCreatedSuccessfully: "Delivery challan created successfully",
+  deliveryChallanFetchedSuccessfully: "Delivery challan fetched successfully",
+  deliveryChallanOpenOrdersFetchedSuccessfully:
+    "Open sale orders fetched successfully",
+  deliveryChallanBiltyUpdatedSuccessfully:
+    "Delivery challan bilty updated successfully",
+  deliveryChallanAlreadyExists: "Delivery challan already exists",
+  deliveryChallanNotFound: "Delivery challan not found",
+  deliveryChallanCannotUseCancelledOrder:
+    "Cannot create DC against a Cancelled sale order",
+  deliveryChallanCannotAddBiltyCancelled:
+    "Cannot add bilty on a Cancelled delivery challan",
+  deliveryChallanBiltyOnlyDelivered:
+    "Bilty can only be saved when delivery challan status is Delivered",
+  deliveryChallanCancelledSuccessfully:
+    "Delivery challan cancelled successfully",
+  deliveryChallanCancelOnlyDelivered:
+    "Only Delivered delivery challans can be marked pending / cancelled",
 };

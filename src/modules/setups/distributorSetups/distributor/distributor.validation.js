@@ -85,6 +85,7 @@ const distributorShape = {
   STNStatus: optStr("STN status"),
   CreditLimit: optNum("Credit limit"),
   CreditDays: optNum("Credit days"),
+  checkCredit: z.coerce.boolean().optional(),
   CompanyType: optStr("Company type"),
   Channel: optStr("Channel"),
   BankName: optStr("Bank name"),
