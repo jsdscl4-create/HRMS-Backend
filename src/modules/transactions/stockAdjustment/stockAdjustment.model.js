@@ -30,6 +30,7 @@ const StockAdjustmentSchema = new mongoose.Schema(
     },
     SalesFlowRef: {
       type: String,
+      trim: true,
       default: "",
     },
     Store: {
@@ -60,6 +61,17 @@ const StockAdjustmentSchema = new mongoose.Schema(
     },
   },
   { timestamps: true },
+);
+
+// empty SalesFlowRef allow; non-empty unique in this collection
+StockAdjustmentSchema.index(
+  { SalesFlowRef: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      SalesFlowRef: { $type: "string", $gt: "" },
+    },
+  },
 );
 
 export const StockAdjustment = mongoose.model(

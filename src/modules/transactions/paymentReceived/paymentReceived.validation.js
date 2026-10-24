@@ -48,6 +48,8 @@ export const createPaymentReceivedSchema = z
     Type: optStr,
     forDis: z.enum(["Yes", "No"]).optional(),
     status: optStr,
+    TotalDebit: z.union([z.string(), z.number()]).optional(),
+    TotalCredit: z.union([z.string(), z.number()]).optional(),
   })
   .strict();
 

@@ -42,6 +42,8 @@ const bankReceiptBody = {
     .min(1, "VoucharData is required!"),
   Type: optStr,
   VoucherNumber: optStr,
+  TotalDebit: z.union([z.string(), z.number()]).optional(),
+  TotalCredit: z.union([z.string(), z.number()]).optional(),
   createdBy: optObjectId,
 };
 

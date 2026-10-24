@@ -29,7 +29,7 @@ const voucherLineSchema = z
     Account: objectId("Account"),
     Debit: num("Debit"),
     Credit: num("Credit"),
-    store: optObjectId("Store"),
+    store: objectId("Store"),
     vendor: optStr,
     Narration: optStr,
     Ref: optStr,

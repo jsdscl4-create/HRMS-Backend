@@ -5,6 +5,10 @@ import { ChqBookRepository } from "./chqBook.repository.js";
 
 const chqBookRepository = new ChqBookRepository();
 
+export const CHEQUE_STATUS_UNUSED = "unUsed";
+export const CHEQUE_STATUS_USED = "Used";
+export const CHEQUE_STATUS_DESTROY = "Destroy";
+
 const sameCheque = (left, right) => String(left) === String(right);
 
 const loadBank = async (bankId) => {
@@ -95,11 +99,30 @@ export const addChqBookChequesService = async (data, userId) => {
   return await chqBookRepository.findDetailedById(chqBookId);
 };
 
-export const updateChqBookChequeStatusService = async (data, userId) => {
-  const { chqBookId, chqNumber, Status } = data;
-  const book = await loadBook(chqBookId);
+/**
+ * Update status for one or more cheque numbers in a book.
+ * @param {{ chqBookId: string, chqNumber: Array<string|number>, Status: string, userId: string, session?: import("mongoose").ClientSession, requireUnused?: boolean }} data
+ */
+export const applyChqBookChequeStatus = async (data) => {
+  const {
+    chqBookId,
+    chqNumber,
+    Status,
+    userId,
+    session,
+    requireUnused = false,
+  } = data;
+  if (!chqBookId || !Array.isArray(chqNumber) || !chqNumber.length) return null;
+
+  const book = session
+    ? await chqBookRepository.findByIdForUpdate(chqBookId, session)
+    : await loadBook(chqBookId);
+  if (!book) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chqBookNotFound);
+  }
+
   let updated = false;
-  const plain = book.toObject();
+  const plain = typeof book.toObject === "function" ? book.toObject() : book;
   const cheques = (plain.Cheuques || []).map((group) => {
     if (!Array.isArray(group)) return group;
     return group.map((cheque) => {
@@ -107,6 +130,17 @@ export const updateChqBookChequeStatusService = async (data, userId) => {
         sameCheque(number, cheque?.chq),
       );
       if (!matches) return cheque;
+      const current = String(cheque?.status ?? "").trim();
+      if (
+        requireUnused &&
+        current &&
+        current !== CHEQUE_STATUS_UNUSED
+      ) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.chqBookChequeAlreadyUsed,
+        );
+      }
       updated = true;
       return { ...cheque, status: Status };
     });
@@ -118,17 +152,29 @@ export const updateChqBookChequeStatusService = async (data, userId) => {
 
   const firstGroup = Array.isArray(cheques[0]) ? cheques[0] : null;
   const unusedLeft =
-    firstGroup?.filter((cheque) => cheque?.status === "unUsed").length ?? null;
+    firstGroup?.filter((cheque) => cheque?.status === CHEQUE_STATUS_UNUSED)
+      .length ?? null;
   const nextStatus =
-    firstGroup && unusedLeft === 0 ? "Chq Book Closed" : book.Status;
+    firstGroup && unusedLeft === 0 ? "Chq Book Closed" : plain.Status;
 
   await chqBookRepository.updateCheques({
     _id: chqBookId,
     Cheuques: cheques,
     Status: nextStatus,
     userId,
+    session,
   });
-  return await chqBookRepository.findDetailedById(chqBookId);
+  return session ? null : await chqBookRepository.findDetailedById(chqBookId);
+};
+
+export const updateChqBookChequeStatusService = async (data, userId) => {
+  const { chqBookId, chqNumber, Status } = data;
+  return applyChqBookChequeStatus({
+    chqBookId,
+    chqNumber,
+    Status,
+    userId,
+  });
 };
 
 export const chqBookListService = async () => {

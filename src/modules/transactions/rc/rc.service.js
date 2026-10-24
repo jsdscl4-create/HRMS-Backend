@@ -10,6 +10,7 @@ import {
   hasValidPacking,
   isRcPosted,
 } from "../../../utils/stock.js";
+import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { RcRepository } from "./rc.repository.js";
 
 const rcRepository = new RcRepository();
@@ -99,6 +100,7 @@ const reverseRcStock = async (rows, Store, Location, productMap, session) => {
 };
 
 export const createRcService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef);
   const productMap = await loadProductMap(data.RcData);
 
   const session = await mongoose.startSession();
@@ -153,6 +155,13 @@ export const updateRcService = async (data, userId) => {
   }
   if (isRcPosted(existing.PostStatus)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.rcCannotUpdatePosted);
+  }
+
+  if (
+    fields.SalesFlowRef !== undefined &&
+    String(fields.SalesFlowRef).trim() !== String(existing.SalesFlowRef || "").trim()
+  ) {
+    await assertSalesFlowRefUnique(fields.SalesFlowRef, { excludeId: rcId });
   }
 
   const newRows = fields.RcData;
