@@ -55,6 +55,8 @@ const StockReplacementSchema = new mongoose.Schema(
     SalesFlowRef: {
       type: String,
       required: true,
+      unique: true,
+      trim: true,
     },
     ReplacementData: {
       type: [ReplacementItemSchema],

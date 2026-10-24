@@ -10,6 +10,7 @@ import {
   hasValidPacking,
   isRcPosted,
 } from "../../../utils/stock.js";
+import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
 import { PurchaseInvoiceRepository } from "./purchaseInvoice.repository.js";
 
@@ -69,6 +70,7 @@ const applyInvoiceStock = async (rows, Store, Location, productMap, session) => 
 };
 
 export const createPurchaseInvoiceService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef);
   const vendor = await purchaseInvoiceRepository.findVendorById(data.Vendor);
   if (!vendor) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
@@ -154,6 +156,16 @@ export const updatePurchaseInvoiceService = async (data) => {
       HTTP_STATUS.BAD_REQUEST,
       labels.purchaseInvoiceCannotUpdatePosted,
     );
+  }
+
+  if (
+    fields.SalesFlowRef !== undefined &&
+    String(fields.SalesFlowRef).trim() !==
+      String(existing.SalesFlowRef || "").trim()
+  ) {
+    await assertSalesFlowRefUnique(fields.SalesFlowRef, {
+      excludeId: purchaseInvoiceId,
+    });
   }
 
   const vendor = await purchaseInvoiceRepository.findVendorById(fields.Vendor);

@@ -600,4 +600,7 @@ export const labels = {
     "VoucherMainAccount and Account are required to clear cheque",
   customerChequeClearAmountInvalid: "Clear amount must be greater than 0",
   customerChequeVoucherExists: "Bank receipt voucher already exists",
+
+  salesFlowRefRequired: "SalesFlowRef is required",
+  salesFlowRefAlreadyExists: "SalesFlowRef already exists",
 };

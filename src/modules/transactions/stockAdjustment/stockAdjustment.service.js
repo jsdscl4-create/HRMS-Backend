@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
+import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { getNextAdjustmentNumber } from "../../../utils/stockAdjustmentCode.js";
 import { isRcPosted } from "../../../utils/stock.js";
 import { StockAdjustmentRepository } from "./stockAdjustment.repository.js";
@@ -142,6 +143,7 @@ const buildAdjustmentDoc = async ({
 };
 
 export const createStockAdjustmentService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef, { allowEmpty: true });
   const session = await mongoose.startSession();
   try {
     let created;
@@ -192,6 +194,17 @@ export const updateStockAdjustmentService = async (data, userId) => {
           HTTP_STATUS.BAD_REQUEST,
           labels.stockAdjustmentCannotUpdatePosted,
         );
+      }
+
+      if (
+        payload.SalesFlowRef !== undefined &&
+        String(payload.SalesFlowRef || "").trim() !==
+          String(existing.SalesFlowRef || "").trim()
+      ) {
+        await assertSalesFlowRefUnique(payload.SalesFlowRef, {
+          excludeId: stockAdjustmentId,
+          allowEmpty: true,
+        });
       }
 
       const oldProductMap = await loadProductMap(existing.AdjustmentData);
