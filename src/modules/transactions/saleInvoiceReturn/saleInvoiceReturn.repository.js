@@ -1,15 +1,16 @@
 import mongoose from "mongoose";
 import StockModal from "../../../model/stock.model.js";
 import UserModel from "../../../model/user.model.js";
+import { REFS } from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { Customer } from "../../setups/customerSetups/customer/customer.model.js";
 import { OrderBooker } from "../../setups/customerSetups/orderBooker/orderBooker.model.js";
+import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { SalesInvoiceReturn } from "./saleInvoiceReturn.model.js";
 
 const withDetails = (query) =>
   query
-    .populate("Client", "code CutomerName ShopOwner")
     .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
     .populate("Store", "code StoreName")
     .populate("Location", "code LocationName")
@@ -18,6 +19,45 @@ const withDetails = (query) =>
       "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
     )
     .populate("createdBy", "firstname");
+
+const clientIdOf = (value) => {
+  if (!value) return "";
+  if (typeof value === "object" && value._id != null) return String(value._id);
+  return String(value);
+};
+
+/** Attach Customer or Distributor doc onto Client */
+const hydrateClients = async (docs) => {
+  const list = Array.isArray(docs) ? docs : docs ? [docs] : [];
+  const ids = [
+    ...new Set(list.map((doc) => clientIdOf(doc?.Client)).filter(Boolean)),
+  ];
+  if (!ids.length) return docs;
+
+  const objectIds = ids.map((id) => new mongoose.Types.ObjectId(id));
+  const [customers, distributors] = await Promise.all([
+    Customer.find({
+      _id: mongoose.trusted({ $in: objectIds }),
+      softDelete: false,
+    })
+      .select("code CutomerName ShopOwner")
+      .lean(),
+    Distributor.find({ _id: mongoose.trusted({ $in: objectIds }) })
+      .select("DistrbutorSystemCode DistrbutorName City")
+      .lean(),
+  ]);
+
+  const map = new Map();
+  customers.forEach((row) => map.set(String(row._id), row));
+  distributors.forEach((row) => map.set(String(row._id), row));
+
+  list.forEach((doc) => {
+    const id = clientIdOf(doc?.Client);
+    if (id && map.has(id)) doc.Client = map.get(id);
+  });
+
+  return Array.isArray(docs) ? list : list[0];
+};
 
 export class SalesInvoiceReturnRepository {
   async create(data, userId, session) {
@@ -57,6 +97,59 @@ export class SalesInvoiceReturnRepository {
       .lean();
   }
 
+  async findDistributorById(_id) {
+    return await Distributor.findById(_id)
+      .select("DistrbutorSystemCode DistrbutorName")
+      .lean();
+  }
+
+  /**
+   * Resolve Client as Customer or Distributor.
+   * When isDistributor is true/false, only that collection is checked.
+   * When omitted, customer is tried first, then distributor.
+   */
+  async findClientById(_id, isDistributor) {
+    if (isDistributor === true) {
+      const distributor = await this.findDistributorById(_id);
+      if (distributor) {
+        return {
+          client: distributor,
+          ClientModel: REFS.distributor,
+          isDistributor: true,
+        };
+      }
+      return null;
+    }
+    if (isDistributor === false) {
+      const customer = await this.findCustomerById(_id);
+      if (customer) {
+        return {
+          client: customer,
+          ClientModel: REFS.customer,
+          isDistributor: false,
+        };
+      }
+      return null;
+    }
+    const customer = await this.findCustomerById(_id);
+    if (customer) {
+      return {
+        client: customer,
+        ClientModel: REFS.customer,
+        isDistributor: false,
+      };
+    }
+    const distributor = await this.findDistributorById(_id);
+    if (distributor) {
+      return {
+        client: distributor,
+        ClientModel: REFS.distributor,
+        isDistributor: true,
+      };
+    }
+    return null;
+  }
+
   async findCustomersByIds(ids) {
     return await Customer.find({
       _id: mongoose.trusted({ $in: ids }),
@@ -64,6 +157,30 @@ export class SalesInvoiceReturnRepository {
     })
       .select("code CutomerName")
       .lean();
+  }
+
+  async findDistributorsByIds(ids) {
+    if (!ids.length) return [];
+    return await Distributor.find({
+      _id: mongoose.trusted({ $in: ids }),
+    })
+      .select("DistrbutorSystemCode DistrbutorName")
+      .lean();
+  }
+
+  /** Every id must exist as customer or distributor */
+  async findClientsByIds(ids) {
+    const unique = [...new Set(ids.map(String).filter(Boolean))];
+    if (!unique.length) return [];
+    const [customers, distributors] = await Promise.all([
+      this.findCustomersByIds(unique),
+      this.findDistributorsByIds(unique),
+    ]);
+    const found = new Set([
+      ...customers.map((c) => String(c._id)),
+      ...distributors.map((d) => String(d._id)),
+    ]);
+    return unique.filter((id) => found.has(id));
   }
 
   async findOrderBookerById(_id) {
@@ -91,21 +208,24 @@ export class SalesInvoiceReturnRepository {
   }
 
   async findDetailedById(_id) {
-    return await withDetails(SalesInvoiceReturn.findById(_id)).lean();
+    const doc = await withDetails(SalesInvoiceReturn.findById(_id)).lean();
+    return hydrateClients(doc);
   }
 
   async findDetailedByIds(ids) {
-    return await withDetails(
+    const docs = await withDetails(
       SalesInvoiceReturn.find({
         _id: mongoose.trusted({ $in: ids }),
       }).sort({ createdAt: -1 }),
     ).lean();
+    return hydrateClients(docs);
   }
 
   async findAll() {
-    return await withDetails(
+    const docs = await withDetails(
       SalesInvoiceReturn.find({}).sort({ createdAt: -1 }),
     ).lean();
+    return hydrateClients(docs);
   }
 
   async findProductsByIds(ids) {

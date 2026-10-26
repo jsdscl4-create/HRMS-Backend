@@ -415,6 +415,8 @@ export const labels = {
   salesInvoiceReturnNotFound: "Sales invoice return not found",
   salesInvoiceReturnAlreadyPosted: "Sales invoice return is already posted",
   salesInvoiceReturnNotPosted: "Sales invoice return is not posted",
+  salesInvoiceReturnVoucherBalanceInvalid:
+    "SR voucher total debit must equal total credit and be greater than 0",
   salesInvoiceReturnCannotUpdatePosted:
     "Posted sales invoice return cannot be updated",
   salesInvoiceReturnDeletedSuccessfully:

@@ -50,8 +50,21 @@ const salesReturnLineSchema = z
   })
   .passthrough();
 
+const toBool = (value) => {
+  if (value === true || value === false) return value;
+  if (value === 1 || value === "1" || value === "true" || value === "True") {
+    return true;
+  }
+  if (value === 0 || value === "0" || value === "false" || value === "False") {
+    return false;
+  }
+  if (value === null || value === undefined || value === "") return false;
+  return Boolean(value);
+};
+
 const salesInvoiceReturnBody = {
   Client: objectId("Client"),
+  isDistributor: z.preprocess(toBool, z.boolean()).optional().default(false),
   Store: objectId("Store"),
   Location: objectId("Location"),
   SalesInvoiceReturnDate: z.preprocess(
