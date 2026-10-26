@@ -11,6 +11,10 @@ import {
   hasValidPacking,
   isRcPosted,
 } from "../../../utils/stock.js";
+import {
+  assertSalesFlowRefUnique,
+  assertSalesFlowRefsUniqueInList,
+} from "../../../utils/salesFlowRef.js";
 import { buildPurchaseReturnVoucherNumber } from "../../../utils/voucherCode.js";
 import { PurchaseReturnRepository } from "./purchaseReturn.repository.js";
 
@@ -127,6 +131,7 @@ const buildReturnDoc = async ({
 };
 
 export const createPurchaseReturnService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef);
   const vendor = await purchaseReturnRepository.findVendorById(data.Vendor);
   if (!vendor) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
@@ -169,6 +174,12 @@ export const createPurchaseReturnService = async (data, userId) => {
 // sab returns ek saath; koi ek fail to koi save nahi
 export const bulkCreatePurchaseReturnService = async (data, userId) => {
   const { purchaseReturns } = data;
+  assertSalesFlowRefsUniqueInList(
+    purchaseReturns.map((r) => r.SalesFlowRef),
+  );
+  for (const row of purchaseReturns) {
+    await assertSalesFlowRefUnique(row.SalesFlowRef);
+  }
 
   const vendorIds = [...new Set(purchaseReturns.map((r) => String(r.Vendor)))];
   const vendors = await purchaseReturnRepository.findVendorsByIds(vendorIds);

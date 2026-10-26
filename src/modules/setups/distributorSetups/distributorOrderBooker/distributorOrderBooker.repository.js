@@ -24,6 +24,44 @@ export class DistributorOrderBookerRepository {
     ).lean();
   }
 
+  /** Active order booker with same name (case-insensitive). */
+  async findByName(name, excludeId) {
+    const trimmed = String(name ?? "").trim();
+    if (!trimmed) return null;
+    const filter = {
+      softDelete: false,
+      OrderBookerName: new RegExp(
+        `^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        "i",
+      ),
+    };
+    if (excludeId) filter._id = { $ne: excludeId };
+    return await DistributorOrderBooker.findOne(filter, {
+      OrderBookerName: 1,
+    }).lean();
+  }
+
+  async findByNames(names) {
+    const list = [
+      ...new Set(
+        (names || []).map((n) => String(n ?? "").trim()).filter(Boolean),
+      ),
+    ];
+    if (!list.length) return [];
+    const or = list.map(
+      (name) => ({
+        OrderBookerName: new RegExp(
+          `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+          "i",
+        ),
+      }),
+    );
+    return await DistributorOrderBooker.find(
+      { softDelete: false, $or: or },
+      { OrderBookerName: 1 },
+    ).lean();
+  }
+
   // sab se aakhri banayi gayi entry ka code (deleted bhi count hoti hai taake code repeat na ho)
   async findLastCode() {
     const last = await DistributorOrderBooker.findOne({}, { code: 1 })

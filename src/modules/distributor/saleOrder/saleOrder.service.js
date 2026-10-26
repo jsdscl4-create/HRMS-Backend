@@ -1,0 +1,153 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { checkCreditLimit } from "../../../utils/distributorCredit.js";
+import { getNextCode } from "../../../utils/nextCode.js";
+import { SaleOrderRepository } from "./saleOrder.repository.js";
+
+const saleOrderRepository = new SaleOrderRepository();
+
+const sumOrderAmount = (orderData = []) =>
+  (orderData || []).reduce(
+    (sum, row) => sum + (Number(row?.ValueAfterDiscout) || 0),
+    0,
+  );
+
+const resolveTotalAmount = (data) => {
+  const fromBody = Number(data.TotalAmount);
+  if (Number.isFinite(fromBody) && fromBody > 0) return fromBody;
+  return sumOrderAmount(data.OrderData);
+};
+
+export const createSaleOrderService = async (data, userId) => {
+  const dist = await saleOrderRepository.findDistributorById(data.Distrbutor);
+  if (!dist) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+  }
+
+  const total = resolveTotalAmount(data);
+
+  if (dist.checkCredit === true) {
+    const credit = await checkCreditLimit(dist, total, data.OrderDate);
+    if (!credit.allowed) {
+      throw new AppError(HTTP_STATUS.FORBIDDEN, labels.creditLimitExceeded, {
+        reasons: credit.reasons,
+        pending: credit.pending,
+        daysUsed: credit.daysUsed,
+      });
+    }
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let createdId;
+    await session.withTransaction(async () => {
+      const lastCode = await saleOrderRepository.findLastOrderCode(session);
+      const OrderCode = getNextCode(lastCode);
+
+      const created = await saleOrderRepository.create(
+        {
+          OrderCode,
+          OrderData: data.OrderData,
+          latitude: data.latitude || "",
+          longitude: data.longitude || "",
+          Distrbutor: data.Distrbutor,
+          OrderDate: data.OrderDate,
+          PostStatus: data.PostStatus || "Accepted",
+          TotalAmount: total,
+          Remarks: data.Remarks || "",
+          CleareDetail: data.CleareDetail || "",
+          FromSNd: data.FromSNd || "",
+          type: data.type || "",
+          createdBy: userId,
+        },
+        session,
+      );
+      createdId = created._id;
+    });
+
+    return await saleOrderRepository.findDetailedById(createdId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.saleOrderAlreadyExists);
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const saleOrderListService = async () => saleOrderRepository.findAll();
+
+export const saleOrderDetailService = async (saleOrderId) => {
+  const doc = await saleOrderRepository.findDetailedById(saleOrderId);
+  if (!doc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
+  }
+  return doc;
+};
+
+export const updateSaleOrderStatusService = async (data) => {
+  const existing = await saleOrderRepository.findDetailedById(data.saleOrderId);
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
+  }
+
+  if (existing.PostStatus !== "Accepted") {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.saleOrderStatusLocked);
+  }
+
+  if (!["Process", "Cancelled"].includes(data.PostStatus)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.saleOrderStatusInvalid);
+  }
+
+  await saleOrderRepository.updateStatus(data.saleOrderId, data.PostStatus);
+  return saleOrderRepository.findDetailedById(data.saleOrderId);
+};
+
+export const saleOrderCreditCheckService = async (data) => {
+  const dist = await saleOrderRepository.findDistributorById(data.Distrbutor);
+  if (!dist) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+  }
+
+  const orderAmount = Number(data.TotalAmount) || 0;
+  const orderDate = data.OrderDate || new Date();
+  const checkCredit = dist.checkCredit === true;
+
+  const base = {
+    checkCredit,
+    City: dist.City || "",
+    DistrbutorName: dist.DistrbutorName || "",
+    DistrbutorSystemCode: dist.DistrbutorSystemCode || "",
+    creditLimit: Number(dist.CreditLimit) || 0,
+    creditDays: Number(dist.CreditDays) || 0,
+  };
+
+  if (!checkCredit) {
+    return {
+      ...base,
+      allowed: true,
+      reasons: [],
+      pending: 0,
+      daysUsed: 0,
+      remainingLimit: base.creditLimit,
+      agingRemaining: base.creditDays,
+      orderAmount,
+    };
+  }
+
+  const credit = await checkCreditLimit(dist, orderAmount, orderDate);
+  return {
+    ...base,
+    allowed: credit.allowed,
+    reasons: credit.reasons,
+    pending: credit.pending,
+    daysUsed: credit.daysUsed,
+    remainingLimit: credit.remainingLimit,
+    agingRemaining: credit.agingRemaining,
+    orderAmount,
+  };
+};

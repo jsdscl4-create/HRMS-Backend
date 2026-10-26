@@ -11,6 +11,10 @@ import {
   hasValidPacking,
   isRcPosted,
 } from "../../../utils/stock.js";
+import {
+  assertSalesFlowRefUnique,
+  assertSalesFlowRefsUniqueInList,
+} from "../../../utils/salesFlowRef.js";
 import { buildSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { SalesInvoiceRepository } from "./salesInvoice.repository.js";
 
@@ -157,6 +161,7 @@ const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode, session }) => {
 };
 
 export const createSalesInvoiceService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -190,6 +195,12 @@ export const createSalesInvoiceService = async (data, userId) => {
 
 export const bulkCreateSalesInvoiceService = async (data, userId) => {
   const { salesInvoices } = data;
+  assertSalesFlowRefsUniqueInList(
+    salesInvoices.map((r) => r.SalesFlowRef),
+  );
+  for (const row of salesInvoices) {
+    await assertSalesFlowRefUnique(row.SalesFlowRef);
+  }
 
   const clientIds = [...new Set(salesInvoices.map((r) => String(r.Client)))];
   const clients = await salesInvoiceRepository.findCustomersByIds(clientIds);
@@ -249,6 +260,14 @@ export const updateSalesInvoiceService = async (data) => {
   }
 
   await assertClientAndOrderBooker(fields);
+  if (
+    fields.SalesFlowRef !== undefined &&
+    String(fields.SalesFlowRef).trim() !== String(existing.SalesFlowRef || "").trim()
+  ) {
+    await assertSalesFlowRefUnique(fields.SalesFlowRef, {
+      excludeId: salesInvoiceId,
+    });
+  }
 
   const oldProductMap = await loadProductMap(existing.SalesData || []);
   const newProductMap = await loadProductMap(fields.SalesData);

@@ -40,6 +40,7 @@ const journalVoucherBody = {
   Remarks: optStr,
   Ref: optStr,
   status: z.union([z.boolean(), z.string()]).optional(),
+  Status: z.union([z.boolean(), z.string()]).optional(),
   VoucherType: z.literal("JV").optional(),
   VoucherNumber: optStr,
   TotalDebit: z.union([z.string(), z.number()]).optional(),

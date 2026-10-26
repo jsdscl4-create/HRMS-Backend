@@ -59,6 +59,8 @@ export const labels = {
   distributorOrderBookerDeletedSuccessfully:
     "Distributor order booker deleted successfully",
   distributorOrderBookerNotFound: "Distributor order booker not found",
+  distributorOrderBookerNameExists:
+    "Order booker with this name already exists",
   distributorOrderBookerFetchedSuccessfully:
     "Distributor order booker fetched successfully",
 
@@ -274,6 +276,7 @@ export const labels = {
   chqBookAlreadyCreated: "Cheque book is already created",
   chqBookChequesAddedSuccessfully: "Cheques added successfully",
   chqBookChequeNotFound: "No matching cheques found",
+  chqBookChequeAlreadyUsed: "Selected cheque is already used",
   chqBookChequeStatusUpdatedSuccessfully: "Cheque status updated successfully",
   chqBookOpenFetchedSuccessfully: "Open cheque books fetched successfully",
   chqBookLastFetchedSuccessfully: "Last cheque book fetched successfully",
@@ -504,6 +507,8 @@ export const labels = {
   bankPaymentNotFound: "Bank payment not found",
   bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
   bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
+  bankPaymentBalanceInvalid:
+    "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
   cashPaymentCreatedSuccessfully: "Cash payment created successfully",
   cashPaymentUpdatedSuccessfully: "Cash payment updated successfully",
@@ -513,6 +518,8 @@ export const labels = {
   cashPaymentNotFound: "Cash payment not found",
   cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
   cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
+  cashPaymentBalanceInvalid:
+    "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
   bankReceiptCreatedSuccessfully: "Bank receipt created successfully",
   bankReceiptUpdatedSuccessfully: "Bank receipt updated successfully",
@@ -520,7 +527,7 @@ export const labels = {
   bankReceiptAlreadyExists: "Bank receipt already exists",
   bankReceiptNotFound: "Bank receipt not found",
   bankReceiptBalanceInvalid:
-    "Bank receipt requires at least one credit line and total credit must equal main account debit",
+    "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
   cashReceiptCreatedSuccessfully: "Cash receipt created successfully",
   cashReceiptUpdatedSuccessfully: "Cash receipt updated successfully",
@@ -531,7 +538,7 @@ export const labels = {
   cashReceiptCannotUpdatePosted: "Posted cash receipt cannot be updated",
   cashReceiptCannotDeletePosted: "Posted cash receipt cannot be deleted",
   cashReceiptBalanceInvalid:
-    "Cash receipt requires at least one credit line and total credit must equal main account debit",
+    "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
   knockoffInvoiceNotFound: "Sales invoice not found for knockoff",
   knockoffAmountInvalid: "Knockoff amount must be greater than 0",
@@ -593,4 +600,36 @@ export const labels = {
     "VoucherMainAccount and Account are required to clear cheque",
   customerChequeClearAmountInvalid: "Clear amount must be greater than 0",
   customerChequeVoucherExists: "Bank receipt voucher already exists",
+
+  salesFlowRefRequired: "SalesFlowRef is required",
+  salesFlowRefAlreadyExists: "SalesFlowRef already exists",
+
+  saleOrderCreatedSuccessfully: "Sale order created successfully",
+  saleOrderFetchedSuccessfully: "Sale order fetched successfully",
+  saleOrderAlreadyExists: "Sale order already exists",
+  saleOrderNotFound: "Sale order not found",
+  saleOrderStatusUpdatedSuccessfully: "Sale order status updated successfully",
+  saleOrderStatusLocked: "Only Accepted sale orders can change status",
+  saleOrderStatusInvalid: "Status must be Process or Cancelled",
+  saleOrderCreditCheckedSuccessfully: "Sale order credit checked successfully",
+  creditLimitExceeded: "Credit limit exceeded",
+
+  deliveryChallanCreatedSuccessfully: "Delivery challan created successfully",
+  deliveryChallanFetchedSuccessfully: "Delivery challan fetched successfully",
+  deliveryChallanOpenOrdersFetchedSuccessfully:
+    "Open sale orders fetched successfully",
+  deliveryChallanBiltyUpdatedSuccessfully:
+    "Delivery challan bilty updated successfully",
+  deliveryChallanAlreadyExists: "Delivery challan already exists",
+  deliveryChallanNotFound: "Delivery challan not found",
+  deliveryChallanCannotUseCancelledOrder:
+    "Cannot create DC against a Cancelled sale order",
+  deliveryChallanCannotAddBiltyCancelled:
+    "Cannot add bilty on a Cancelled delivery challan",
+  deliveryChallanBiltyOnlyDelivered:
+    "Bilty can only be saved when delivery challan status is Delivered",
+  deliveryChallanCancelledSuccessfully:
+    "Delivery challan cancelled successfully",
+  deliveryChallanCancelOnlyDelivered:
+    "Only Delivered delivery challans can be marked pending / cancelled",
 };

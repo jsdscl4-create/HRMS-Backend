@@ -29,7 +29,7 @@ export const updateBankPaymentController = catchAsync(async (req, res) => {
 });
 
 export const deleteBankPaymentController = catchAsync(async (req, res) => {
-  const data = await deleteBankPaymentService(req.body);
+  const data = await deleteBankPaymentService(req.body, req.user?.userId);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.bankPaymentDeletedSuccessfully,

@@ -1,0 +1,70 @@
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { labels } from "../../../labels/index.js";
+import { catchAsync } from "../../../utils/catchAsync.js";
+import { sendResponse } from "../../../utils/sendResponse.js";
+import {
+  cancelDeliveryChallanService,
+  createDeliveryChallanService,
+  deliveryChallanDetailService,
+  deliveryChallanListService,
+  openOrdersForDeliveryService,
+  updateDeliveryChallanBiltyService,
+} from "./deliveryChallan.service.js";
+
+export const createDeliveryChallanController = catchAsync(async (req, res) => {
+  const data = await createDeliveryChallanService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.CREATED, {
+    success: true,
+    message: labels.deliveryChallanCreatedSuccessfully,
+    data,
+  });
+});
+
+export const deliveryChallanListController = catchAsync(async (_req, res) => {
+  const data = await deliveryChallanListService();
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanFetchedSuccessfully,
+    data,
+  });
+});
+
+export const deliveryChallanDetailController = catchAsync(async (req, res) => {
+  const data = await deliveryChallanDetailService(
+    req.params.deliveryChallanId,
+  );
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanFetchedSuccessfully,
+    data,
+  });
+});
+
+export const openOrdersForDeliveryController = catchAsync(async (req, res) => {
+  const data = await openOrdersForDeliveryService(req.params.distributorId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanOpenOrdersFetchedSuccessfully,
+    data,
+  });
+});
+
+export const updateDeliveryChallanBiltyController = catchAsync(
+  async (req, res) => {
+    const data = await updateDeliveryChallanBiltyService(req.body);
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.deliveryChallanBiltyUpdatedSuccessfully,
+      data,
+    });
+  },
+);
+
+export const cancelDeliveryChallanController = catchAsync(async (req, res) => {
+  const data = await cancelDeliveryChallanService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanCancelledSuccessfully,
+    data,
+  });
+});

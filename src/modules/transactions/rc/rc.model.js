@@ -28,7 +28,7 @@ const rcSchema = new mongoose.Schema(
       required: true,
     },
     RcDate: { type: String, required: true, trim: true },
-    SalesFlowRef: { type: String, required: true, trim: true },
+    SalesFlowRef: { type: String, required: true, unique: true, trim: true },
     PostStatus: { type: Boolean, default: false },
     Store: {
       type: mongoose.Schema.Types.ObjectId,

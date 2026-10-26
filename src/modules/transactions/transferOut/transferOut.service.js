@@ -11,6 +11,10 @@ import {
   hasValidPacking,
   isRcPosted,
 } from "../../../utils/stock.js";
+import {
+  assertSalesFlowRefUnique,
+  assertSalesFlowRefsUniqueInList,
+} from "../../../utils/salesFlowRef.js";
 import { buildTransferOutVoucherNumber } from "../../../utils/voucherCode.js";
 import { TransferOutRepository } from "./transferOut.repository.js";
 
@@ -201,6 +205,7 @@ const buildTransferDoc = async ({ data, userId, transferCode, session }) => {
 };
 
 export const createTransferOutService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -231,6 +236,10 @@ export const createTransferOutService = async (data, userId) => {
 
 export const bulkCreateTransferOutService = async (data, userId) => {
   const { transferOuts } = data;
+  assertSalesFlowRefsUniqueInList(transferOuts.map((r) => r.SalesFlowRef));
+  for (const row of transferOuts) {
+    await assertSalesFlowRefUnique(row.SalesFlowRef);
+  }
   const session = await mongoose.startSession();
   try {
     let createdIds = [];
@@ -460,6 +469,14 @@ export const updateTransferOutService = async (data) => {
   }
 
   const normalized = normalizeByType(fields);
+  if (
+    String(normalized.SalesFlowRef || "").trim() !==
+    String(existing.SalesFlowRef || "").trim()
+  ) {
+    await assertSalesFlowRefUnique(normalized.SalesFlowRef, {
+      excludeId: transferOutId,
+    });
+  }
   const oldProductMap = await loadProductMap(existing.TransferData || []);
   const newProductMap = await loadProductMap(normalized.TransferData);
 

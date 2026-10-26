@@ -104,7 +104,10 @@ export const createJournalVoucherService = async (data, userId) => {
           Cheque: data.Cheque || "",
           Remarks: data.Remarks || "",
           Ref: data.Ref || "",
-          status: normalizeStatus(data.status),
+          status:
+            data.status === undefined && data.Status === undefined
+              ? true
+              : normalizeStatus(data.status ?? data.Status),
           VoucharData: data.VoucharData,
           TotalDebit,
           TotalCredit,

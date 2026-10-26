@@ -47,6 +47,14 @@ const voucherItemSchema = new mongoose.Schema(
   { strict: false },
 );
 
+voucherItemSchema.pre("validate", function exclusiveDebitCreditRow() {
+  const debit = toNumber(this.Debit);
+  const credit = toNumber(this.Credit);
+  if (debit > 0 && credit > 0) {
+    this.invalidate("Credit", "Enter either Debit or Credit");
+  }
+});
+
 const voucherSchema = new mongoose.Schema(
   {
     VoucherType: {
@@ -99,6 +107,22 @@ const voucherSchema = new mongoose.Schema(
   },
   { timestamps: true, collection: "vouchers" },
 );
+
+voucherSchema.pre("validate", function balancedVoucharData() {
+  const rows = Array.isArray(this.VoucharData) ? this.VoucharData : [];
+  let totalDebit = 0;
+  let totalCredit = 0;
+  for (const row of rows) {
+    totalDebit += toNumber(row?.Debit);
+    totalCredit += toNumber(row?.Credit);
+  }
+  if (Math.abs(totalDebit - totalCredit) > 0.01) {
+    this.invalidate(
+      "VoucharData",
+      "Total debit must equal total credit",
+    );
+  }
+});
 
 voucherSchema.index({ "VoucharData.Client": 1 });
 voucherSchema.index({ "VoucharData.ClientRef2": 1 });

@@ -8,6 +8,10 @@ import {
   productRate,
   weightedAvgRate,
 } from "../../../utils/stock.js";
+import {
+  assertSalesFlowRefUnique,
+  assertSalesFlowRefsUniqueInList,
+} from "../../../utils/salesFlowRef.js";
 import { getNextReplacementNumber } from "../../../utils/stockReplacementCode.js";
 import { StockReplacementRepository } from "./stockReplacement.repository.js";
 
@@ -330,6 +334,7 @@ const buildReplacementDoc = async ({
 };
 
 export const createStockReplacementService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef);
   const customer = await stockReplacementRepository.findCustomerById(
     data.Customer,
   );
@@ -397,6 +402,16 @@ export const updateStockReplacementService = async (data, userId) => {
           HTTP_STATUS.BAD_REQUEST,
           labels.stockReplacementCannotUpdatePosted,
         );
+      }
+
+      if (
+        payload.SalesFlowRef !== undefined &&
+        String(payload.SalesFlowRef).trim() !==
+          String(existing.SalesFlowRef || "").trim()
+      ) {
+        await assertSalesFlowRefUnique(payload.SalesFlowRef, {
+          excludeId: stockReplacementId,
+        });
       }
 
       const oldProductMap = await loadProductMap(existing.ReplacementData);
@@ -514,6 +529,12 @@ export const stockReplacementDetailService = async (stockReplacementId) => {
 
 export const bulkCreateStockReplacementService = async (data, userId) => {
   const { stockReplacements } = data;
+  assertSalesFlowRefsUniqueInList(
+    stockReplacements.map((r) => r.SalesFlowRef),
+  );
+  for (const row of stockReplacements) {
+    await assertSalesFlowRefUnique(row.SalesFlowRef);
+  }
   const session = await mongoose.startSession();
   try {
     let createdIds = [];

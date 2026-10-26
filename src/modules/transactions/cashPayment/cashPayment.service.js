@@ -26,7 +26,50 @@ const toAmountString = (value) => {
   return String(value);
 };
 
-const buildVoucherDoc = ({ data, userId, voucherNumber }) => ({
+const accountIdOf = (value) => String(value?._id ?? value ?? "").trim();
+
+/**
+ * Payment: party Debit >= party Credit; main Credit = Debit - Credit (net > 0).
+ */
+const assertCpBalance = (data) => {
+  const mainId = accountIdOf(data.VoucherMainAccount);
+  let totalDebit = 0;
+  let totalCredit = 0;
+  let mainCredit = 0;
+  let partyDebit = 0;
+  let partyCredit = 0;
+
+  for (const line of data.VoucharData || []) {
+    const debit = Number(line.Debit) || 0;
+    const credit = Number(line.Credit) || 0;
+    const accountId = accountIdOf(line.Account);
+    totalDebit += debit;
+    totalCredit += credit;
+    if (mainId && accountId === mainId) {
+      mainCredit += credit;
+    } else {
+      partyDebit += debit;
+      partyCredit += credit;
+    }
+  }
+
+  const net = Number((partyDebit - partyCredit).toFixed(2));
+  if (
+    partyDebit <= 0 ||
+    net <= 0 ||
+    Math.abs(mainCredit - net) > 0.01 ||
+    Math.abs(totalDebit - totalCredit) > 0.01
+  ) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.cashPaymentBalanceInvalid,
+    );
+  }
+
+  return { TotalDebit: totalDebit, TotalCredit: totalCredit };
+};
+
+const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit }) => ({
   VoucherType: "CP",
   VoucherNumber: voucherNumber,
   VoucherDate: data.VoucherDate,
@@ -37,14 +80,15 @@ const buildVoucherDoc = ({ data, userId, voucherNumber }) => ({
     ? String(data.VoucherMainAccount)
     : "",
   VoucharData: data.VoucharData,
-  TotalDebit: toAmountString(data.TotalDebit),
-  TotalCredit: toAmountString(data.TotalCredit),
+  TotalDebit: toAmountString(TotalDebit),
+  TotalCredit: toAmountString(TotalCredit),
   Remarks: data.Remarks || "",
   status: normalizeStatus(data),
   createdBy: userId,
 });
 
 export const createCashPaymentService = async (data, userId) => {
+  const { TotalDebit, TotalCredit } = assertCpBalance(data);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -60,6 +104,8 @@ export const createCashPaymentService = async (data, userId) => {
         data,
         userId,
         voucherNumber: VoucherNumber,
+        TotalDebit,
+        TotalCredit,
       });
       created = await cashPaymentRepository.create(doc, session);
     });
@@ -99,6 +145,13 @@ export const updateCashPaymentService = async (data) => {
         );
       }
 
+      const next = {
+        VoucherMainAccount:
+          payload.VoucherMainAccount ?? existing.VoucherMainAccount,
+        VoucharData: payload.VoucharData ?? existing.VoucharData,
+      };
+      const { TotalDebit, TotalCredit } = assertCpBalance(next);
+
       const updated = await cashPaymentRepository.updateById(
         cashPaymentId,
         {
@@ -110,8 +163,8 @@ export const updateCashPaymentService = async (data) => {
             ? String(payload.VoucherMainAccount)
             : "",
           VoucharData: payload.VoucharData,
-          TotalDebit: toAmountString(payload.TotalDebit),
-          TotalCredit: toAmountString(payload.TotalCredit),
+          TotalDebit: toAmountString(TotalDebit),
+          TotalCredit: toAmountString(TotalCredit),
           Remarks: payload.Remarks || "",
           status: normalizeStatus(payload),
         },

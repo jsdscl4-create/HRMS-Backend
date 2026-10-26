@@ -3,6 +3,11 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import {
+  applyChqBookChequeStatus,
+  CHEQUE_STATUS_UNUSED,
+  CHEQUE_STATUS_USED,
+} from "../../setups/accountSetups/chqBook/chqBook.service.js";
+import {
   getBankPaymentMonthPrefix,
   getNextBankPaymentVoucherNumber,
 } from "../../../utils/voucherCode.js";
@@ -26,7 +31,99 @@ const toAmountString = (value) => {
   return String(value);
 };
 
-const buildVoucherDoc = ({ data, userId, voucherNumber }) => ({
+const accountIdOf = (value) => String(value?._id ?? value ?? "").trim();
+
+const chequeRefOf = (data) => {
+  const chqBookId = String(data?.ChequeBook ?? "").trim();
+  const chequeNumber = String(data?.ChequeNumber ?? "").trim();
+  if (!chqBookId || !chequeNumber) return null;
+  return { chqBookId, chequeNumber };
+};
+
+const sameChequeRef = (left, right) =>
+  Boolean(
+    left &&
+      right &&
+      left.chqBookId === right.chqBookId &&
+      left.chequeNumber === right.chequeNumber,
+  );
+
+const claimCheque = async ({ cheque, userId, session }) => {
+  if (!cheque) return;
+  await applyChqBookChequeStatus({
+    chqBookId: cheque.chqBookId,
+    chqNumber: [cheque.chequeNumber],
+    Status: CHEQUE_STATUS_USED,
+    userId,
+    session,
+    requireUnused: true,
+  });
+};
+
+const releaseCheque = async ({ cheque, userId, session }) => {
+  if (!cheque) return;
+  try {
+    await applyChqBookChequeStatus({
+      chqBookId: cheque.chqBookId,
+      chqNumber: [cheque.chequeNumber],
+      Status: CHEQUE_STATUS_UNUSED,
+      userId,
+      session,
+      requireUnused: false,
+    });
+  } catch (error) {
+    if (
+      error instanceof AppError &&
+      error.statusCode === HTTP_STATUS.NOT_FOUND
+    ) {
+      return;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Payment: party Debit >= party Credit; main Credit = Debit - Credit (net > 0).
+ */
+const assertBpBalance = (data) => {
+  const mainId = accountIdOf(data.VoucherMainAccount);
+  let totalDebit = 0;
+  let totalCredit = 0;
+  let mainCredit = 0;
+  let partyDebit = 0;
+  let partyCredit = 0;
+
+  for (const line of data.VoucharData || []) {
+    const debit = Number(line.Debit) || 0;
+    const credit = Number(line.Credit) || 0;
+    const accountId = accountIdOf(line.Account);
+    totalDebit += debit;
+    totalCredit += credit;
+    if (mainId && accountId === mainId) {
+      mainCredit += credit;
+    } else {
+      partyDebit += debit;
+      partyCredit += credit;
+    }
+  }
+
+  const net = Number((partyDebit - partyCredit).toFixed(2));
+  if (
+    partyDebit <= 0 ||
+    net <= 0 ||
+    Math.abs(mainCredit - net) > 0.01 ||
+    Math.abs(totalDebit - totalCredit) > 0.01
+  ) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.bankPaymentBalanceInvalid,
+    );
+  }
+
+  return { TotalDebit: totalDebit, TotalCredit: totalCredit };
+};
+
+const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit }) => ({
   VoucherType: "BP",
   VoucherNumber: voucherNumber,
   VoucherDate: data.VoucherDate,
@@ -36,8 +133,8 @@ const buildVoucherDoc = ({ data, userId, voucherNumber }) => ({
     ? String(data.VoucherMainAccount)
     : "",
   VoucharData: data.VoucharData,
-  TotalDebit: toAmountString(data.TotalDebit),
-  TotalCredit: toAmountString(data.TotalCredit),
+  TotalDebit: toAmountString(TotalDebit),
+  TotalCredit: toAmountString(TotalCredit),
   ChequeNumber: data.ChequeNumber || "",
   ChequeBook: data.ChequeBook || "",
   Remarks: data.Remarks || "",
@@ -46,6 +143,7 @@ const buildVoucherDoc = ({ data, userId, voucherNumber }) => ({
 });
 
 export const createBankPaymentService = async (data, userId) => {
+  const { TotalDebit, TotalCredit } = assertBpBalance(data);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -61,8 +159,15 @@ export const createBankPaymentService = async (data, userId) => {
         data,
         userId,
         voucherNumber: VoucherNumber,
+        TotalDebit,
+        TotalCredit,
       });
       created = await bankPaymentRepository.create(doc, session);
+      await claimCheque({
+        cheque: chequeRefOf(data),
+        userId,
+        session,
+      });
     });
 
     return await bankPaymentRepository.findDetailedById(created._id);
@@ -100,6 +205,28 @@ export const updateBankPaymentService = async (data, userId) => {
         );
       }
 
+      const next = {
+        VoucherMainAccount:
+          payload.VoucherMainAccount ?? existing.VoucherMainAccount,
+        VoucharData: payload.VoucharData ?? existing.VoucharData,
+      };
+      const { TotalDebit, TotalCredit } = assertBpBalance(next);
+
+      const previousCheque = chequeRefOf(existing);
+      const nextCheque = chequeRefOf(payload);
+      if (!sameChequeRef(previousCheque, nextCheque)) {
+        await releaseCheque({
+          cheque: previousCheque,
+          userId,
+          session,
+        });
+        await claimCheque({
+          cheque: nextCheque,
+          userId,
+          session,
+        });
+      }
+
       const updated = await bankPaymentRepository.updateById(
         bankPaymentId,
         {
@@ -110,8 +237,8 @@ export const updateBankPaymentService = async (data, userId) => {
             ? String(payload.VoucherMainAccount)
             : "",
           VoucharData: payload.VoucharData,
-          TotalDebit: toAmountString(payload.TotalDebit),
-          TotalCredit: toAmountString(payload.TotalCredit),
+          TotalDebit: toAmountString(TotalDebit),
+          TotalCredit: toAmountString(TotalCredit),
           ChequeNumber: payload.ChequeNumber || "",
           ChequeBook: payload.ChequeBook || "",
           Remarks: payload.Remarks || "",
@@ -131,7 +258,7 @@ export const updateBankPaymentService = async (data, userId) => {
   }
 };
 
-export const deleteBankPaymentService = async (data) => {
+export const deleteBankPaymentService = async (data, userId) => {
   const session = await mongoose.startSession();
   try {
     let deletedId;
@@ -150,6 +277,11 @@ export const deleteBankPaymentService = async (data) => {
         );
       }
 
+      await releaseCheque({
+        cheque: chequeRefOf(existing),
+        userId,
+        session,
+      });
       await bankPaymentRepository.deleteById(existing._id, session);
       deletedId = existing._id;
     });
