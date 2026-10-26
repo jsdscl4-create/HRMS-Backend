@@ -628,8 +628,31 @@ export const labels = {
     "Cannot add bilty on a Cancelled delivery challan",
   deliveryChallanBiltyOnlyDelivered:
     "Bilty can only be saved when delivery challan status is Delivered",
+  deliveryChallanBiltyOnlyPending:
+    "Bilty can only be saved when delivery challan status is Pending",
+  deliveryChallanBiltyNumberRequired: "Bilty number is required",
   deliveryChallanCancelledSuccessfully:
     "Delivery challan cancelled successfully",
   deliveryChallanCancelOnlyDelivered:
-    "Only Delivered delivery challans can be marked pending / cancelled",
+    "Only Pending or Delivered delivery challans can be marked pending / cancelled",
+  deliveryChallanCancelOnlyWithoutBilty:
+    "Cannot cancel a delivery challan after bilty number is saved",
+
+  distributorSaleInvoiceCreatedSuccessfully:
+    "Distributor sale invoice created successfully",
+  distributorSaleInvoiceFetchedSuccessfully:
+    "Distributor sale invoice fetched successfully",
+  distributorSaleInvoiceAlreadyExists:
+    "Distributor sale invoice already exists",
+  distributorSaleInvoiceNotFound: "Distributor sale invoice not found",
+  distributorSaleInvoiceVoucherBalanceInvalid:
+    "DSL voucher total debit must equal total credit and be greater than 0",
+  distributorSaleInvoiceDcCancelled:
+    "Cannot invoice a Cancelled delivery challan",
+  distributorSaleInvoiceDcAlreadyInvoiced:
+    "Delivery challan is already invoiced",
+  distributorLedgerFetchedSuccessfully:
+    "Distributor ledger fetched successfully",
+  distributorPriceListFetchedSuccessfully:
+    "Distributor price list fetched successfully",
 };

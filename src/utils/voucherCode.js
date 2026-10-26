@@ -10,6 +10,10 @@ export const buildPurchaseReturnVoucherNumber = (purchaseReturn) =>
 export const buildSalesVoucherNumber = (salesInvoice) =>
   `SL${salesInvoice}`;
 
+// DSL voucher number = "DSL" + DitributorInvoiceCode  e.g. "DSL01"
+export const buildDistributorSalesVoucherNumber = (invoiceCode) =>
+  `DSL${invoiceCode}`;
+
 // SR voucher number = "SR" + SalesReturnNumber  e.g. "SR" + "01" => "SR01"
 export const buildSalesReturnVoucherNumber = (salesReturnNumber) =>
   `SR${salesReturnNumber}`;

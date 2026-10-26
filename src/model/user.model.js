@@ -46,6 +46,7 @@ export const REFS = {
   customerChqReceived: "CustomerChqReceived",
   distributorSaleOrder: "DistributorSaleOrder",
   orderDc: "OrderDc",
+  distributorInvoice: "DistrbutorInvoice",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });

@@ -50,6 +50,10 @@ export class DeliveryChallanRepository {
     return created;
   }
 
+  async findById(_id, session) {
+    return await OrderDc.findById(_id).session(session ?? null);
+  }
+
   async findDetailedById(_id) {
     return await withDetails(OrderDc.findById(_id)).lean();
   }
@@ -103,7 +107,7 @@ export class DeliveryChallanRepository {
     ).lean();
   }
 
-  async updateBilty(_id, data) {
+  async updateBilty(_id, data, session) {
     return await OrderDc.findByIdAndUpdate(
       _id,
       {
@@ -113,10 +117,10 @@ export class DeliveryChallanRepository {
           BiltyNumber: data.BiltyNumber ?? "",
           Biltytype: data.Biltytype ?? "",
           Status: data.Status ?? "",
-          PostStatus: "Invoiced",
+          PostStatus: "Delivered",
         },
       },
-      { new: true },
+      { new: true, session: session ?? null },
     ).lean();
   }
 
@@ -131,7 +135,14 @@ export class DeliveryChallanRepository {
   buildDeliveredMap(dcDocs = []) {
     const map = new Map();
     for (const dc of dcDocs) {
-      if (dc?.PostStatus === "Cancelled") continue;
+      // sirf Delivered / Invoiced count — Pending abhi deliver nahi
+      if (
+        dc?.PostStatus === "Cancelled" ||
+        dc?.PostStatus === "Pending" ||
+        !dc?.PostStatus
+      ) {
+        continue;
+      }
       for (const row of dc.DCData || []) {
         const orderCode = String(row?.Order || "").trim();
         const productId = String(row?.product?._id || row?.product || "");

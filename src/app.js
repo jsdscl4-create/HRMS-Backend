@@ -71,6 +71,7 @@ import adjustVoucherRoutes from "./modules/transactions/adjustVoucher/adjustVouc
 import customerChequeRoutes from "./modules/transactions/customerCheque/customerCheque.route.js";
 import saleOrderRoutes from "./modules/distributor/saleOrder/saleOrder.route.js";
 import deliveryChallanRoutes from "./modules/distributor/deliveryChallan/deliveryChallan.route.js";
+import distributorSaleInvoiceRoutes from "./modules/distributor/saleInvoice/saleInvoice.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -116,6 +117,7 @@ app.use("/api/customer-cheque", express.json({ limit: "1mb" }));
 app.use("/api/customer-cheque/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/distributor-sale-order", express.json({ limit: "1mb" }));
 app.use("/api/distributor-delivery-challan", express.json({ limit: "1mb" }));
+app.use("/api/distributor-sale-invoice", express.json({ limit: "1mb" }));
 app.use("/api/price-list", express.json({ limit: "1mb" }));
 app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
@@ -189,6 +191,7 @@ app.use("/api/adjust-voucher", adjustVoucherRoutes);
 app.use("/api/customer-cheque", customerChequeRoutes);
 app.use("/api/distributor-sale-order", saleOrderRoutes);
 app.use("/api/distributor-delivery-challan", deliveryChallanRoutes);
+app.use("/api/distributor-sale-invoice", distributorSaleInvoiceRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -81,14 +81,14 @@ export const createDeliveryChallanService = async (data, userId) => {
       const lastCode = await deliveryChallanRepository.findLastDcCode(session);
       const DCCode = getNextCode(lastCode);
 
-      // Create always Delivered — Invoiced only after Save Bilty
+      // Create → Pending; sale order Delivered only after bilty
       const created = await deliveryChallanRepository.create(
         {
           DCCode,
           DCData: data.DCData,
           Distrbutor: data.Distrbutor,
           DCDate: data.DCDate,
-          PostStatus: "Delivered",
+          PostStatus: "Pending",
           Location: data.Location,
           Store: data.Store,
           Invoice: data.Invoice || "",
@@ -101,34 +101,6 @@ export const createDeliveryChallanService = async (data, userId) => {
         },
         session,
       );
-
-      if (orderCodes.length) {
-        const orders =
-          await deliveryChallanRepository.findSaleOrdersByCodes(
-            orderCodes,
-            session,
-          );
-        const dcDocs =
-          await deliveryChallanRepository.findDcLinesByOrderCodes(
-            orderCodes,
-            session,
-          );
-        const deliveredMap =
-          deliveryChallanRepository.buildDeliveredMap(dcDocs);
-
-        for (const order of orders) {
-          if (order.PostStatus === "Cancelled") continue;
-          const nextStatus = resolveSaleOrderStatusFromRemaining(
-            order,
-            deliveredMap,
-          );
-          await deliveryChallanRepository.updateSaleOrderStatusByCode(
-            order.OrderCode,
-            nextStatus,
-            session,
-          );
-        }
-      }
 
       createdId = created._id;
     });
@@ -218,39 +190,74 @@ export const openOrdersForDeliveryService = async (distributorId) => {
 };
 
 export const updateDeliveryChallanBiltyService = async (data) => {
-  const existing = await deliveryChallanRepository.findDetailedById(
-    data.deliveryChallanId,
-  );
-  if (!existing) {
-    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
-  }
-
-  if (existing.PostStatus === "Cancelled") {
+  const biltyNumber = String(data.BiltyNumber || "").trim();
+  if (!biltyNumber) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
-      labels.deliveryChallanCannotAddBiltyCancelled,
+      labels.deliveryChallanBiltyNumberRequired,
     );
   }
 
-  if (existing.PostStatus !== "Delivered") {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      labels.deliveryChallanBiltyOnlyDelivered,
-    );
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await deliveryChallanRepository.findById(
+        data.deliveryChallanId,
+        session,
+      );
+      if (!existing) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.deliveryChallanNotFound,
+        );
+      }
+
+      if (existing.PostStatus === "Cancelled") {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.deliveryChallanCannotAddBiltyCancelled,
+        );
+      }
+
+      if (existing.PostStatus !== "Pending" && existing.PostStatus !== "Delivered") {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.deliveryChallanBiltyOnlyPending,
+        );
+      }
+
+      await deliveryChallanRepository.updateBilty(
+        data.deliveryChallanId,
+        {
+          Transporter: data.Transporter,
+          BiltyAmount: data.BiltyAmount,
+          BiltyNumber: biltyNumber,
+          Biltytype: data.Biltytype,
+          Status: data.Status,
+        },
+        session,
+      );
+
+      const orderCodes = orderCodesFromDcData(existing.DCData);
+      for (const OrderCode of orderCodes) {
+        await deliveryChallanRepository.updateSaleOrderStatusByCode(
+          OrderCode,
+          "Delivered",
+          session,
+        );
+      }
+
+      updatedId = existing._id;
+    });
+
+    return await deliveryChallanRepository.findDetailedById(updatedId);
+  } finally {
+    session.endSession();
   }
-
-  await deliveryChallanRepository.updateBilty(data.deliveryChallanId, {
-    Transporter: data.Transporter,
-    BiltyAmount: data.BiltyAmount,
-    BiltyNumber: data.BiltyNumber,
-    Biltytype: data.Biltytype,
-    Status: data.Status,
-  });
-
-  return deliveryChallanRepository.findDetailedById(data.deliveryChallanId);
 };
 
-/** Delivered DC → Cancelled (UI: Mark as Pending) + restore sale-order open qty */
+/** Pending/Delivered DC without bilty → Cancelled (UI: Mark as Pending) */
 export const cancelDeliveryChallanService = async (data) => {
   const existing = await deliveryChallanRepository.findDetailedById(
     data.deliveryChallanId,
@@ -259,7 +266,17 @@ export const cancelDeliveryChallanService = async (data) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
   }
 
-  if (existing.PostStatus !== "Delivered") {
+  if (String(existing.BiltyNumber || "").trim()) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanCancelOnlyWithoutBilty,
+    );
+  }
+
+  if (
+    existing.PostStatus !== "Delivered" &&
+    existing.PostStatus !== "Pending"
+  ) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.deliveryChallanCancelOnlyDelivered,

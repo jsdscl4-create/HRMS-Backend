@@ -60,8 +60,8 @@ const OrderDCSchema = new Schema(
       type: String,
       required: true,
       trim: true,
-      enum: ["Delivered", "Invoiced", "Cancelled"],
-      default: "Delivered",
+      enum: ["Pending", "Delivered", "Invoiced", "Cancelled"],
+      default: "Pending",
     },
     Location: {
       type: Schema.Types.ObjectId,
