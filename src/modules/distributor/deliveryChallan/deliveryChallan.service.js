@@ -3,9 +3,134 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { getNextCode } from "../../../utils/nextCode.js";
+import {
+  buildStockDecrement,
+  buildStockUpsert,
+  calcTotalBoxes,
+  hasValidPacking,
+} from "../../../utils/stock.js";
 import { DeliveryChallanRepository } from "./deliveryChallan.repository.js";
 
 const deliveryChallanRepository = new DeliveryChallanRepository();
+
+const productIdOf = (row) => String(row?.product?._id || row?.product || "");
+
+/** DC line qty for stock: DeliveredBox first, else carton/box/totalBox */
+const stockRowOf = (row) => {
+  const delivered = Number(row?.DeliveredBox);
+  if (Number.isFinite(delivered) && delivered > 0) {
+    return { ...row, carton: 0, box: 0, totalBox: delivered };
+  }
+  return row;
+};
+
+const loadProductMap = async (rows) => {
+  const productIds = [...new Set(rows.map(productIdOf).filter(Boolean))];
+  const products =
+    await deliveryChallanRepository.findProductsByIds(productIds);
+  if (products.length !== productIds.length) {
+    throw new AppError(
+      HTTP_STATUS.NOT_FOUND,
+      labels.deliveryChallanProductNotFound,
+    );
+  }
+  return new Map(products.map((p) => [String(p._id), p]));
+};
+
+const minusStockLine = async ({ row, product, Store, Location }, session) => {
+  if (!hasValidPacking(product)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.deliveryChallanProductPackingInvalid}: ${product.ProductName}`,
+    );
+  }
+
+  const qtyRow = stockRowOf(row);
+  const calc = calcTotalBoxes(qtyRow, product);
+  if (calc.totalBoxes <= 0) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `Invalid quantity for product ${product.ProductName}`,
+    );
+  }
+
+  const existing = await deliveryChallanRepository.findStock(
+    { Product: product._id, Store, Location },
+    session,
+  );
+  const available = Number(existing?.TotalQuantity) || 0;
+
+  if (!existing || available < calc.totalBoxes) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.deliveryChallanStockNotAvailable}: ${product.ProductName}. Required: ${calc.totalBoxes} boxes, Available: ${available}`,
+    );
+  }
+
+  const result = buildStockDecrement({ row: qtyRow, product, existing });
+  if (!result.ok) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.deliveryChallanStockNotAvailable}: ${product.ProductName}`,
+    );
+  }
+
+  await deliveryChallanRepository.updateStockById(
+    result._id,
+    result.data,
+    session,
+  );
+};
+
+const addStockLine = async ({ row, product, Store, Location }, session) => {
+  if (!hasValidPacking(product)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.deliveryChallanProductPackingInvalid}: ${product.ProductName}`,
+    );
+  }
+
+  const qtyRow = stockRowOf(row);
+  const calc = calcTotalBoxes(qtyRow, product);
+  if (calc.totalBoxes <= 0) return;
+
+  const existing = await deliveryChallanRepository.findStock(
+    { Product: product._id, Store, Location },
+    session,
+  );
+  const result = buildStockUpsert({
+    row: qtyRow,
+    product,
+    Store,
+    Location,
+    existing,
+  });
+
+  if (result.create) {
+    await deliveryChallanRepository.createStock(result.data, session);
+    return;
+  }
+
+  await deliveryChallanRepository.updateStockById(
+    result._id,
+    result.data,
+    session,
+  );
+};
+
+const minusDcStock = async (rows, Store, Location, productMap, session) => {
+  for (const row of rows) {
+    const product = productMap.get(productIdOf(row));
+    await minusStockLine({ row, product, Store, Location }, session);
+  }
+};
+
+const restoreDcStock = async (rows, Store, Location, productMap, session) => {
+  for (const row of rows) {
+    const product = productMap.get(productIdOf(row));
+    await addStockLine({ row, product, Store, Location }, session);
+  }
+};
 
 /** After DC create/cancel: SO → Delivered if no remaining, else Process if any delivered, else Accepted */
 const resolveSaleOrderStatusFromRemaining = (order, deliveredMap) => {
@@ -77,6 +202,15 @@ export const createDeliveryChallanService = async (data, userId) => {
           }
         }
       }
+
+      const productMap = await loadProductMap(data.DCData);
+      await minusDcStock(
+        data.DCData,
+        data.Store,
+        data.Location,
+        productMap,
+        session,
+      );
 
       const lastCode = await deliveryChallanRepository.findLastDcCode(session);
       const DCCode = getNextCode(lastCode);
@@ -266,17 +400,7 @@ export const cancelDeliveryChallanService = async (data) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
   }
 
-  if (String(existing.BiltyNumber || "").trim()) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      labels.deliveryChallanCancelOnlyWithoutBilty,
-    );
-  }
-
-  if (
-    existing.PostStatus !== "Delivered" &&
-    existing.PostStatus !== "Pending"
-  ) {
+  if (existing.PostStatus !== "Pending") {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.deliveryChallanCancelOnlyDelivered,
@@ -294,6 +418,15 @@ export const cancelDeliveryChallanService = async (data) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      const productMap = await loadProductMap(existing.DCData || []);
+      await restoreDcStock(
+        existing.DCData || [],
+        existing.Store?._id || existing.Store,
+        existing.Location?._id || existing.Location,
+        productMap,
+        session,
+      );
+
       await deliveryChallanRepository.updateStatus(
         data.deliveryChallanId,
         "Cancelled",

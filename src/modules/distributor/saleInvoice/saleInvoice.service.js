@@ -11,36 +11,230 @@ const repository = new DistributorSaleInvoiceRepository();
 
 const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
-const sumInvoiceTotal = (rows = []) =>
+const idOf = (v) => {
+  if (!v) return null;
+  const id = String(v?._id || v);
+  return /^[a-fA-F0-9]{24}$/.test(id) ? id : null;
+};
+
+const sumInvoiceField = (rows = [], field) =>
+  money(rows.reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0));
+
+/** first matching numeric field per row, then sum */
+const sumInvoiceFields = (rows = [], fields = []) =>
   money(
-    rows.reduce(
-      (sum, row) =>
-        sum +
-        (Number(row?.netAmuntWithAdvnaceTax) ||
-          Number(row?.netAmount) ||
-          Number(row?.ValueAfterDiscout) ||
-          Number(row?.GrossAmount) ||
-          0),
-      0,
-    ),
+    rows.reduce((sum, row) => {
+      for (const field of fields) {
+        const n = Number(row?.[field]);
+        if (Number.isFinite(n) && n !== 0) return sum + n;
+      }
+      for (const field of fields) {
+        const n = Number(row?.[field]);
+        if (Number.isFinite(n)) return sum + n;
+      }
+      return sum;
+    }, 0),
   );
 
-const assertVoucherBalance = (rows) => {
+const sumInvoiceTotal = (rows = []) =>
+  sumInvoiceFields(rows, [
+    "netAmuntWithAdvnaceTax",
+    "netAmount",
+    "netAmunt",
+    "ValueAfterDiscout",
+    "GrossAmount",
+    "Amount",
+  ]);
+
+/**
+ * Purana buildDslVoucher — admin accounts se DSL lines
+ * admin.Client → customers
+ * admin.TradeOffer → tradeOffer
+ * admin.SpecialDiscount → specialDiscount
+ * admin.SpecialTO → specialTradeOffer
+ * admin.TransporterPayable → admin.transporter (Admin: Transporter)
+ * BTP bilty → Transporter Payable credit + DC.Transporter party
+ * admin.AdvanceDisCount → distributorDiscount
+ */
+const buildDslVoucher = ({
+  invoiceCode,
+  invoiceDate,
+  store,
+  distributor,
+  invoiceData,
+  advance,
+  dc,
+  admin,
+}) => {
+  const biltyAmount = Number(dc?.BiltyAmount || 0) || 0;
+  const isBtp = String(dc?.Biltytype || "")
+    .trim()
+    .toUpperCase() === "BTP";
+  const advanceAmt = Number(advance || 0);
+  const dcTransporter = idOf(dc?.Transporter);
+
+  const Client = idOf(admin.customers);
+  const TradeOffer = idOf(admin.tradeOffer);
+  const SpecialDiscount = idOf(admin.specialDiscount);
+  const SpecialTO = idOf(admin.specialTradeOffer);
+  const salesRevenue = idOf(admin.salesRevenue);
+  // Admin.transporter = Transporter Payable control account
+  const TransporterPayable = idOf(admin.transporter);
+  const AdvanceDisCount = idOf(admin.distributorDiscount);
+
+  // netAmount (purana) | netAmunt (FE/DC)
+  const netAmt = sumInvoiceFields(invoiceData, [
+    "netAmount",
+    "netAmunt",
+    "ValueAfterDiscout",
+  ]);
+  const discountDebit = sumInvoiceField(invoiceData, "discount");
+  const specialDiscountDebit = sumInvoiceField(invoiceData, "specialdiscount");
+  const specialToDebit = sumInvoiceField(invoiceData, "SpecialTO");
+
+  // Amount (purana) | GrossAmount (FE) | derive so DSL always balances
+  const revenueFromLines = sumInvoiceFields(invoiceData, [
+    "Amount",
+    "GrossAmount",
+  ]);
+  const revenueDerived = money(
+    netAmt + discountDebit + specialDiscountDebit + specialToDebit,
+  );
+  const revenueCredit =
+    revenueFromLines > 0 ? revenueFromLines : revenueDerived;
+
+  // BTP: bilty customer pe + Transporter Payable (admin.transporter) pe credit
+  // non-BTP: bilty DSL mein nahi
+  const btpBilty = isBtp ? biltyAmount : 0;
+  const clientDebitFinal = money(netAmt - advanceAmt + btpBilty);
+  const transporterCreditFinal = money(
+    btpBilty > 0 && TransporterPayable ? btpBilty : 0,
+  );
+  const advanceDebit = money(advanceAmt);
+
+  const need = (amt, accountId, name) => {
+    if (money(amt) === 0) return;
+    if (!accountId) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.distributorSaleInvoiceAdminAccountsMissing}: ${name}`,
+      );
+    }
+  };
+
+  need(clientDebitFinal, Client, "customers");
+  need(discountDebit, TradeOffer, "tradeOffer");
+  need(specialDiscountDebit, SpecialDiscount, "specialDiscount");
+  need(specialToDebit, SpecialTO, "specialTradeOffer");
+  need(revenueCredit, salesRevenue, "salesRevenue");
+  need(transporterCreditFinal, TransporterPayable, "transporter");
+  need(advanceDebit, AdvanceDisCount, "distributorDiscount");
+
+  if (!Client) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.distributorSaleInvoiceAdminAccountsMissing}: customers`,
+    );
+  }
+
+  const VoucharData = [
+    {
+      Account: Client,
+      Debit: clientDebitFinal,
+      store,
+      Store: store,
+      Client: distributor,
+      Distrbutor: distributor,
+    },
+    {
+      Account: TradeOffer,
+      Debit: discountDebit,
+      store,
+      Store: store,
+    },
+    {
+      Account: SpecialDiscount,
+      Debit: specialDiscountDebit,
+      store,
+      Store: store,
+    },
+    {
+      Account: SpecialTO,
+      Debit: specialToDebit,
+      store,
+      Store: store,
+    },
+    {
+      Account: salesRevenue,
+      Credit: revenueCredit,
+      store,
+      Store: store,
+    },
+    // Transporter Payable = admin.transporter + DC Transporter party
+    {
+      Account: TransporterPayable,
+      Credit: transporterCreditFinal,
+      store,
+      Store: store,
+      Transporter: dcTransporter || undefined,
+    },
+    {
+      Account: AdvanceDisCount,
+      Debit: advanceDebit,
+      store,
+      Store: store,
+    },
+  ].filter(
+    (item) =>
+      (Number(item.Debit) || 0) !== 0 || (Number(item.Credit) || 0) !== 0,
+  );
+
   let TotalDebit = 0;
   let TotalCredit = 0;
-  for (const line of rows || []) {
+  for (const line of VoucharData) {
     TotalDebit += Number(line.Debit) || 0;
     TotalCredit += Number(line.Credit) || 0;
   }
   TotalDebit = money(TotalDebit);
   TotalCredit = money(TotalCredit);
-  if (TotalDebit <= 0 || TotalCredit <= 0 || TotalDebit !== TotalCredit) {
+
+  // rounding / Amount vs net+discount mismatch → adjust sales revenue credit
+  const gap = money(TotalDebit - TotalCredit);
+  if (gap !== 0 && salesRevenue) {
+    const revLine = VoucharData.find(
+      (l) => String(l.Account) === String(salesRevenue) && (l.Credit || 0) > 0,
+    );
+    if (revLine) {
+      revLine.Credit = money((Number(revLine.Credit) || 0) + gap);
+      TotalCredit = money(TotalCredit + gap);
+    }
+  }
+
+  if (
+    TotalDebit <= 0 ||
+    TotalCredit <= 0 ||
+    Math.abs(TotalDebit - TotalCredit) > 0.01
+  ) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.distributorSaleInvoiceVoucherBalanceInvalid,
     );
   }
-  return { TotalDebit, TotalCredit };
+
+  TotalDebit = money(TotalDebit);
+  TotalCredit = money(TotalCredit);
+
+  return {
+    VoucherType: "DSL",
+    VoucherNumber: buildDistributorSalesVoucherNumber(invoiceCode),
+    VoucherDate: invoiceDate,
+    Ref: invoiceCode,
+    VoucherMainAccount: Client,
+    VoucharData,
+    TotalDebit,
+    TotalCredit,
+    status: "Post",
+  };
 };
 
 export const createDistributorSaleInvoiceService = async (data, userId) => {
@@ -54,7 +248,13 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
 
-  const { TotalDebit, TotalCredit } = assertVoucherBalance(data.VoucharData);
+  const admin = await repository.findAdministrative();
+  if (!admin) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.distributorSaleInvoiceAdminNotFound,
+    );
+  }
 
   const totalFromBody = Number(data.TotalAmount);
   const TotalAmount =
@@ -95,21 +295,22 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
 
       const lastCode = await repository.findLastInvoiceCode(session);
       const DitributorInvoiceCode = getNextCode(lastCode);
-      const VoucherNumber =
-        buildDistributorSalesVoucherNumber(DitributorInvoiceCode);
+
+      const voucher = buildDslVoucher({
+        invoiceCode: DitributorInvoiceCode,
+        invoiceDate: data.InvoiceDate,
+        store: data.Store,
+        distributor: data.Distrbutor,
+        invoiceData: data.InvoiceData,
+        advance: data.Advance,
+        dc,
+        admin,
+      });
 
       await repository.createVoucher(
         {
-          VoucherType: "DSL",
-          VoucherNumber,
-          VoucherDate: data.InvoiceDate,
-          Ref: DitributorInvoiceCode,
+          ...voucher,
           Remarks: data.Remarks || "",
-          VoucherMainAccount: data.VoucherMainAccount,
-          VoucharData: data.VoucharData,
-          TotalDebit,
-          TotalCredit,
-          status: true,
           createdBy: userId,
         },
         session,
@@ -133,17 +334,13 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
           LessAmount: data.LessAmount || "",
           LessAdvanceDis: data.LessAdvanceDis || "",
           PerDiscount: data.PerDiscount || "",
-          VoucherRef: VoucherNumber,
+          VoucherRef: voucher.VoucherNumber,
           createdBy: userId,
         },
         session,
       );
 
-      await repository.updateDcStatusByCode(
-        data.DcNumber,
-        "Invoiced",
-        session,
-      );
+      await repository.updateDcStatusByCode(data.DcNumber, "Invoiced", session);
 
       createdId = created._id;
     });

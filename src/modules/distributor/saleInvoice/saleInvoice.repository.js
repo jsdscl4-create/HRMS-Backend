@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
+import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { PriceList } from "../../setups/distributorSetups/priceList/priceList.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
@@ -30,6 +31,10 @@ export class DistributorSaleInvoiceRepository {
       .select("userCloseMonth")
       .lean();
     return user?.userCloseMonth || [];
+  }
+
+  async findAdministrative() {
+    return await Administrative.findOne().lean();
   }
 
   async findLastInvoiceCode(session) {

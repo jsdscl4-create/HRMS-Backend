@@ -93,10 +93,9 @@ export const createDistributorSaleInvoiceSchema = z
     Biltytype: optStr,
     BiltyAmount: optStr,
     BiltyNumber: optStr,
-    VoucherMainAccount: objectId("VoucherMainAccount"),
-    VoucharData: z
-      .array(voucherLineSchema, { message: "VoucharData is required!" })
-      .min(2, "At least two voucher lines are required!"),
+    // DSL voucher server-side banega (admin accounts) — FE optional
+    VoucherMainAccount: optObjectId,
+    VoucharData: z.array(voucherLineSchema).optional(),
     TotalDebit: num(),
     TotalCredit: num(),
     Remarks: optStr,

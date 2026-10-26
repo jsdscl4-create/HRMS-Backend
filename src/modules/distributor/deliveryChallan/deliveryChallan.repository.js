@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
+import StockModal from "../../../model/stock.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
+import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
 import { OrderDc } from "./deliveryChallan.model.js";
 
@@ -35,6 +37,31 @@ const deliveredQty = (row) => {
 export class DeliveryChallanRepository {
   async findDistributorById(_id) {
     return await Distributor.findById(_id).select("_id").lean();
+  }
+
+  async findProductsByIds(ids = []) {
+    if (!ids.length) return [];
+    return await Sku.find({
+      _id: mongoose.trusted({ $in: ids }),
+    })
+      .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
+      .lean();
+  }
+
+  async findStock(filter, session) {
+    return await StockModal.findOne(filter).session(session ?? null);
+  }
+
+  async createStock(data, session) {
+    const [created] = await StockModal.create([data], { session });
+    return created;
+  }
+
+  async updateStockById(_id, data, session) {
+    return await StockModal.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
   }
 
   async findLastDcCode(session) {

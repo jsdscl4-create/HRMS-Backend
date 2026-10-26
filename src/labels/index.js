@@ -634,9 +634,12 @@ export const labels = {
   deliveryChallanCancelledSuccessfully:
     "Delivery challan cancelled successfully",
   deliveryChallanCancelOnlyDelivered:
-    "Only Pending or Delivered delivery challans can be marked pending / cancelled",
-  deliveryChallanCancelOnlyWithoutBilty:
-    "Cannot cancel a delivery challan after bilty number is saved",
+    "Only Pending delivery challans can be marked pending / cancelled",
+  deliveryChallanStockNotAvailable:
+    "Stock not available for delivery challan",
+  deliveryChallanProductNotFound: "One or more products not found",
+  deliveryChallanProductPackingInvalid:
+    "Product packing (BoxinCarton) is invalid",
 
   distributorSaleInvoiceCreatedSuccessfully:
     "Distributor sale invoice created successfully",
@@ -647,6 +650,10 @@ export const labels = {
   distributorSaleInvoiceNotFound: "Distributor sale invoice not found",
   distributorSaleInvoiceVoucherBalanceInvalid:
     "DSL voucher total debit must equal total credit and be greater than 0",
+  distributorSaleInvoiceAdminNotFound:
+    "Administrative accounts not configured",
+  distributorSaleInvoiceAdminAccountsMissing:
+    "Required administrative accounts missing for DSL voucher",
   distributorSaleInvoiceDcCancelled:
     "Cannot invoice a Cancelled delivery challan",
   distributorSaleInvoiceDcAlreadyInvoiced:
