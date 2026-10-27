@@ -36,7 +36,7 @@ const distributorSchema = new mongoose.Schema(
 
     MobilePhoneNo: req,
     MobileNo1: req,
-    MobileNo2: req,
+    MobileNo2: text,
     CountryCode: req,
     PostalCode: req,
     Fax: text,

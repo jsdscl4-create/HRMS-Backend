@@ -15,6 +15,7 @@ import {
   assertSalesFlowRefUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
+import { normalizeVoucharData } from "../../../utils/voucherBalance.js";
 import { buildSalesReturnVoucherNumber } from "../../../utils/voucherCode.js";
 import { SalesInvoiceReturnRepository } from "./saleInvoiceReturn.repository.js";
 
@@ -126,13 +127,21 @@ const minusReturnStock = async (rows, Store, Location, productMap, session) => {
   }
 };
 
+const toIsDistributor = (value) =>
+  value === true || value === "true" || value === 1 || value === "1";
+
 const assertClientAndOrderBooker = async (data) => {
-  const client = await salesInvoiceReturnRepository.findCustomerById(
+  const hasFlag =
+    data.isDistributor !== undefined && data.isDistributor !== null;
+  const resolved = await salesInvoiceReturnRepository.findClientById(
     data.Client,
+    hasFlag ? toIsDistributor(data.isDistributor) : undefined,
   );
-  if (!client) {
+  if (!resolved?.client) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
   }
+  data.isDistributor = resolved.isDistributor;
+  data.ClientModel = resolved.ClientModel;
 
   if (data.OrderBooker) {
     const orderBooker =
@@ -214,7 +223,7 @@ export const bulkCreateSalesInvoiceReturnService = async (data, userId) => {
     ...new Set(salesInvoiceReturns.map((r) => String(r.Client))),
   ];
   const clients =
-    await salesInvoiceReturnRepository.findCustomersByIds(clientIds);
+    await salesInvoiceReturnRepository.findClientsByIds(clientIds);
   if (clients.length !== clientIds.length) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
   }
@@ -390,16 +399,24 @@ const postOneSalesInvoiceReturn = async ({
   const VoucherDate =
     String(item.VoucherDate ?? "").trim() || doc.SalesInvoiceReturnDate;
 
+  const balanced = normalizeVoucharData(item.VoucharData);
+  if (!balanced.balanced) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.salesInvoiceReturnVoucherBalanceInvalid} (Debit: ${balanced.TotalDebit}, Credit: ${balanced.TotalCredit})`,
+    );
+  }
+
   await salesInvoiceReturnRepository.createVoucher(
     {
       VoucherType: item.VoucherType || "SR",
       VoucherNumber,
       VoucherDate,
       Ref: doc.SalesReturnNumber,
-      VoucharData: item.VoucharData,
+      VoucharData: balanced.VoucharData,
       VoucherMainAccount: item.VoucherMainAccount,
-      TotalDebit: item.TotalDebit,
-      TotalCredit: item.TotalCredit,
+      TotalDebit: balanced.TotalDebit,
+      TotalCredit: balanced.TotalCredit,
       Remarks: item.Remarks,
       status: item.status || "Post",
       createdBy: userId,

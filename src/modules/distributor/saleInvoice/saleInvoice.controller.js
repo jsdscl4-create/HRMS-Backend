@@ -1,0 +1,67 @@
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { labels } from "../../../labels/index.js";
+import { catchAsync } from "../../../utils/catchAsync.js";
+import { sendResponse } from "../../../utils/sendResponse.js";
+import {
+  createDistributorSaleInvoiceService,
+  distributorLedgerService,
+  distributorPriceListService,
+  distributorSaleInvoiceDetailService,
+  distributorSaleInvoiceListService,
+} from "./saleInvoice.service.js";
+
+export const createDistributorSaleInvoiceController = catchAsync(
+  async (req, res) => {
+    const data = await createDistributorSaleInvoiceService(
+      req.body,
+      req.user?.userId,
+    );
+    sendResponse(res, HTTP_STATUS.CREATED, {
+      success: true,
+      message: labels.distributorSaleInvoiceCreatedSuccessfully,
+      data,
+    });
+  },
+);
+
+export const distributorSaleInvoiceListController = catchAsync(
+  async (_req, res) => {
+    const data = await distributorSaleInvoiceListService();
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.distributorSaleInvoiceFetchedSuccessfully,
+      data,
+    });
+  },
+);
+
+export const distributorSaleInvoiceDetailController = catchAsync(
+  async (req, res) => {
+    const data = await distributorSaleInvoiceDetailService(
+      req.params.distributorSaleInvoiceId,
+    );
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.distributorSaleInvoiceFetchedSuccessfully,
+      data,
+    });
+  },
+);
+
+export const distributorLedgerController = catchAsync(async (req, res) => {
+  const data = await distributorLedgerService(req.params.distributorId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.distributorLedgerFetchedSuccessfully,
+    data,
+  });
+});
+
+export const distributorPriceListController = catchAsync(async (req, res) => {
+  const data = await distributorPriceListService(req.params.distributorId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.distributorPriceListFetchedSuccessfully,
+    data,
+  });
+});

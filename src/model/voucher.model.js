@@ -74,6 +74,7 @@ const voucherSchema = new mongoose.Schema(
         "ETI",
         "ETO",
         "PRC",
+        "DSL",
       ],
     },
     VoucherNumber: { type: String, required: true, unique: true, trim: true },
