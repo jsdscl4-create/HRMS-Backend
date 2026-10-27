@@ -4,18 +4,12 @@ import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { getNextCode } from "../../../utils/nextCode.js";
+import { money } from "../../../utils/number.js";
+import { idHex as idOf } from "../../../utils/objectId.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 
 const repository = new DistributorSaleInvoiceRepository();
-
-const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
-
-const idOf = (v) => {
-  if (!v) return null;
-  const id = String(v?._id || v);
-  return /^[a-fA-F0-9]{24}$/.test(id) ? id : null;
-};
 
 const sumInvoiceField = (rows = [], field) =>
   money(rows.reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0));

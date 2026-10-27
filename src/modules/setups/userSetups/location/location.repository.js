@@ -36,7 +36,7 @@ export class LocationRepository {
     }
 
     async findAll() {
-        return await Location.find({ softDelete: false })
+        return await Location.find()
             .populate("createdBy", "firstname")
             .sort({ createdAt: -1 })
             .lean();

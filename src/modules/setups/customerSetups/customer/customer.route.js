@@ -11,6 +11,7 @@ import {
   bulkCreateCustomerController,
   createCustomerController,
   customerListController,
+  customerOptionsController,
   deleteCustomerController,
   updateCustomerController,
 } from "./customer.controller.js";
@@ -46,5 +47,6 @@ customerRoutes.patch(
 );
 
 customerRoutes.get("/list", authMiddleware, customerListController);
+customerRoutes.get("/options", authMiddleware, customerOptionsController);
 
 export default customerRoutes;

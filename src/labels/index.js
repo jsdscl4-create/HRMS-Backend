@@ -664,4 +664,7 @@ export const labels = {
     "Distributor ledger fetched successfully",
   distributorPriceListFetchedSuccessfully:
     "Distributor price list fetched successfully",
+
+  stockFlowReport: "Stock Flow Report",
+  stockFlowReportFetchedSuccessfully: "Stock flow report fetched successfully",
 };

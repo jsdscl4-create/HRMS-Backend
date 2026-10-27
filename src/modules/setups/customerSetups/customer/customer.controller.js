@@ -6,6 +6,7 @@ import {
   bulkCreateCustomerService,
   createCustomerService,
   customerListService,
+  customerOptionsService,
   deleteCustomerService,
   updateCustomerService,
 } from "./customer.service.js";
@@ -52,6 +53,15 @@ export const deleteCustomerController = catchAsync(async (req, res) => {
 
 export const customerListController = catchAsync(async (_req, res) => {
   const customers = await customerListService();
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.customerFetchedSuccessfully,
+    data: customers,
+  });
+});
+
+export const customerOptionsController = catchAsync(async (_req, res) => {
+  const customers = await customerOptionsService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.customerFetchedSuccessfully,

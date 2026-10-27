@@ -1,3 +1,4 @@
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Customer } from "./customer.model.js";
 
 export class CustomerRepository {
@@ -12,7 +13,7 @@ export class CustomerRepository {
   }
 
   async findById(_id) {
-    return await Customer.findOne({ _id, softDelete: false });
+    return await Customer.findOne({ _id, ...notDeleted });
   }
 
   // sab se aakhri banaye gaye customer ka code (deleted bhi count hota hai taake code repeat na ho)
@@ -44,7 +45,7 @@ export class CustomerRepository {
   }
 
   async findAll() {
-    return await Customer.find({ softDelete: false })
+    return await Customer.find(notDeleted)
       .populate("Terrotory", "code TerrotoryName")
       .populate("Vendor", "code VendorName")
       .populate("Locality", "code LocalityName")
@@ -54,6 +55,14 @@ export class CustomerRepository {
       .populate("Store", "code StoreName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
+      .lean();
+  }
+
+  /** Lean fields for pickers (Knockoff, etc.). */
+  async findOptions() {
+    return await Customer.find(notDeleted)
+      .select("CutomerName CustomerName code")
+      .sort({ CutomerName: 1 })
       .lean();
   }
 }

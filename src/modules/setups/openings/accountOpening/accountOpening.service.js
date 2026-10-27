@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import { idOf } from "../../../../utils/objectId.js";
 import { AccountOpeningRepository } from "./accountOpening.repository.js";
 
 const accountOpeningRepository = new AccountOpeningRepository();
@@ -22,7 +23,7 @@ const asRows = (value) => {
 const plainRow = (row) =>
   typeof row?.toObject === "function" ? row.toObject() : row;
 
-const accountIdOf = (row) => String(row?.Account?._id || row?.Account || "");
+const accountIdOf = (row) => idOf(row?.Account);
 
 const buildStoreRows = (Account, StoreBalances = []) =>
   StoreBalances.map((item) => {

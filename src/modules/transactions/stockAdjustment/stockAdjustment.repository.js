@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { StockAdjustment } from "./stockAdjustment.model.js";
@@ -58,7 +59,7 @@ export class StockAdjustmentRepository {
 
   async findProductsByIds(ids) {
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")

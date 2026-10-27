@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
@@ -63,7 +64,7 @@ export class SalesInvoiceRepository {
 
   async findCustomersByIds(ids) {
     return await Customer.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("code CutomerName")
@@ -101,20 +102,29 @@ export class SalesInvoiceRepository {
   async findDetailedByIds(ids) {
     return await withDetails(
       SalesInvoice.find({
-        _id: mongoose.trusted({ $in: ids }),
+        _id: objectIdIn(ids) ?? undefined,
       }).sort({ createdAt: -1 }),
     ).lean();
   }
 
   async findAll() {
-    return await withDetails(
-      SalesInvoice.find({}).sort({ createdAt: -1 }),
-    ).lean();
+    // List omits SalesData line items — full populate makes the JSON
+    // payload exceed V8's max string length (RangeError: Invalid string length).
+    // Use findDetailedById / findDetailedByIds for full invoice + lines.
+    return await SalesInvoice.find({})
+      .select("-SalesData")
+      .populate("Client", "code CutomerName ShopOwner")
+      .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
+      .populate("Store", "code StoreName")
+      .populate("Location", "code LocationName")
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 })
+      .lean();
   }
 
   async findProductsByIds(ids) {
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")

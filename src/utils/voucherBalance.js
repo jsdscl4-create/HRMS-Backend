@@ -1,4 +1,4 @@
-const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
+import { money } from "./number.js";
 
 /**
  * Normalize voucher lines: number coerce, exclusive Debit|Credit, drop zeros,

@@ -12,6 +12,7 @@ import {
   createSkuController,
   deleteSkuController,
   skuListController,
+  skuOptionsController,
   updateSkuController,
 } from "./sku.controller.js";
 
@@ -46,5 +47,6 @@ skuRoutes.patch(
 );
 
 skuRoutes.get("/list", authMiddleware, skuListController);
+skuRoutes.get("/options", authMiddleware, skuOptionsController);
 
 export default skuRoutes;
