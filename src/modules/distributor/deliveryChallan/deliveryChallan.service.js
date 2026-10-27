@@ -9,11 +9,10 @@ import {
   calcTotalBoxes,
   hasValidPacking,
 } from "../../../utils/stock.js";
+import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { DeliveryChallanRepository } from "./deliveryChallan.repository.js";
 
 const deliveryChallanRepository = new DeliveryChallanRepository();
-
-const productIdOf = (row) => String(row?.product?._id || row?.product || "");
 
 /** DC line qty for stock: DeliveredBox first, else carton/box/totalBox */
 const stockRowOf = (row) => {
@@ -143,7 +142,7 @@ const resolveSaleOrderStatusFromRemaining = (order, deliveredMap) => {
       row,
       deliveredMap,
     );
-    const productId = String(row?.product?._id || row?.product || "");
+    const productId = productIdOf(row);
     const delivered =
       deliveredMap.get(`${order.OrderCode}:${productId}`) || 0;
     if (remaining > 0) anyRemaining = true;

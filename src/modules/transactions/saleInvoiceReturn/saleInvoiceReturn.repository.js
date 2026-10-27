@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import UserModel from "../../../model/user.model.js";
 import { REFS } from "../../../model/user.model.js";
@@ -34,15 +35,16 @@ const hydrateClients = async (docs) => {
   ];
   if (!ids.length) return docs;
 
-  const objectIds = ids.map((id) => new mongoose.Types.ObjectId(id));
+  const objectIds = toObjectIds(ids);
+  if (!objectIds.length) return docs;
   const [customers, distributors] = await Promise.all([
     Customer.find({
-      _id: mongoose.trusted({ $in: objectIds }),
+      _id: objectIdIn(objectIds) ?? undefined,
       softDelete: false,
     })
       .select("code CutomerName ShopOwner")
       .lean(),
-    Distributor.find({ _id: mongoose.trusted({ $in: objectIds }) })
+    Distributor.find({ _id: objectIdIn(objectIds) ?? undefined })
       .select("DistrbutorSystemCode DistrbutorName City")
       .lean(),
   ]);
@@ -152,7 +154,7 @@ export class SalesInvoiceReturnRepository {
 
   async findCustomersByIds(ids) {
     return await Customer.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("code CutomerName")
@@ -162,7 +164,7 @@ export class SalesInvoiceReturnRepository {
   async findDistributorsByIds(ids) {
     if (!ids.length) return [];
     return await Distributor.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
     })
       .select("DistrbutorSystemCode DistrbutorName")
       .lean();
@@ -215,7 +217,7 @@ export class SalesInvoiceReturnRepository {
   async findDetailedByIds(ids) {
     const docs = await withDetails(
       SalesInvoiceReturn.find({
-        _id: mongoose.trusted({ $in: ids }),
+        _id: objectIdIn(ids) ?? undefined,
       }).sort({ createdAt: -1 }),
     ).lean();
     return hydrateClients(docs);
@@ -230,7 +232,7 @@ export class SalesInvoiceReturnRepository {
 
   async findProductsByIds(ids) {
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")

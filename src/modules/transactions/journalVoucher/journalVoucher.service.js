@@ -7,6 +7,7 @@ import {
   applyInvoiceKnockoff,
   buildKnockoffFromVoucharData,
 } from "../../../utils/knockoff.js";
+import { money } from "../../../utils/number.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -14,8 +15,6 @@ import {
 import { JournalVoucherRepository } from "./journalVoucher.repository.js";
 
 const journalVoucherRepository = new JournalVoucherRepository();
-
-const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const assertJvBalance = (rows) => {
   let TotalDebit = 0;

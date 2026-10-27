@@ -1,24 +1,17 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import { idOf } from "../../../../utils/objectId.js";
 import { VendorOpeningRepository } from "./vendorOpening.repository.js";
 
 const vendorOpeningRepository = new VendorOpeningRepository();
 
 const vendorIdOf = (value) =>
-  String(value?._id || value || "")
-    .replace(/^Vendor\s*:\s*/i, "")
-    .trim();
+  idOf(value).replace(/^Vendor\s*:\s*/i, "").trim();
 
 const storeIdOf = (line) => {
-  const lower =
-    line?.store != null && line.store !== ""
-      ? String(line.store?._id || line.store).trim()
-      : "";
-  const upper =
-    line?.Store != null && line.Store !== ""
-      ? String(line.Store?._id || line.Store).trim()
-      : "";
+  const lower = idOf(line?.store);
+  const upper = idOf(line?.Store);
   if (lower && lower !== "0") return lower;
   if (upper && upper !== "0") return upper;
   return "";

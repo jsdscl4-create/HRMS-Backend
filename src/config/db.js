@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
+import { applySafeObjectIdCast } from "../utils/objectId.js";
 
 export default async function connectDB() {
+  applySafeObjectIdCast();
   mongoose.set("strictQuery", true);
   mongoose.set("sanitizeFilter", true);
   await mongoose.connect(process.env.MONGO_URI, {

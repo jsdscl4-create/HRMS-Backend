@@ -63,3 +63,7 @@ export const deleteDistributorService = async (data, userId) => {
 export const distributorListService = async () => {
   return await distributorRepository.findAll();
 };
+
+export const distributorOptionsService = async () => {
+  return await distributorRepository.findOptions();
+};

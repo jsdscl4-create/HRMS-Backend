@@ -10,13 +10,12 @@ import {
   hasValidPacking,
   isRcPosted,
 } from "../../../utils/stock.js";
+import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
 import { PurchaseInvoiceRepository } from "./purchaseInvoice.repository.js";
 
 const purchaseInvoiceRepository = new PurchaseInvoiceRepository();
-
-const productIdOf = (row) => String(row?.product?._id || row?.product || "");
 
 const loadProductMap = async (rows) => {
   const productIds = [...new Set(rows.map(productIdOf).filter(Boolean))];

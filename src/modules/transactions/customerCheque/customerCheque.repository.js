@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { CustomerChqReceived } from "./customerCheque.model.js";
@@ -37,7 +38,7 @@ export class CustomerChequeRepository {
   async findDetailedByIds(ids = []) {
     if (!ids.length) return [];
     return await withDetails(
-      CustomerChqReceived.find({ _id: { $in: ids } }).sort({ createdAt: -1 }),
+      CustomerChqReceived.find({ _id: objectIdIn(ids) ?? undefined }).sort({ createdAt: -1 }),
     ).lean();
   }
 

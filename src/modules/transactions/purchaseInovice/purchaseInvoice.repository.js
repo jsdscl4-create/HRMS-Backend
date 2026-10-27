@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
@@ -100,7 +101,7 @@ export class PurchaseInvoiceRepository {
 
   async findProductsByIds(ids) {
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")

@@ -7,6 +7,8 @@ import {
   applyInvoiceKnockoff,
   resolveInvoiceAdjustKnockoff,
 } from "../../../utils/knockoff.js";
+import { money } from "../../../utils/number.js";
+import { idOf } from "../../../utils/objectId.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -22,8 +24,6 @@ const assertMonthOpen = async (voucherDate, userId) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
 };
-
-const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const lineAmount = (line) => {
   const credit = Number(line?.Credit) || 0;
@@ -180,7 +180,7 @@ export const knockoffDataService = async (clientId) => {
     const lines = Array.isArray(voucher.VoucharData) ? voucher.VoucharData : [];
     lines.forEach((line) => {
       if (!isAdvanceLine(line)) return;
-      if (String(line?.Client?._id || line?.Client || "") !== String(clientId)) {
+      if (idOf(line?.Client) !== String(clientId)) {
         return;
       }
       const total = lineAmount(line);
@@ -231,7 +231,7 @@ export const knockoffDataService = async (clientId) => {
   for (const opening of openings || []) {
     const rows = Array.isArray(opening.InvoiceData) ? opening.InvoiceData : [];
     rows.forEach((row) => {
-      if (String(row?.Client?._id || row?.Client || "") !== String(clientId)) {
+      if (idOf(row?.Client) !== String(clientId)) {
         return;
       }
       const remaining = money(

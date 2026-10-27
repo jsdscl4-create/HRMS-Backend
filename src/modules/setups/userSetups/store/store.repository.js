@@ -38,7 +38,7 @@ export class StoreRepository {
   }
 
   async findAll() {
-    return await Store.find({ softDelete: false })
+    return await Store.find()
       .populate("Location", "code LocationName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

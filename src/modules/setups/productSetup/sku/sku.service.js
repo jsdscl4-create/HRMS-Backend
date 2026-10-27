@@ -174,3 +174,7 @@ export const skuListService = async () => {
   const records = await skuRepository.findAll();
   return records;
 };
+
+export const skuOptionsService = async () => {
+  return await skuRepository.findOptions();
+};

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import DamageProduct from "../../../model/damageProduct.model.js";
 import StockModal from "../../../model/stock.model.js";
 import { Customer } from "../../setups/customerSetups/customer/customer.model.js";
@@ -34,7 +35,7 @@ export class StockReplacementRepository {
   async findDetailedByIds(ids) {
     return await withDetails(
       StockReplacement.find({
-        _id: mongoose.trusted({ $in: ids }),
+        _id: objectIdIn(ids) ?? undefined,
       }).sort({ createdAt: -1 }),
     ).lean();
   }
@@ -78,7 +79,7 @@ export class StockReplacementRepository {
 
   async findProductsByIds(ids) {
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select(productSelect)

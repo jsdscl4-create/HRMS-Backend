@@ -12,12 +12,11 @@ import {
   assertSalesFlowRefUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
+import { idOf } from "../../../utils/objectId.js";
 import { getNextReplacementNumber } from "../../../utils/stockReplacementCode.js";
 import { StockReplacementRepository } from "./stockReplacement.repository.js";
 
 const stockReplacementRepository = new StockReplacementRepository();
-
-const idOf = (value) => String(value?._id || value || "");
 
 const loadProductMap = async (rows) => {
   const productIds = [

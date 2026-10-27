@@ -1,11 +1,9 @@
 import mongoose from "mongoose";
+import { asNum } from "../utils/number.js";
+import { emptyToUndefined } from "../utils/value.js";
 import { REFS } from "./user.model.js";
 
-const emptyToUndefined = (v) => (v === "" || v === null ? undefined : v);
-const toNumber = (v) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
-};
+const toNumber = asNum;
 const toBoolStatus = (v) => {
   if (v === true || v === "True" || v === "true" || v === "Post") return true;
   if (v === false || v === "False" || v === "false" || v === "Unpost")

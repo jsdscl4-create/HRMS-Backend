@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import { idOf } from "../../../../utils/objectId.js";
 import { SlabRepository } from "./slab.repository.js";
 
 const slabRepository = new SlabRepository();
@@ -29,7 +30,7 @@ export const updateSlabService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.slabAmountRangeInvalid);
 
   // price list badli to naye price list ka slab pehle se na ho
-  const currentPriceList = String(record.priceList?._id || record.priceList);
+  const currentPriceList = idOf(record.priceList);
   if (fields.priceList && String(fields.priceList) !== currentPriceList)
     await ensurePriceListFree(fields.priceList);
 

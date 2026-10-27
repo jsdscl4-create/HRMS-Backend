@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
@@ -40,7 +41,7 @@ export class PurchaseReturnRepository {
 
   async findVendorsByIds(ids) {
     return await Vendor.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("code VendorName")
@@ -55,7 +56,7 @@ export class PurchaseReturnRepository {
 
   async findPurchaseInvoicesByIds(ids) {
     return await PurchaseInvoice.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
     })
       .select("PurchaseInvoice Vendor Store Location PostStatus")
       .lean();
@@ -77,8 +78,11 @@ export class PurchaseReturnRepository {
   }
 
   async findByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+
     return await PurchaseReturn.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: idFilter,
     });
   }
 
@@ -114,7 +118,7 @@ export class PurchaseReturnRepository {
   async findDetailedByIds(ids) {
     return await withDetails(
       PurchaseReturn.find({
-        _id: mongoose.trusted({ $in: ids }),
+        _id: objectIdIn(ids) ?? undefined,
       }).sort({ createdAt: -1 }),
     ).lean();
   }
@@ -127,7 +131,7 @@ export class PurchaseReturnRepository {
 
   async findProductsByIds(ids) {
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")

@@ -3,7 +3,9 @@ import { authMiddleware } from "../../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../../middleware/validation.middleware.js";
 import {
   createPriceListController,
+  priceListByIdsController,
   priceListListController,
+  priceListOptionsController,
   updatePriceListController,
 } from "./priceList.controller.js";
 import {
@@ -28,5 +30,7 @@ priceListRoutes.patch(
 );
 
 priceListRoutes.get("/list", authMiddleware, priceListListController);
+priceListRoutes.get("/options", authMiddleware, priceListOptionsController);
+priceListRoutes.get("/by-ids", authMiddleware, priceListByIdsController);
 
 export default priceListRoutes;
