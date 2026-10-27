@@ -1,29 +1,24 @@
-import { DistributorSaleOrder } from "../modules/distributor/saleOrder/saleOrder.model.js";
+import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoice.model.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const amountOf = (doc) =>
-  Number(
-    doc?.Remaining ??
-      doc?.RemainingAmount ??
-      doc?.RemaingAmount ??
-      doc?.TotalAmount ??
-      0,
-  ) || 0;
+const amountOf = (doc) => Number(doc?.Remaining) || 0;
 
-const invoiceDateOf = (doc) =>
-  doc?.InvoiceDate || doc?.OrderDate || doc?.SalesInvoiceDate || null;
+const invoiceDateOf = (doc) => doc?.InvoiceDate || null;
 
 /**
- * Pending exposure: uncleared distributor sale orders (invoice module aaye to yahan plug).
+ * Pending exposure = distributor sale invoices Remaining (Posted)
+ * Remaining $gt cast avoid (mongoose 9) — filter in memory
  */
 const findPendingDocs = async (distributorId) => {
-  const docs = await DistributorSaleOrder.find({ Distrbutor: distributorId })
-    .select("OrderDate TotalAmount CleareDetail")
+  const docs = await DistrbutorInvoice.find({
+    Distrbutor: distributorId,
+    PostStatus: "Posted",
+  })
+    .select("InvoiceDate Remaining DitributorInvoiceCode")
     .lean();
 
-  // CleareDetail empty / missing = still pending (mongoose 9 $exists cast avoid)
-  return docs.filter((doc) => !String(doc?.CleareDetail || "").trim());
+  return docs.filter((doc) => (Number(doc?.Remaining) || 0) > 0);
 };
 
 /**
@@ -65,7 +60,10 @@ export const checkCreditLimit = async (
   if (oldest) {
     const oldestDate = new Date(invoiceDateOf(oldest));
     const refDate = new Date(orderDate);
-    if (Number.isFinite(oldestDate.getTime()) && Number.isFinite(refDate.getTime())) {
+    if (
+      Number.isFinite(oldestDate.getTime()) &&
+      Number.isFinite(refDate.getTime())
+    ) {
       daysUsed = (refDate.getTime() - oldestDate.getTime()) / DAY_MS;
     }
   }

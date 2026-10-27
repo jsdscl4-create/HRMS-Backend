@@ -69,7 +69,7 @@ const distributorShape = {
   City: reqStr("City"),
   MobilePhoneNo: reqStr("Mobile phone no"),
   MobileNo1: reqStr("Mobile no 1"),
-  MobileNo2: reqStr("Mobile no 2"),
+  MobileNo2: optStr("Mobile no 2"),
   CountryCode: reqStr("Country code"),
   PostalCode: reqStr("Postal code"),
   Fax: optStr("Fax"),

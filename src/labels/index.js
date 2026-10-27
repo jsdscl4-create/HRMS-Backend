@@ -415,6 +415,8 @@ export const labels = {
   salesInvoiceReturnNotFound: "Sales invoice return not found",
   salesInvoiceReturnAlreadyPosted: "Sales invoice return is already posted",
   salesInvoiceReturnNotPosted: "Sales invoice return is not posted",
+  salesInvoiceReturnVoucherBalanceInvalid:
+    "SR voucher total debit must equal total credit and be greater than 0",
   salesInvoiceReturnCannotUpdatePosted:
     "Posted sales invoice return cannot be updated",
   salesInvoiceReturnDeletedSuccessfully:
@@ -628,8 +630,38 @@ export const labels = {
     "Cannot add bilty on a Cancelled delivery challan",
   deliveryChallanBiltyOnlyDelivered:
     "Bilty can only be saved when delivery challan status is Delivered",
+  deliveryChallanBiltyOnlyPending:
+    "Bilty can only be saved when delivery challan status is Pending",
+  deliveryChallanBiltyNumberRequired: "Bilty number is required",
   deliveryChallanCancelledSuccessfully:
     "Delivery challan cancelled successfully",
   deliveryChallanCancelOnlyDelivered:
-    "Only Delivered delivery challans can be marked pending / cancelled",
+    "Only Pending delivery challans can be marked pending / cancelled",
+  deliveryChallanStockNotAvailable:
+    "Stock not available for delivery challan",
+  deliveryChallanProductNotFound: "One or more products not found",
+  deliveryChallanProductPackingInvalid:
+    "Product packing (BoxinCarton) is invalid",
+
+  distributorSaleInvoiceCreatedSuccessfully:
+    "Distributor sale invoice created successfully",
+  distributorSaleInvoiceFetchedSuccessfully:
+    "Distributor sale invoice fetched successfully",
+  distributorSaleInvoiceAlreadyExists:
+    "Distributor sale invoice already exists",
+  distributorSaleInvoiceNotFound: "Distributor sale invoice not found",
+  distributorSaleInvoiceVoucherBalanceInvalid:
+    "DSL voucher total debit must equal total credit and be greater than 0",
+  distributorSaleInvoiceAdminNotFound:
+    "Administrative accounts not configured",
+  distributorSaleInvoiceAdminAccountsMissing:
+    "Required administrative accounts missing for DSL voucher",
+  distributorSaleInvoiceDcCancelled:
+    "Cannot invoice a Cancelled delivery challan",
+  distributorSaleInvoiceDcAlreadyInvoiced:
+    "Delivery challan is already invoiced",
+  distributorLedgerFetchedSuccessfully:
+    "Distributor ledger fetched successfully",
+  distributorPriceListFetchedSuccessfully:
+    "Distributor price list fetched successfully",
 };

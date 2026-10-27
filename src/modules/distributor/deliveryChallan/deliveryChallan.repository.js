@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
+import StockModal from "../../../model/stock.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
+import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
 import { OrderDc } from "./deliveryChallan.model.js";
 
@@ -37,6 +39,31 @@ export class DeliveryChallanRepository {
     return await Distributor.findById(_id).select("_id").lean();
   }
 
+  async findProductsByIds(ids = []) {
+    if (!ids.length) return [];
+    return await Sku.find({
+      _id: mongoose.trusted({ $in: ids }),
+    })
+      .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
+      .lean();
+  }
+
+  async findStock(filter, session) {
+    return await StockModal.findOne(filter).session(session ?? null);
+  }
+
+  async createStock(data, session) {
+    const [created] = await StockModal.create([data], { session });
+    return created;
+  }
+
+  async updateStockById(_id, data, session) {
+    return await StockModal.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+
   async findLastDcCode(session) {
     const last = await OrderDc.findOne({}, { DCCode: 1 })
       .sort({ DCCode: -1 })
@@ -48,6 +75,10 @@ export class DeliveryChallanRepository {
   async create(data, session) {
     const [created] = await OrderDc.create([data], { session });
     return created;
+  }
+
+  async findById(_id, session) {
+    return await OrderDc.findById(_id).session(session ?? null);
   }
 
   async findDetailedById(_id) {
@@ -103,7 +134,7 @@ export class DeliveryChallanRepository {
     ).lean();
   }
 
-  async updateBilty(_id, data) {
+  async updateBilty(_id, data, session) {
     return await OrderDc.findByIdAndUpdate(
       _id,
       {
@@ -113,10 +144,10 @@ export class DeliveryChallanRepository {
           BiltyNumber: data.BiltyNumber ?? "",
           Biltytype: data.Biltytype ?? "",
           Status: data.Status ?? "",
-          PostStatus: "Invoiced",
+          PostStatus: "Delivered",
         },
       },
-      { new: true },
+      { new: true, session: session ?? null },
     ).lean();
   }
 
@@ -131,7 +162,14 @@ export class DeliveryChallanRepository {
   buildDeliveredMap(dcDocs = []) {
     const map = new Map();
     for (const dc of dcDocs) {
-      if (dc?.PostStatus === "Cancelled") continue;
+      // sirf Delivered / Invoiced count — Pending abhi deliver nahi
+      if (
+        dc?.PostStatus === "Cancelled" ||
+        dc?.PostStatus === "Pending" ||
+        !dc?.PostStatus
+      ) {
+        continue;
+      }
       for (const row of dc.DCData || []) {
         const orderCode = String(row?.Order || "").trim();
         const productId = String(row?.product?._id || row?.product || "");

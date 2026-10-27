@@ -43,10 +43,20 @@ const salesInvoiceReturnSchema = new Schema(
     },
     SalesFlowRef: { type: String, required: true, unique: true, trim: true },
     SalesInvoiceReturnDate: { type: String, required: true, trim: true },
+    // Customer or Distributor id (isDistributor / ClientModel tells which collection)
     Client: {
       type: Schema.Types.ObjectId,
-      ref: REFS.customer,
       required: true,
+    },
+    isDistributor: {
+      type: Boolean,
+      default: false,
+    },
+    ClientModel: {
+      type: String,
+      enum: [REFS.customer, REFS.distributor],
+      default: REFS.customer,
+      trim: true,
     },
     OrderBooker: {
       type: Schema.Types.ObjectId,

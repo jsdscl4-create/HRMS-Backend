@@ -56,8 +56,9 @@ export const createDeliveryChallanSchema = z
       .trim()
       .min(1, "DCDate is required!"),
     PostStatus: z
-      .enum(["Delivered", "Invoiced", "Cancelled"], {
-        message: "PostStatus must be Delivered, Invoiced or Cancelled!",
+      .enum(["Pending", "Delivered", "Invoiced", "Cancelled"], {
+        message:
+          "PostStatus must be Pending, Delivered, Invoiced or Cancelled!",
       })
       .optional(),
     Location: objectId("Location"),
@@ -76,7 +77,10 @@ export const updateDeliveryChallanBiltySchema = z
     deliveryChallanId: objectId("deliveryChallanId"),
     Transporter: optObjectId,
     BiltyAmount: optStr,
-    BiltyNumber: optStr,
+    BiltyNumber: z
+      .string({ message: "BiltyNumber is required!" })
+      .trim()
+      .min(1, "BiltyNumber is required!"),
     Biltytype: optStr,
     Status: optStr,
   })
