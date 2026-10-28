@@ -54,3 +54,7 @@ export const customerListService = async () => {
   const records = await customerRepository.findAll();
   return records;
 };
+
+export const customerOptionsService = async () => {
+  return await customerRepository.findOptions();
+};

@@ -15,12 +15,11 @@ import {
   assertSalesFlowRefUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
+import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { buildPurchaseReturnVoucherNumber } from "../../../utils/voucherCode.js";
 import { PurchaseReturnRepository } from "./purchaseReturn.repository.js";
 
 const purchaseReturnRepository = new PurchaseReturnRepository();
-
-const productIdOf = (row) => String(row?.product?._id || row?.product || "");
 
 const loadProductMap = async (rows) => {
   const productIds = [...new Set(rows.map(productIdOf).filter(Boolean))];

@@ -7,6 +7,7 @@ import {
   createSkuService,
   deleteSkuService,
   skuListService,
+  skuOptionsService,
   updateSkuService,
 } from "./sku.service.js";
 
@@ -52,6 +53,15 @@ export const deleteSkuController = catchAsync(async (req, res) => {
 
 export const skuListController = catchAsync(async (_req, res) => {
   const skus = await skuListService();
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.skuFetchedSuccessfully,
+    data: skus,
+  });
+});
+
+export const skuOptionsController = catchAsync(async (_req, res) => {
+  const skus = await skuOptionsService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.skuFetchedSuccessfully,

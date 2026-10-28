@@ -40,7 +40,7 @@ export class SlabRepository {
   }
 
   async findAll() {
-    return await Slab.find({ softDelete: false })
+    return await Slab.find()
       .populate("priceList", "PriceListName PriceListNumber")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

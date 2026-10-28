@@ -1,4 +1,10 @@
 import mongoose from "mongoose";
+import {
+  idOf,
+  objectIdIn,
+  toObjectId,
+  toObjectIds,
+} from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
@@ -42,7 +48,7 @@ export class DeliveryChallanRepository {
   async findProductsByIds(ids = []) {
     if (!ids.length) return [];
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
       .lean();
@@ -172,7 +178,7 @@ export class DeliveryChallanRepository {
       }
       for (const row of dc.DCData || []) {
         const orderCode = String(row?.Order || "").trim();
-        const productId = String(row?.product?._id || row?.product || "");
+        const productId = idOf(row?.product);
         if (!orderCode || !productId) continue;
         const key = `${orderCode}:${productId}`;
         map.set(key, (map.get(key) || 0) + deliveredQty(row));
@@ -182,7 +188,7 @@ export class DeliveryChallanRepository {
   }
 
   remainingForOrderLine(orderCode, row, deliveredMap) {
-    const productId = String(row?.product?._id || row?.product || "");
+    const productId = idOf(row?.product);
     const ordered = orderQty(row);
     const delivered = deliveredMap.get(`${orderCode}:${productId}`) || 0;
     return Math.max(0, ordered - delivered);

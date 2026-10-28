@@ -1,9 +1,8 @@
 import mongoose from "mongoose";
 import { REFS } from "../../../model/user.model.js";
+import { emptyToUndefined } from "../../../utils/value.js";
 
 const { Schema } = mongoose;
-
-const emptyToUndefined = (v) => (v === "" || v === null ? undefined : v);
 
 const InvoiceSchema = new Schema(
   {

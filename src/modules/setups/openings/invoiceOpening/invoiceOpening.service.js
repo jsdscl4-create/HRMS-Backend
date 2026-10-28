@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import { idOf } from "../../../../utils/objectId.js";
 import { InvoiceOpeningRepository } from "./invoiceOpening.repository.js";
 
 const invoiceOpeningRepository = new InvoiceOpeningRepository();
@@ -16,7 +17,7 @@ const loadRecord = async (invoiceOpeningId) => {
 export const buildInvoiceLines = (rows = []) =>
   rows
     .map((item) => {
-      const client = String(item?.Client?._id || item?.Client || "").trim();
+      const client = idOf(item?.Client);
       if (!client) return null;
       const { Client, id, Amount, Invoice, RemaingAmount, ...rest } = item;
       return {

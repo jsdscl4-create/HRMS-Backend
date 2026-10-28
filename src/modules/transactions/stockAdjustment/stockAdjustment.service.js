@@ -2,15 +2,13 @@ import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
+import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { getNextAdjustmentNumber } from "../../../utils/stockAdjustmentCode.js";
 import { isRcPosted } from "../../../utils/stock.js";
 import { StockAdjustmentRepository } from "./stockAdjustment.repository.js";
 
 const stockAdjustmentRepository = new StockAdjustmentRepository();
-
-const productIdOf = (row) =>
-  String(row?.product?._id || row?.product || row?.productId || "");
 
 const loadProductMap = async (rows) => {
   const productIds = [...new Set(rows.map(productIdOf).filter(Boolean))];

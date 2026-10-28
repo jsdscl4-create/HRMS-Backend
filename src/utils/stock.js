@@ -1,3 +1,5 @@
+import { idOf } from "./objectId.js";
+
 // selected product se packing fetch
 export const getProductPacking = (product) => {
   const boxInCtn = Number(product?.BoxinCarton); // 1 carton me kitne box
@@ -7,7 +9,7 @@ export const getProductPacking = (product) => {
     pcsInBox: Number.isFinite(pcsInBox) && pcsInBox > 0 ? pcsInBox : 0,
   };
   console.log("[getProductPacking]", {
-    productId: String(product?._id || ""),
+    productId: idOf(product),
     ProductName: product?.ProductName,
     rawBoxinCarton: product?.BoxinCarton,
     rawPcsinBox: product?.PcsinBox,
@@ -19,7 +21,7 @@ export const getProductPacking = (product) => {
 export const hasValidPacking = (product) => {
   const { boxInCtn } = getProductPacking(product);
   console.log("[hasValidPacking]", {
-    productId: String(product?._id || ""),
+    productId: idOf(product),
     ProductName: product?.ProductName,
     boxInCtn,
   });
@@ -51,7 +53,7 @@ export const calcTotalBoxes = (row, product) => {
     totalBoxes,
   };
   console.log("[calcTotalBoxes]", {
-    productId: String(product?._id || ""),
+    productId: idOf(product),
     ProductName: product?.ProductName,
     formula: "(ctn * boxInCtn) + box | totalBox",
     ...result,
@@ -123,7 +125,7 @@ export const buildStockUpsert = ({ row, product, Store, Location, existing }) =>
       },
     };
     console.log("[buildStockUpsert] create", {
-      productId: String(product?._id || ""),
+      productId: idOf(product),
       addBoxes: totalBoxes,
       TotalQuantity: created.data.TotalQuantity,
       AvgRate: rate,
@@ -148,7 +150,7 @@ export const buildStockUpsert = ({ row, product, Store, Location, existing }) =>
     },
   };
   console.log("[buildStockUpsert] update", {
-    productId: String(product?._id || ""),
+    productId: idOf(product),
     stockId: String(existing._id),
     oldQty,
     addBoxes: totalBoxes,

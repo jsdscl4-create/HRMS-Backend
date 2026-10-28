@@ -26,3 +26,11 @@ export const updatePriceListService = async (data, userId) => {
 export const priceListListService = async () => {
   return await priceListRepository.findAll();
 };
+
+export const priceListOptionsService = async () => {
+  return await priceListRepository.findOptions();
+};
+
+export const priceListByIdsService = async (ids) => {
+  return await priceListRepository.findDetailedByIds(ids);
+};

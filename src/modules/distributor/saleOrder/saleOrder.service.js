@@ -95,15 +95,24 @@ export const updateSaleOrderStatusService = async (data) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
   }
 
-  if (existing.PostStatus !== "Accepted") {
-    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.saleOrderStatusLocked);
+  const current = String(existing.PostStatus || "").trim();
+  const next = String(data.PostStatus || "").trim();
+
+  // Accepted → Process | Cancelled; Process → Cancelled (Order Management)
+  const allowed =
+    (current === "Accepted" && (next === "Process" || next === "Cancelled")) ||
+    (current === "Process" && next === "Cancelled");
+
+  if (!allowed) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      current === "Accepted" || current === "Process"
+        ? labels.saleOrderStatusInvalid
+        : labels.saleOrderStatusLocked,
+    );
   }
 
-  if (!["Process", "Cancelled"].includes(data.PostStatus)) {
-    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.saleOrderStatusInvalid);
-  }
-
-  await saleOrderRepository.updateStatus(data.saleOrderId, data.PostStatus);
+  await saleOrderRepository.updateStatus(data.saleOrderId, next);
   return saleOrderRepository.findDetailedById(data.saleOrderId);
 };
 

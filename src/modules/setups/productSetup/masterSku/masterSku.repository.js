@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { MasterSku } from "./masterSku.model.js";
 
 // master sku -> brand -> category -> vendor, taake vendor ka short code mil sake (SKU ka CodeRef banane ke liye)
@@ -35,7 +36,7 @@ export class MasterSkuRepository {
   // sanitizeFilter on hai, is liye $in wali value par trusted() lagana zaroori hai
   async findByIdsWithVendor(ids) {
     return await MasterSku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .populate(withVendorChain)
@@ -86,7 +87,7 @@ export class MasterSkuRepository {
   }
 
   async findAll() {
-    return await MasterSku.find({ softDelete: false })
+    return await MasterSku.find()
       .populate({
         path: "Brand",
         select: "code BrandName mastercode category",

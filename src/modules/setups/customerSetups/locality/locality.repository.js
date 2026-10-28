@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Locality } from "./locality.model.js";
 
 export class LocalityRepository {
@@ -13,7 +14,7 @@ export class LocalityRepository {
   }
 
   async findById(_id) {
-    return await Locality.findOne({ _id, softDelete: false });
+    return await Locality.findOne({ _id, ...notDeleted });
   }
 
   // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
@@ -49,7 +50,7 @@ export class LocalityRepository {
   }
 
   async findAll() {
-    return await Locality.find({ softDelete: false })
+    return await Locality.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

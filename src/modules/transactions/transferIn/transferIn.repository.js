@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
@@ -75,7 +76,7 @@ export class TransferInRepository {
   async findDetailedByIds(ids) {
     return await withDetails(
       InventoryTransferIn.find({
-        _id: mongoose.trusted({ $in: ids }),
+        _id: objectIdIn(ids) ?? undefined,
       }).sort({ createdAt: -1 }),
     ).lean();
   }
@@ -88,7 +89,7 @@ export class TransferInRepository {
 
   async findProductsByIds(ids) {
     return await Sku.find({
-      _id: mongoose.trusted({ $in: ids }),
+      _id: objectIdIn(ids) ?? undefined,
       softDelete: false,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")

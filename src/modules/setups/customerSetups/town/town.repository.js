@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Town } from "./town.model.js";
 
 export class TownRepository {
@@ -11,7 +12,7 @@ export class TownRepository {
   }
 
   async findById(_id) {
-    return await Town.findOne({ _id, softDelete: false });
+    return await Town.findOne({ _id, ...notDeleted });
   }
 
   // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
@@ -47,7 +48,7 @@ export class TownRepository {
   }
 
   async findAll() {
-    return await Town.find({ softDelete: false })
+    return await Town.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

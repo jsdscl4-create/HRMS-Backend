@@ -1,6 +1,7 @@
+import "dotenv/config";
+import "./config/bootstrap.js";
 import mongoose from "mongoose";
 import app from "./app.js";
-import "dotenv/config";
 import connectDB from "./config/db.js";
 import dns from "node:dns";
 

@@ -10,12 +10,12 @@ import {
   hasValidPacking,
   isRcPosted,
 } from "../../../utils/stock.js";
+import { productIdFromRow } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { RcRepository } from "./rc.repository.js";
 
 const rcRepository = new RcRepository();
-
-const productIdOf = (row) => String(row?.productId?._id || row?.productId || "");
+const productIdOf = (row) => productIdFromRow(row, ["productId", "product"]);
 
 const toBoolStatus = (value) => {
   if (value === undefined) return undefined;

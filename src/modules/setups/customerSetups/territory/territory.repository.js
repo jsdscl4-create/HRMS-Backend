@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Territory } from "./territory.model.js";
 
 export class TerritoryRepository {
@@ -13,7 +14,7 @@ export class TerritoryRepository {
   }
 
   async findById(_id) {
-    return await Territory.findOne({ _id, softDelete: false });
+    return await Territory.findOne({ _id, ...notDeleted });
   }
 
   // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
@@ -49,7 +50,7 @@ export class TerritoryRepository {
   }
 
   async findAll() {
-    return await Territory.find({ softDelete: false })
+    return await Territory.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

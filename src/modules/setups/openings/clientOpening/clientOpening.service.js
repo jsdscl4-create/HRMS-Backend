@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import { idOf } from "../../../../utils/objectId.js";
 import { ClientOpeningRepository } from "./clientOpening.repository.js";
 
 const clientOpeningRepository = new ClientOpeningRepository();
@@ -16,10 +17,9 @@ const loadRecord = async (clientOpeningId) => {
 export const buildClientLines = (rows = []) =>
   rows
     .map((item) => {
-      const client = String(item?.Client?._id || item?.Client || "").trim();
+      const client = idOf(item?.Client);
       if (!client) return null;
-      const storeRaw = item?.store?._id || item?.store;
-      const store = storeRaw == null ? "" : String(storeRaw).trim();
+      const store = idOf(item?.store);
       const line = {
         Client: client,
         Debit: Number(item?.Debit || 0),

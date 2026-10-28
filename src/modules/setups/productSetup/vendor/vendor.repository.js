@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { Vendor } from "./vendor.model.js";
 
 export class VendorRepository {
@@ -87,8 +88,11 @@ export class VendorRepository {
 
   // vendor ids ki list se vendors (code ke saath), delete hue vendors nahi
   async findByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+
     return await Vendor.find(
-      { _id: mongoose.trusted({ $in: ids }), softDelete: false },
+      { _id: idFilter, softDelete: false },
       { code: 1, VendorName: 1 },
     ).lean();
   }
@@ -122,7 +126,7 @@ export class VendorRepository {
   }
 
   async findAll() {
-    return await Vendor.find({ softDelete: false })
+    return await Vendor.find()
       .populate("Store", "code StoreName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

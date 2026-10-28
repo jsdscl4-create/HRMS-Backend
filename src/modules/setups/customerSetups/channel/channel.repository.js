@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Channel } from "./channel.model.js";
 
 export class ChannelRepository {
@@ -13,7 +14,7 @@ export class ChannelRepository {
   }
 
   async findById(_id) {
-    return await Channel.findOne({ _id, softDelete: false });
+    return await Channel.findOne({ _id, ...notDeleted });
   }
 
   // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
@@ -49,7 +50,7 @@ export class ChannelRepository {
   }
 
   async findAll() {
-    return await Channel.find({ softDelete: false })
+    return await Channel.find(notDeleted)
       .populate("ChanneType", "code ChanneTypeName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

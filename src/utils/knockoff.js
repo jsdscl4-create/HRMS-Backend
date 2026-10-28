@@ -4,11 +4,8 @@ import { AppError } from "../errors/AppError.js";
 import { labels } from "../labels/index.js";
 import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
-
-const idOf = (value) => String(value?._id || value || "").trim();
-
-/** Always compare / persist money at 2dp to avoid float false exceeds */
-const money = (value) => Math.round((Number(value) || 0) * 100) / 100;
+import { money } from "./number.js";
+import { idOf } from "./objectId.js";
 
 const knockoffAmountOf = (row) =>
   money(
