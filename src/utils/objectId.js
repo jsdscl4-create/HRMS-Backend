@@ -26,7 +26,7 @@ export const toObjectId = (value) => {
   try {
     const objectId = new mongoose.Types.ObjectId(text);
     // reject loose matches (e.g. 12-char non-hex that isValid accepts)
-    if (String(objectId) !== text) return null;
+    if (String(objectId) !== text.toLowerCase()) return null;
     return objectId;
   } catch {
     return null;
@@ -83,12 +83,13 @@ export const idHex = (value) => {
  * Line/doc product ref → id string.
  * Tries keys in order (default: product, productId, productName).
  */
-export const productIdFromRow = (
-  row,
-  keys = ["product", "productId", "productName"],
-) => {
+const PRODUCT_ID_KEYS = ["product", "productId", "productName"];
+
+export const productIdFromRow = (row, keys = PRODUCT_ID_KEYS) => {
   if (!row || typeof row !== "object") return "";
-  for (const key of keys) {
+  // Array.map(productIdFromRow) second arg index hota hai, usay ignore karo
+  const fields = Array.isArray(keys) ? keys : PRODUCT_ID_KEYS;
+  for (const key of fields) {
     const id = idOf(row[key]);
     if (id) return id;
   }
@@ -132,7 +133,7 @@ export const applySafeObjectIdCast = () => {
       try {
         const objectId = new mongoose.Types.ObjectId(text);
         // reject loose matches (e.g. 12-char non-hex that isValid accepts)
-        if (String(objectId) !== text) return null;
+        if (String(objectId) !== text.toLowerCase()) return null;
         return objectId;
       } catch {
         return null;

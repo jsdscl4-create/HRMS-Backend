@@ -1,6 +1,7 @@
-import mongoose from "mongoose";
-import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
+import { findStockByProductOrName } from "../../../utils/stock.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
+import { objectIdIn } from "../../../utils/objectId.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { Rc } from "./rc.model.js";
 
@@ -50,16 +51,20 @@ export class RcRepository {
   }
 
   async findProductsByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+    // list API uses notDeleted ($ne true) so missing softDelete still shows.
+    // softDelete: false unhein skip karta tha → "products not found"
     return await Sku.find({
-      _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      _id: idFilter,
+      ...notDeleted,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
       .lean();
   }
 
   async findStock(filter, session) {
-    return await StockModal.findOne(filter).session(session ?? null);
+    return findStockByProductOrName(StockModal, filter, session);
   }
 
   async createStock(data, session) {

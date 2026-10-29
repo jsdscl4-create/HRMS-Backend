@@ -44,7 +44,7 @@ const applyStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await purchaseInvoiceRepository.findStock(
-    { Product: product._id, Store, Location },
+    { Product: product._id, ProductName: product.ProductName, Store, Location },
     session,
   );
   const result = buildStockUpsert({ row, product, Store, Location, existing });

@@ -54,7 +54,12 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await deliveryChallanRepository.findStock(
-    { Product: product._id, Store, Location },
+    {
+      Product: product._id,
+      ProductName: product.ProductName,
+      Store,
+      Location,
+    },
     session,
   );
   const available = Number(existing?.TotalQuantity) || 0;
@@ -94,7 +99,12 @@ const addStockLine = async ({ row, product, Store, Location }, session) => {
   if (calc.totalBoxes <= 0) return;
 
   const existing = await deliveryChallanRepository.findStock(
-    { Product: product._id, Store, Location },
+    {
+      Product: product._id,
+      ProductName: product.ProductName,
+      Store,
+      Location,
+    },
     session,
   );
   const result = buildStockUpsert({
@@ -323,6 +333,14 @@ export const openOrdersForDeliveryService = async (distributorId) => {
 };
 
 export const updateDeliveryChallanBiltyService = async (data) => {
+  const transporterId = String(data.Transporter || "").trim();
+  if (!transporterId) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanTransporterRequired,
+    );
+  }
+
   const biltyNumber = String(data.BiltyNumber || "").trim();
   if (!biltyNumber) {
     throw new AppError(

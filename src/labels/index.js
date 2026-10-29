@@ -633,6 +633,7 @@ export const labels = {
   deliveryChallanBiltyOnlyPending:
     "Bilty can only be saved when delivery challan status is Pending",
   deliveryChallanBiltyNumberRequired: "Bilty number is required",
+  deliveryChallanTransporterRequired: "Transporter is required",
   deliveryChallanCancelledSuccessfully:
     "Delivery challan cancelled successfully",
   deliveryChallanCancelOnlyDelivered:

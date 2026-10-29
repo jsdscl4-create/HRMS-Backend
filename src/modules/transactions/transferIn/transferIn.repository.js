@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
+import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
@@ -97,7 +98,7 @@ export class TransferInRepository {
   }
 
   async findStock(filter, session) {
-    return await StockModal.findOne(filter).session(session ?? null);
+    return findStockByProductOrName(StockModal, filter, session);
   }
 
   async createStock(data, session) {
