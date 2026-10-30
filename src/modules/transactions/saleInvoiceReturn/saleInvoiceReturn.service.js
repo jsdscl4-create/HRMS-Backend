@@ -365,6 +365,14 @@ export const salesInvoiceReturnDetailService = async (salesInvoiceReturnId) => {
       labels.salesInvoiceReturnNotFound,
     );
   }
+  // Legacy posted rows may lack VoucherRef; mirror unpost fallback for View Voucher.
+  if (
+    isRcPosted(doc.PostStatus) &&
+    !String(doc.VoucherRef ?? "").trim() &&
+    String(doc.SalesReturnNumber ?? "").trim()
+  ) {
+    doc.VoucherRef = buildSalesReturnVoucherNumber(doc.SalesReturnNumber);
+  }
   return doc;
 };
 

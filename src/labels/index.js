@@ -144,6 +144,7 @@ export const labels = {
   customerUpdatedSuccessfully: "Customer updated successfully",
   customerDeletedSuccessfully: "Customer deleted successfully",
   customerNotFound: "Customer not found",
+  clientNotFound: "Client not found",
   customerFetchedSuccessfully: "Customer fetched successfully",
   vendorCreatedSuccessfully: "Vendor created successfully",
   vendorUpdatedSuccessfully: "Vendor updated successfully",
@@ -668,4 +669,8 @@ export const labels = {
 
   stockFlowReport: "Stock Flow Report",
   stockFlowReportFetchedSuccessfully: "Stock flow report fetched successfully",
+
+  clientLedgerReport: "Client Ledger Report",
+  clientLedgerReportFetchedSuccessfully:
+    "Client ledger report fetched successfully",
 };
