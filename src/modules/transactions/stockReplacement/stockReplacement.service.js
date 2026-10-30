@@ -113,7 +113,7 @@ const applyProductToStock = async (
   }
 
   const existing = await stockReplacementRepository.findStock(
-    { Product: productTo._id, Store, Location },
+    { Product: productTo._id, ProductName: productTo.ProductName, Store, Location },
     session,
   );
 
@@ -251,7 +251,7 @@ const assertProductFromInStock = async (
   session,
 ) => {
   const existing = await stockReplacementRepository.findStock(
-    { Product: productFrom._id, Store, Location },
+    { Product: productFrom._id, ProductName: productFrom.ProductName, Store, Location },
     session,
   );
   if (!existing) {

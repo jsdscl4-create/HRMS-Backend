@@ -2,10 +2,25 @@ import mongoose from "mongoose";
 import { HTTP_STATUS } from "../constants/httpStatus.js";
 import { AppError } from "../errors/AppError.js";
 import { labels } from "../labels/index.js";
+import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoice.model.js";
 import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
 import { money } from "./number.js";
 import { idOf } from "./objectId.js";
+
+/** Match invoice codes with/without leading zeros (UI may send 3948 or 003948). */
+const refVariants = (ref) => {
+  const raw = String(ref || "").trim();
+  if (!raw) return [];
+  const digits = raw.replace(/\D/g, "");
+  const values = new Set([raw]);
+  if (digits) {
+    values.add(digits);
+    values.add(digits.replace(/^0+/, "") || "0");
+    values.add(digits.padStart(6, "0"));
+  }
+  return [...values];
+};
 
 const knockoffAmountOf = (row) =>
   money(
@@ -160,18 +175,98 @@ const findSalesInvoice = async (row, session) => {
 
   const ref = invoiceRefOf(row);
   if (!ref) return null;
+  const refs = refVariants(ref);
 
   return SalesInvoice.findOne({
-    $or: [{ SalesFlowRef: ref }, { SalesInvoice: ref }],
+    $or: [
+      { SalesFlowRef: mongoose.trusted({ $in: refs }) },
+      { SalesInvoice: mongoose.trusted({ $in: refs }) },
+    ],
+  }).session(session ?? null);
+};
+
+const findDistributorInvoice = async (row, session) => {
+  const byId = idOf(
+    row.distributorInvoiceId || row.DistrbutorInvoiceId || row.invoiceId,
+  );
+  if (byId && /^[a-fA-F0-9]{24}$/.test(byId)) {
+    return DistrbutorInvoice.findById(byId).session(session ?? null);
+  }
+
+  const ref = invoiceRefOf(row);
+  if (!ref) return null;
+  const refs = refVariants(ref);
+
+  return DistrbutorInvoice.findOne({
+    $or: [
+      { DitributorInvoiceCode: mongoose.trusted({ $in: refs }) },
+      { DcNumber: mongoose.trusted({ $in: refs }) },
+    ],
   }).session(session ?? null);
 };
 
 const findOpeningByInvoiceNumber = async (invoiceNumber, session) => {
   if (!invoiceNumber) return null;
+  const refs = refVariants(invoiceNumber);
   return InvoiceOpening.findOne({
     softDelete: mongoose.trusted({ $ne: true }),
-    "InvoiceData.Invoice": invoiceNumber,
+    "InvoiceData.Invoice": mongoose.trusted({ $in: refs }),
   }).session(session ?? null);
+};
+
+const remainingStoredOrBalance = (total, received, stored) => {
+  if (stored != null && stored !== "") return money(stored);
+  return money(Math.max(money(total) - money(received), 0));
+};
+
+const remainingOfSales = (invoice) =>
+  remainingStoredOrBalance(
+    invoice.TotalAmount,
+    invoice.RecivedAmount,
+    invoice.RemainingAmount,
+  );
+
+const remainingOfDistributor = (invoice) =>
+  remainingStoredOrBalance(
+    invoice.TotalAmount,
+    invoice.RecivedAmount,
+    invoice.Remaining,
+  );
+
+const remainingOfOpeningLine = (inv) =>
+  remainingStoredOrBalance(
+    inv.Amount ?? inv.TotalAmount,
+    inv.RecivedAmount,
+    inv.RemaingAmount ?? inv.RemainingAmount,
+  );
+
+const sameRef = (value, ref) =>
+  String(value || "").trim() === String(ref || "").trim();
+
+const openingLineOf = (opening, invoiceNumber) => {
+  const refs = new Set(refVariants(invoiceNumber));
+  const invoiceData = Array.isArray(opening?.InvoiceData)
+    ? opening.InvoiceData
+    : [];
+  return invoiceData.find((inv) => refs.has(String(inv?.Invoice || "").trim()));
+};
+
+const pickKnockoffTarget = (candidates, amount, reverse) => {
+  if (!candidates.length) return null;
+  if (reverse) {
+    return (
+      candidates.find((c) => c.hasVoucher) ||
+      candidates.find((c) => c.exact) ||
+      candidates[0]
+    );
+  }
+  const payable = candidates.filter((c) => c.remaining >= amount);
+  return (
+    payable.find((c) => c.exact) ||
+    payable[0] ||
+    candidates.find((c) => c.exact) ||
+    candidates[0]
+  );
 };
 
 const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
@@ -230,6 +325,49 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
   );
 };
 
+const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
+  const total = money(invoice.TotalAmount);
+  const received = money(invoice.RecivedAmount);
+  const remaining = money(
+    Number(invoice.Remaining) || Math.max(total - received, 0),
+  );
+  const payAmount = money(amount);
+  const code =
+    invoice.DitributorInvoiceCode || invoice.DcNumber || String(invoice._id);
+
+  let nextReceived;
+  let nextRemaining;
+
+  if (reverse) {
+    nextReceived = money(received - payAmount);
+    if (nextReceived < 0) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.knockoffReverseFailed}: ${code}`,
+      );
+    }
+    nextRemaining = money(Math.max(total - nextReceived, 0));
+  } else {
+    if (payAmount > remaining) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.knockoffAmountExceedsRemaining}: ${code}. Required: ${payAmount}, Remaining: ${remaining}`,
+      );
+    }
+    nextReceived = money(received + payAmount);
+    nextRemaining = money(Math.max(total - nextReceived, 0));
+  }
+
+  await DistrbutorInvoice.findByIdAndUpdate(
+    invoice._id,
+    {
+      RecivedAmount: nextReceived,
+      Remaining: nextRemaining,
+    },
+    { session, new: true },
+  );
+};
+
 const applyOpeningOne = async (
   { opening, invoiceNumber, amount, reverse },
   session,
@@ -237,8 +375,9 @@ const applyOpeningOne = async (
   const invoiceData = Array.isArray(opening.InvoiceData)
     ? opening.InvoiceData.map((row) => row.toObject?.() || { ...row })
     : [];
-  const idx = invoiceData.findIndex(
-    (inv) => String(inv?.Invoice || "").trim() === invoiceNumber,
+  const refs = new Set(refVariants(invoiceNumber));
+  const idx = invoiceData.findIndex((inv) =>
+    refs.has(String(inv?.Invoice || "").trim()),
   );
   if (idx < 0) {
     throw new AppError(
@@ -303,38 +442,80 @@ export const applyInvoiceKnockoff = async ({
     }
 
     const ref = invoiceRefOf(row);
+    const voucherNumber = String(meta.VoucherNumber || "");
     const salesInvoice = await findSalesInvoice(row, session);
-
-    if (salesInvoice) {
-      await applySalesOne(
-        {
-          invoice: salesInvoice,
-          amount,
-          meta: { ...meta, Ref: ref },
-          reverse,
-        },
-        session,
-      );
-      continue;
-    }
-
+    const distributorInvoice = await findDistributorInvoice(row, session);
     const opening = await findOpeningByInvoiceNumber(ref, session);
-    if (opening) {
-      await applyOpeningOne(
-        {
-          opening,
-          invoiceNumber: ref,
-          amount,
-          reverse,
-        },
-        session,
-      );
-      continue;
+    const openingLine = opening ? openingLineOf(opening, ref) : null;
+
+    const candidates = [];
+    if (salesInvoice) {
+      candidates.push({
+        kind: "sales",
+        remaining: remainingOfSales(salesInvoice),
+        exact:
+          sameRef(salesInvoice.SalesInvoice, ref) ||
+          sameRef(salesInvoice.SalesFlowRef, ref),
+        hasVoucher: (salesInvoice.PaymentDetail || []).some(
+          (p) => String(p?.VoucherNumber || "") === voucherNumber,
+        ),
+        apply: () =>
+          applySalesOne(
+            {
+              invoice: salesInvoice,
+              amount,
+              meta: { ...meta, Ref: ref },
+              reverse,
+            },
+            session,
+          ),
+      });
+    }
+    if (distributorInvoice) {
+      candidates.push({
+        kind: "dist",
+        remaining: remainingOfDistributor(distributorInvoice),
+        exact:
+          sameRef(distributorInvoice.DitributorInvoiceCode, ref) ||
+          sameRef(distributorInvoice.DcNumber, ref),
+        hasVoucher: false,
+        apply: () =>
+          applyDistributorOne(
+            {
+              invoice: distributorInvoice,
+              amount,
+              reverse,
+            },
+            session,
+          ),
+      });
+    }
+    if (opening && openingLine) {
+      candidates.push({
+        kind: "opening",
+        remaining: remainingOfOpeningLine(openingLine),
+        exact: sameRef(openingLine.Invoice, ref),
+        hasVoucher: false,
+        apply: () =>
+          applyOpeningOne(
+            {
+              opening,
+              invoiceNumber: String(openingLine.Invoice || ref).trim(),
+              amount,
+              reverse,
+            },
+            session,
+          ),
+      });
     }
 
-    throw new AppError(
-      HTTP_STATUS.NOT_FOUND,
-      `${labels.knockoffInvoiceNotFound}: ${ref}`,
-    );
+    const chosen = pickKnockoffTarget(candidates, amount, reverse);
+    if (!chosen) {
+      throw new AppError(
+        HTTP_STATUS.NOT_FOUND,
+        `${labels.knockoffInvoiceNotFound}: ${ref}`,
+      );
+    }
+    await chosen.apply();
   }
 };

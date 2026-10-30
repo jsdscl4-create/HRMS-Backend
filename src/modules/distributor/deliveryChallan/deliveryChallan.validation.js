@@ -75,7 +75,7 @@ export const createDeliveryChallanSchema = z
 export const updateDeliveryChallanBiltySchema = z
   .object({
     deliveryChallanId: objectId("deliveryChallanId"),
-    Transporter: optObjectId,
+    Transporter: objectId("Transporter"),
     BiltyAmount: optStr,
     BiltyNumber: z
       .string({ message: "BiltyNumber is required!" })

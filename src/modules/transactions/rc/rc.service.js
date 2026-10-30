@@ -26,7 +26,14 @@ const loadProductMap = async (rows) => {
   const productIds = [...new Set(rows.map(productIdOf).filter(Boolean))];
   const products = await rcRepository.findProductsByIds(productIds);
   if (products.length !== productIds.length) {
-    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcProductNotFound);
+    const found = new Set(products.map((p) => String(p._id)));
+    const missing = productIds.filter((id) => !found.has(String(id)));
+    throw new AppError(
+      HTTP_STATUS.NOT_FOUND,
+      missing.length
+        ? `${labels.rcProductNotFound}: ${missing.join(", ")}`
+        : labels.rcProductNotFound,
+    );
   }
   return new Map(products.map((p) => [String(p._id), p]));
 };
@@ -48,7 +55,7 @@ const applyStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await rcRepository.findStock(
-    { Product: product._id, Store, Location },
+    { Product: product._id, ProductName: product.ProductName, Store, Location },
     session,
   );
   const result = buildStockUpsert({ row, product, Store, Location, existing });
@@ -70,7 +77,7 @@ const reverseStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await rcRepository.findStock(
-    { Product: product._id, Store, Location },
+    { Product: product._id, ProductName: product.ProductName, Store, Location },
     session,
   );
   const result = buildStockDecrement({ row, product, existing });

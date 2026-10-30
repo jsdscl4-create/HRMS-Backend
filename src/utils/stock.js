@@ -1,4 +1,11 @@
-import { idOf } from "./objectId.js";
+import { idOf, toObjectId } from "./objectId.js";
+
+const idOrString = (value) => {
+  const text = idOf(value);
+  if (!text) return [];
+  const objectId = toObjectId(text);
+  return objectId ? [text, objectId] : [text];
+};
 
 // selected product se packing fetch
 export const getProductPacking = (product) => {
@@ -80,6 +87,42 @@ export const weightedAvgRate = (oldQty, oldRate, qty, rate) => {
 
 export const isRcPosted = (status) => status === true || status === "true";
 
+/**
+ * Total stock (totalproducts):
+ * - Product field (ObjectId ya string)
+ * - ProductName field (legacy DB me yahan product _id pada hota hai, naam nahi)
+ * Store/Location bhi string ya ObjectId ho sakte hain.
+ */
+export const findStockByProductOrName = async (StockModel, filter, session) => {
+  const stores = idOrString(filter?.Store);
+  const locations = idOrString(filter?.Location);
+  const productId = idOf(filter?.Product || filter?.product);
+  const name = String(
+    filter?.ProductName || filter?.product?.ProductName || "",
+  ).trim();
+
+  if (!stores.length || !locations.length) return null;
+
+  const or = [];
+  if (productId) {
+    or.push({ Product: { $in: idOrString(productId) } });
+    or.push({ ProductName: productId });
+  }
+  if (name && name !== productId) {
+    or.push({ ProductName: name });
+  }
+  if (!or.length) return null;
+
+  const query = {
+    Store: { $in: stores },
+    Location: { $in: locations },
+    $or: or,
+  };
+  const options = session ? { session } : {};
+  // native collection: Store/Location/ProductName legacy strings hain, schema ObjectId cast unhein skip kar deta
+  return StockModel.collection.findOne(query, options);
+};
+
 // stock se boxes minus — stock na ho ya kam ho to null
 export const buildStockDecrement = ({ row, product, existing }) => {
   const { totalBoxes } = calcTotalBoxes(row, product);
@@ -100,7 +143,7 @@ export const buildStockDecrement = ({ row, product, existing }) => {
       TotalQuantity: newQty,
       AvgRate: avgRate,
       Amount: newQty * avgRate,
-      ProductName: product.ProductName,
+      ProductName: existing.ProductName || product.ProductName,
     },
   };
 };

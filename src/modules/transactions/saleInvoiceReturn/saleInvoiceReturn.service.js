@@ -50,7 +50,7 @@ const plusStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await salesInvoiceReturnRepository.findStock(
-    { Product: product._id, Store, Location },
+    { Product: product._id, ProductName: product.ProductName, Store, Location },
     session,
   );
   const result = buildStockUpsert({ row, product, Store, Location, existing });
@@ -85,7 +85,7 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await salesInvoiceReturnRepository.findStock(
-    { Product: product._id, Store, Location },
+    { Product: product._id, ProductName: product.ProductName, Store, Location },
     session,
   );
   const available = Number(existing?.TotalQuantity) || 0;

@@ -105,9 +105,9 @@ export const stockFlowReportService = async (body) => {
 
   return {
     meta: {
-      companyName: "Pearl Dynamic",
-      companyAddress: "123 Business Avenue, City, Country",
-      companyContact: "contact@faedibles.com | +1 (234) 567-8901",
+      companyName: "PearlDynamic Pvt Ltd",
+      companyAddress: "C20 Site Karachi, Karachi",
+      companyContact: "---- | info@PearlDynamic | www.pearldynamic.com",
       reportTitle: labels.stockFlowReport,
       generatedAt: new Date().toISOString(),
       dateFrom,

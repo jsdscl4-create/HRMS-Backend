@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Transporter } from "./transporter.model.js";
 
 export class TransporterRepository {
@@ -13,7 +14,7 @@ export class TransporterRepository {
   }
 
   async findById(_id) {
-    return await Transporter.findOne({ _id, softDelete: false });
+    return await Transporter.findOne({ _id, ...notDeleted });
   }
 
   // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
@@ -49,7 +50,7 @@ export class TransporterRepository {
   }
 
   async findAll() {
-    return await Transporter.find({ softDelete: false })
+    return await Transporter.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();
