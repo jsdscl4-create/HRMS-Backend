@@ -72,6 +72,10 @@ const salesInvoiceReturnSchema = new Schema(
       ref: REFS.location,
       required: true,
     },
+    // Legacy docs store lines in SalesReturnData; new writes use SalesData.
+    SalesReturnData: {
+      type: [salesReturnItemSchema],
+    },
     SalesData: {
       type: [salesReturnItemSchema],
       required: true,

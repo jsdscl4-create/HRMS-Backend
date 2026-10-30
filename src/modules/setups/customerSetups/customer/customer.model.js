@@ -41,7 +41,8 @@ const customerSchema = new mongoose.Schema(
     softDelete: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
   },
-  { timestamps: true },
+  // Legacy DB collection name is misspelled "cutomers" (not "customers").
+  { timestamps: true, collection: "cutomers" },
 );
 
 export const Customer = mongoose.model("customers", customerSchema);
