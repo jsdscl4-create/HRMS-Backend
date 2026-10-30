@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { MasterSku } from "./masterSku.model.js";
 
@@ -24,11 +25,12 @@ export class MasterSkuRepository {
   }
 
   async findById(_id) {
-    return await MasterSku.findOne({ _id, softDelete: false });
+    // Old rows may omit softDelete; false-only miss matches list/update.
+    return await MasterSku.findOne({ _id, ...notDeleted });
   }
 
   async findByIdWithVendor(_id) {
-    return await MasterSku.findOne({ _id, softDelete: false })
+    return await MasterSku.findOne({ _id, ...notDeleted })
       .populate(withVendorChain)
       .lean();
   }
@@ -37,7 +39,7 @@ export class MasterSkuRepository {
   async findByIdsWithVendor(ids) {
     return await MasterSku.find({
       _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      ...notDeleted,
     })
       .populate(withVendorChain)
       .lean();
