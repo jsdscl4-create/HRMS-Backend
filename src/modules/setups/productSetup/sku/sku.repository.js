@@ -13,7 +13,8 @@ export class SkuRepository {
   }
 
   async findById(_id) {
-    return await Sku.findOne({ _id, softDelete: false });
+    // Old rows may omit softDelete; false-only miss matches list (notDeleted).
+    return await Sku.findOne({ _id, ...notDeleted });
   }
 
   // is master sku ka sab se bada code. Delete hue skus bhi gino, taake purana code dobara na mile.
