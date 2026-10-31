@@ -6,6 +6,7 @@ import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import { money } from "../../../utils/number.js";
 import { idHex as idOf } from "../../../utils/objectId.js";
+import { resolveAdminAccountId } from "../../../utils/administrativeAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 
@@ -67,14 +68,14 @@ const buildDslVoucher = ({
   const advanceAmt = Number(advance || 0);
   const dcTransporter = idOf(dc?.Transporter);
 
-  const Client = idOf(admin.customers);
-  const TradeOffer = idOf(admin.tradeOffer);
-  const SpecialDiscount = idOf(admin.specialDiscount);
-  const SpecialTO = idOf(admin.specialTradeOffer);
-  const salesRevenue = idOf(admin.salesRevenue);
+  const Client = resolveAdminAccountId(admin, "customers");
+  const TradeOffer = resolveAdminAccountId(admin, "tradeOffer");
+  const SpecialDiscount = resolveAdminAccountId(admin, "specialDiscount");
+  const SpecialTO = resolveAdminAccountId(admin, "specialTradeOffer");
+  const salesRevenue = resolveAdminAccountId(admin, "salesRevenue");
   // Admin.transporter = Transporter Payable control account
-  const TransporterPayable = idOf(admin.transporter);
-  const AdvanceDisCount = idOf(admin.distributorDiscount);
+  const TransporterPayable = resolveAdminAccountId(admin, "transporter");
+  const AdvanceDisCount = resolveAdminAccountId(admin, "distributorDiscount");
 
   // netAmount (purana) | netAmunt (FE/DC)
   const netAmt = sumInvoiceFields(invoiceData, [

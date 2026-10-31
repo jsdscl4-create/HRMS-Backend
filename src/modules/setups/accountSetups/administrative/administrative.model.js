@@ -48,7 +48,8 @@ const administrativeSchema = new mongoose.Schema(
       default: null,
     },
   },
-  { timestamps: true, collection: "administrative" },
+  // Legacy JS-ERP uses plural "administratives" (default mongoose pluralization).
+  { timestamps: true, collection: "administratives" },
 );
 
 export const Administrative = mongoose.model(

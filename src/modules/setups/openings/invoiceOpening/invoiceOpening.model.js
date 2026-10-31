@@ -28,6 +28,7 @@ const invoiceOpeningSchema = new mongoose.Schema(
 );
 
 invoiceOpeningSchema.index({ DateStart: 1, DateEnd: 1 });
+invoiceOpeningSchema.index({ "InvoiceData.Client": 1 });
 
 export const InvoiceOpening = mongoose.model(
   "Invoice-Opening",

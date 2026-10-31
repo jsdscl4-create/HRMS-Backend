@@ -7,6 +7,8 @@ import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoic
 import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
 import { money } from "./number.js";
 import { idOf } from "./objectId.js";
+import { ClientOpening } from "../modules/setups/openings/clientOpening/clientOpening.model.js";
+import Voucher from "../model/voucher.model.js";
 
 /** Match invoice codes with/without leading zeros (UI may send 3948 or 003948). */
 const refVariants = (ref) => {
@@ -25,14 +27,14 @@ const refVariants = (ref) => {
 const knockoffAmountOf = (row) =>
   money(
     row?.amount ??
-      row?.Amount ??
-      row?.ReceivedAmount ??
-      row?.RecivedAmount ??
-      row?.knockoffAmount ??
-      row?.paidAmount ??
-      row?.Credit ??
-      row?.Debit ??
-      0,
+    row?.Amount ??
+    row?.ReceivedAmount ??
+    row?.RecivedAmount ??
+    row?.knockoffAmount ??
+    row?.paidAmount ??
+    row?.Credit ??
+    row?.Debit ??
+    0,
   );
 
 const isAdvanceRef = (value) =>
@@ -519,3 +521,156 @@ export const applyInvoiceKnockoff = async ({
     await chosen.apply();
   }
 };
+
+
+const todayStr = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
+
+// String-safe number
+const amount = (path) => ({
+  $convert: { input: path, to: "double", onError: 0, onNull: 0 },
+});
+
+const sumDebitCredit = (prefix) => ({
+  $group: {
+    _id: null,
+    debit: { $sum: amount(`$${prefix}.Debit`) },
+    credit: { $sum: amount(`$${prefix}.Credit`) },
+  },
+});
+
+const netOf = (row) => (row?.debit || 0) - (row?.credit || 0);
+
+// Aaj ko cover karne wala opening, warna latest. Sirf _id + DateStart (ClientData load nahi hota)
+const findOpening = async (today) => {
+  const [current] = await ClientOpening.aggregate([
+    { $match: { DateStart: { $lte: today }, DateEnd: { $gte: today } } },
+    { $limit: 1 },
+    { $project: { DateStart: 1 } },
+  ]);
+  if (current) return current;
+
+  const [latest] = await ClientOpening.aggregate([
+    { $sort: { DateStart: -1 } },
+    { $limit: 1 },
+    { $project: { DateStart: 1 } },
+  ]);
+  return latest || null;
+};
+
+// Opening: DB mein hi is client ki rows sum
+const openingNet = async (openingId, ids) => {
+  const [row] = await ClientOpening.aggregate([
+    { $match: { _id: openingId } },
+    { $unwind: "$ClientData" },
+    { $match: { "ClientData.Client": { $in: ids } } },
+    sumDebitCredit("ClientData"),
+  ]);
+  return netOf(row);
+};
+
+// Vouchers: client / distributor party lines (legacy stores id on either field)
+const vouchersNet = async (start, today, ids) => {
+  const partyMatch = {
+    $or: [
+      { "VoucharData.Client": { $in: ids } },
+      { "VoucharData.Distrbutor": { $in: ids } },
+      { "VoucharData.distributor": { $in: ids } },
+    ],
+  };
+  const [row] = await Voucher.aggregate([
+    {
+      $match: {
+        VoucherDate: { $gte: start, $lte: today },
+        ...partyMatch,
+      },
+    },
+    { $unwind: "$VoucharData" },
+    { $match: partyMatch },
+    sumDebitCredit("VoucharData"),
+  ]);
+  return netOf(row);
+};
+
+/**
+ * Net ledger = opening (Debit - Credit) + vouchers (opening DateStart -> today)
+ *   plus  (+) => distributor se lena hai
+ *   minus (-) => advance
+ */
+export const loadClientLedger = async (clientId) => {
+  const id = String(clientId?._id ?? clientId ?? "").trim();
+  if (!mongoose.Types.ObjectId.isValid(id)) return 0;
+
+  // id kahin ObjectId aur kahin String store ho sakti hai — dono match
+  const ids = [new mongoose.Types.ObjectId(id), id];
+
+  const today = todayStr();
+  const opening = await findOpening(today);
+  const start = opening?.DateStart || "2000-01-01";
+
+  const [openingBal, voucherBal] = await Promise.all([
+    opening ? openingNet(opening._id, ids) : 0,
+    vouchersNet(start, today, ids),
+  ]);
+
+  return Number((openingBal + voucherBal).toFixed(2));
+};
+
+/**
+ * Unused Advance voucher balance for a customer or distributor.
+ * Matches Client / Distrbutor / distributor on the advance line (same as knockoff).
+ * Net ledger can still be +ve when pending invoices exceed advance — so credit
+ * UI must use this, not `ledger < 0`.
+ */
+export const loadPartyAdvanceBalance = async (partyId) => {
+  const id = String(partyId?._id ?? partyId ?? "").trim();
+  if (!mongoose.Types.ObjectId.isValid(id)) return 0;
+
+  const ids = [new mongoose.Types.ObjectId(id), id];
+  const partyMatch = {
+    $or: [
+      { "VoucharData.Client": { $in: ids } },
+      { "VoucharData.Distrbutor": { $in: ids } },
+      { "VoucharData.distributor": { $in: ids } },
+    ],
+  };
+
+  const [row] = await Voucher.aggregate([
+    { $match: partyMatch },
+    { $unwind: "$VoucharData" },
+    {
+      $match: {
+        "VoucharData.ClientRef2": { $regex: /advance/i },
+        ...partyMatch,
+      },
+    },
+    {
+      $addFields: {
+        _credit: { $ifNull: ["$VoucharData.Credit", 0] },
+        _debit: { $ifNull: ["$VoucharData.Debit", 0] },
+        _used: { $ifNull: ["$VoucharData.Remain", 0] },
+      },
+    },
+    {
+      $addFields: {
+        _lineAmt: {
+          $cond: [{ $gt: ["$_credit", 0] }, "$_credit", "$_debit"],
+        },
+      },
+    },
+    {
+      $addFields: {
+        _available: { $subtract: ["$_lineAmt", "$_used"] },
+      },
+    },
+    { $match: { $expr: { $gt: ["$_available", 0] } } },
+    {
+      $group: {
+        _id: null,
+        advance: { $sum: "$_available" },
+      },
+    },
+  ]);
+
+  return Number((row?.advance || 0).toFixed(2));
+};
+

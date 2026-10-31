@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
+import { normalizeAdministrativeAccounts } from "../../../utils/administrativeAccounts.js";
 import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { PriceList } from "../../setups/distributorSetups/priceList/priceList.model.js";
@@ -34,7 +35,9 @@ export class DistributorSaleInvoiceRepository {
   }
 
   async findAdministrative() {
-    return await Administrative.findOne().lean();
+    // Raw collection read keeps legacy Client/Vendor fields Mongoose schema strips.
+    const raw = await Administrative.collection.findOne({});
+    return normalizeAdministrativeAccounts(raw);
   }
 
   async findLastInvoiceCode(session) {

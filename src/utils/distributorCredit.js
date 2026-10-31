@@ -1,4 +1,5 @@
 import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoice.model.js";
+import { loadPartyAdvanceBalance } from "./knockoff.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,6 +32,7 @@ const findPendingDocs = async (distributorId) => {
  *   creditDays: number,
  *   remainingLimit: number,
  *   agingRemaining: number,
+ *   advance: number,
  * }}
  */
 export const checkCreditLimit = async (
@@ -41,6 +43,24 @@ export const checkCreditLimit = async (
   newAmount = Number(newAmount) || 0;
   const creditLimit = Number(dist?.CreditLimit) || 0;
   const creditDays = Number(dist?.CreditDays) || 0;
+
+  // Unused Advance voucher balance (ClientRef2 Advance) — not net ledger.
+  // Net ledger stays +ve when pending invoices > advance, so ledger < 0 is wrong here.
+  const advance = Number(await loadPartyAdvanceBalance(dist?._id)) || 0;
+
+  if (!dist || (!creditLimit && !creditDays && advance <= 0)) {
+    return {
+      allowed: true,
+      reasons: [],
+      pending: 0,
+      daysUsed: 0,
+      creditLimit,
+      creditDays,
+      remainingLimit: Math.max(0, creditLimit + advance),
+      agingRemaining: 0,
+      advance,
+    };
+  }
 
   const pendingDocs = await findPendingDocs(dist._id);
   const pending = pendingDocs.reduce((sum, doc) => sum + amountOf(doc), 0);
@@ -69,22 +89,29 @@ export const checkCreditLimit = async (
   }
 
   const daysUsedFloor = Math.max(0, Math.floor(daysUsed));
-  const remainingLimit =
-    creditLimit > 0 ? Math.max(0, creditLimit - pending) : 0;
+  // Available = credit limit + unused advance − pending invoices
+  const remainingLimit = Math.max(0, creditLimit + advance - pending);
   const agingRemaining =
     creditDays > 0 ? Math.max(0, creditDays - daysUsedFloor) : 0;
 
   const reasons = [];
+  const effectiveLimit = creditLimit + advance;
 
-  if (creditLimit > 0 && pending + newAmount > creditLimit) {
+  if (effectiveLimit > 0 && pending + newAmount > effectiveLimit) {
     reasons.push(
-      `Pending (${pending}) + order (${newAmount}) exceeds credit limit (${creditLimit})`,
+      advance > 0
+        ? `Pending (${pending}) + order (${newAmount}) exceeds credit limit (${creditLimit}) + advance (${advance}) = ${effectiveLimit}`
+        : `Pending (${pending}) + order (${newAmount}) exceeds credit limit (${creditLimit})`,
     );
   }
 
+  // Uncleared invoice older than CreditDays → block process.
   if (creditDays > 0 && oldest && daysUsed > creditDays) {
+    const invoiceCode = oldest.DitributorInvoiceCode || "";
     reasons.push(
-      `Oldest invoice age (${daysUsedFloor} days) exceeds credit days (${creditDays})`,
+      invoiceCode
+        ? `Invoice ${invoiceCode} is overdue (${daysUsedFloor} days > credit days ${creditDays}) — clear it before processing new orders`
+        : `Oldest uncleared invoice is overdue (${daysUsedFloor} days > credit days ${creditDays}) — clear it before processing new orders`,
     );
   }
 
@@ -97,5 +124,6 @@ export const checkCreditLimit = async (
     creditDays,
     remainingLimit,
     agingRemaining,
+    advance,
   };
 };

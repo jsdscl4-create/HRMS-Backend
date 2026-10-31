@@ -1,7 +1,9 @@
 import mongoose from "mongoose";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
+import { DistrbutorInvoice } from "../../distributor/saleInvoice/saleInvoice.model.js";
 import { InvoiceOpening } from "../../setups/openings/invoiceOpening/invoiceOpening.model.js";
+import { toObjectId } from "../../../utils/objectId.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
 import { PaymentReceived } from "../paymentReceived/paymentReceived.model.js";
 
@@ -12,6 +14,16 @@ const withVoucherDetails = (query) =>
     .populate("VoucharData.Client", "code CutomerName")
     .populate("VoucharData.store", "code StoreName")
     .populate("createdBy", "firstname");
+
+/** Party id may be stored as ObjectId or string (customer / distributor). */
+const partyIdVariants = (partyId) => {
+  const hex = String(partyId || "").trim();
+  const oid = toObjectId(hex);
+  const refs = [];
+  if (oid) refs.push(oid);
+  if (hex) refs.push(hex);
+  return refs;
+};
 
 export class AdjustVoucherRepository {
   async findUserCloseMonths(userId) {
@@ -97,17 +109,71 @@ export class AdjustVoucherRepository {
     return created;
   }
 
-  async findAdvanceVouchersByClient(clientId) {
-    return await withVoucherDetails(
-      Voucher.find({
-        "VoucharData.Client": clientId,
-      }).sort({ createdAt: -1 }),
-    ).lean();
+  /**
+   * Advance knockoff lines only — unwind + filter in Mongo so we don't
+   * pull every voucher/line for the client into Node.
+   */
+  async findAdvanceVoucherLinesByClient(clientId) {
+    const refs = partyIdVariants(clientId);
+    if (!refs.length) return [];
+
+    const partyMatch = {
+      $or: [
+        { "VoucharData.Client": { $in: refs } },
+        { "VoucharData.Distrbutor": { $in: refs } },
+        { "VoucharData.distributor": { $in: refs } },
+      ],
+    };
+
+    return Voucher.aggregate([
+      { $match: partyMatch },
+      { $unwind: { path: "$VoucharData", includeArrayIndex: "lineIndex" } },
+      {
+        $match: {
+          "VoucharData.ClientRef2": { $regex: /advance/i },
+          ...partyMatch,
+        },
+      },
+      {
+        $addFields: {
+          _credit: { $ifNull: ["$VoucharData.Credit", 0] },
+          _debit: { $ifNull: ["$VoucharData.Debit", 0] },
+          _used: { $ifNull: ["$VoucharData.Remain", 0] },
+        },
+      },
+      {
+        $addFields: {
+          _lineAmt: {
+            $cond: [{ $gt: ["$_credit", 0] }, "$_credit", "$_debit"],
+          },
+        },
+      },
+      {
+        $match: {
+          $expr: { $gt: [{ $subtract: ["$_lineAmt", "$_used"] }, 0] },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          voucherNumber: "$VoucherNumber",
+          voucherType: "$VoucherType",
+          entryId: {
+            $ifNull: ["$VoucharData.id", { $add: ["$lineIndex", 1] }],
+          },
+          available: { $subtract: ["$_lineAmt", "$_used"] },
+        },
+      },
+      { $sort: { voucherNumber: -1 } },
+    ]);
   }
 
   async findOpenSalesInvoicesByClient(clientId) {
-    return await SalesInvoice.find({
-      Client: clientId,
+    const oid = toObjectId(clientId);
+    if (!oid) return [];
+    // Client must be ObjectId only — $in:[oid, string] / operators cast poorly on mongoose 9.
+    return SalesInvoice.find({
+      Client: oid,
       PostStatus: true,
     })
       .select(
@@ -117,10 +183,28 @@ export class AdjustVoucherRepository {
       .lean();
   }
 
+  async findOpenDistributorInvoicesByClient(clientId) {
+    const oid = toObjectId(clientId);
+    if (!oid) return [];
+    // Remaining $gt cast-breaks on mongoose 9 — filter remaining in memory.
+    const docs = await DistrbutorInvoice.find({
+      Distrbutor: oid,
+      PostStatus: "Posted",
+    })
+      .select(
+        "DitributorInvoiceCode DcNumber TotalAmount RecivedAmount Remaining Distrbutor PostStatus InvoiceDate",
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+    return docs.filter((doc) => (Number(doc?.Remaining) || 0) > 0);
+  }
+
   async findOpenOpeningInvoicesByClient(clientId) {
-    return await InvoiceOpening.find({
+    const oid = toObjectId(clientId);
+    if (!oid) return [];
+    return InvoiceOpening.find({
       softDelete: mongoose.trusted({ $ne: true }),
-      "InvoiceData.Client": clientId,
+      "InvoiceData.Client": oid,
     })
       .select("InvoiceData")
       .lean();

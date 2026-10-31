@@ -172,42 +172,31 @@ export const knockoffDataService = async (clientId) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.adjustVoucherNotFound);
   }
 
-  const vouchers =
-    await adjustVoucherRepository.findAdvanceVouchersByClient(clientId);
-  const voucherOptions = [];
+  const want = String(clientId);
 
-  for (const voucher of vouchers || []) {
-    const lines = Array.isArray(voucher.VoucharData) ? voucher.VoucharData : [];
-    lines.forEach((line) => {
-      if (!isAdvanceLine(line)) return;
-      if (idOf(line?.Client) !== String(clientId)) {
-        return;
-      }
-      const total = lineAmount(line);
-      const used = Number(line.Remain || 0);
-      const available = money(Math.max(total - used, 0));
-      if (available <= 0) return;
-      voucherOptions.push({
-        voucherNumber: voucher.VoucherNumber,
-        voucherType: voucher.VoucherType,
-        entryId: Number(line.id),
-        available,
-        label: `${voucher.VoucherNumber} (${available})`,
-      });
-    });
-  }
+  const [advanceLines, salesInvoices, distributorInvoices, openings] =
+    await Promise.all([
+      adjustVoucherRepository.findAdvanceVoucherLinesByClient(clientId),
+      adjustVoucherRepository.findOpenSalesInvoicesByClient(clientId),
+      adjustVoucherRepository.findOpenDistributorInvoicesByClient(clientId),
+      adjustVoucherRepository.findOpenOpeningInvoicesByClient(clientId),
+    ]);
 
-  const salesInvoices =
-    await adjustVoucherRepository.findOpenSalesInvoicesByClient(clientId);
+  const voucherOptions = (advanceLines || []).map((line) => {
+    const available = money(line.available);
+    const entryId = Number(line.entryId);
+    return {
+      voucherNumber: line.voucherNumber,
+      voucherType: line.voucherType,
+      entryId: Number.isFinite(entryId) ? entryId : 1,
+      available,
+      label: `${line.voucherNumber} (${available})`,
+    };
+  });
+
   const invoiceMap = new Map();
 
   for (const invoice of salesInvoices || []) {
-    if (
-      invoice.PostStatus !== true &&
-      invoice.PostStatus !== "true"
-    ) {
-      continue;
-    }
     const total = Number(invoice.TotalAmount) || 0;
     const received = Number(invoice.RecivedAmount) || 0;
     const remaining = money(
@@ -226,14 +215,25 @@ export const knockoffDataService = async (clientId) => {
     });
   }
 
-  const openings =
-    await adjustVoucherRepository.findOpenOpeningInvoicesByClient(clientId);
+  for (const invoice of distributorInvoices || []) {
+    const remaining = money(Number(invoice.Remaining) || 0);
+    if (remaining <= 0) continue;
+    const number = String(
+      invoice.DitributorInvoiceCode || invoice.DcNumber || "",
+    ).trim();
+    if (!number || invoiceMap.has(number)) continue;
+    invoiceMap.set(number, {
+      invoice: number,
+      remaining,
+      label: `${number} (${remaining})`,
+      source: "distributor",
+    });
+  }
+
   for (const opening of openings || []) {
     const rows = Array.isArray(opening.InvoiceData) ? opening.InvoiceData : [];
     rows.forEach((row) => {
-      if (idOf(row?.Client) !== String(clientId)) {
-        return;
-      }
+      if (idOf(row?.Client) !== want) return;
       const remaining = money(
         Number(row.RemaingAmount ?? row.RemainingAmount ?? 0),
       );
@@ -281,9 +281,11 @@ export const adjustVoucherService = async (data, userId) => {
       const lines = Array.isArray(voucher.VoucharData)
         ? voucher.VoucharData
         : [];
-      const lineIndex = lines.findIndex(
-        (item) => Number(item.id) === entryId,
-      );
+      // Prefer explicit line.id; legacy rows may omit id → fall back to 1-based index
+      let lineIndex = lines.findIndex((item) => Number(item.id) === entryId);
+      if (lineIndex < 0 && entryId >= 1 && entryId <= lines.length) {
+        lineIndex = entryId - 1;
+      }
       if (lineIndex < 0) {
         throw new AppError(
           HTTP_STATUS.NOT_FOUND,
@@ -310,49 +312,18 @@ export const adjustVoucherService = async (data, userId) => {
         );
       }
 
-      const opening =
-        await adjustVoucherRepository.findOpeningByInvoiceNumber(
-          invoice,
-          session,
-        );
-      if (opening) {
-        const applied = await applyOpeningInvoice({
-          opening,
-          invoiceNumber: invoice,
-          invoiceAmount: amount,
-          session,
-        });
-        if (!applied) {
-          throw new AppError(
-            HTTP_STATUS.NOT_FOUND,
-            labels.adjustVoucherInvoiceNotFound,
-          );
-        }
-      } else {
-        const salesInvoice =
-          await adjustVoucherRepository.findSalesInvoiceByNumber(
-            invoice,
-            session,
-          );
-        if (!salesInvoice) {
-          throw new AppError(
-            HTTP_STATUS.NOT_FOUND,
-            labels.adjustVoucherInvoiceNotFound,
-          );
-        }
-
-        await applySalesInvoice({
-          salesInvoice,
-          invoiceAmount: amount,
-          meta: {
-            VoucherNumber: voucher.VoucherNumber,
-            VoucherType: voucher.VoucherType,
-            VoucherDate: voucher.VoucherDate,
-            Ref: invoice,
-          },
-          session,
-        });
-      }
+      // Sales / distributor / opening invoices
+      await applyInvoiceKnockoff({
+        invoiceData: [{ Ref: invoice, amount }],
+        meta: {
+          VoucherNumber: voucher.VoucherNumber,
+          VoucherType: voucher.VoucherType,
+          VoucherDate: voucher.VoucherDate,
+          Ref: invoice,
+        },
+        reverse: false,
+        session,
+      });
 
       const plainLine = line.toObject?.() || { ...line };
       lines[lineIndex] = {
