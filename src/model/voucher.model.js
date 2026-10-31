@@ -124,6 +124,7 @@ voucherSchema.pre("validate", function balancedVoucharData() {
 });
 
 voucherSchema.index({ "VoucharData.Client": 1 });
+voucherSchema.index({ "VoucharData.Distrbutor": 1 });
 voucherSchema.index({ "VoucharData.ClientRef2": 1 });
 voucherSchema.index({ VoucherType: 1, VoucherDate: -1 });
 

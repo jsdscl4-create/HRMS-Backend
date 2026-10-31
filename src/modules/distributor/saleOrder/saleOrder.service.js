@@ -26,19 +26,8 @@ export const createSaleOrderService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
 
+  // Credit / aging is enforced on Process only — create stays open.
   const total = resolveTotalAmount(data);
-
-  if (dist.checkCredit === true) {
-    const credit = await checkCreditLimit(dist, total, data.OrderDate);
-    if (!credit.allowed) {
-      throw new AppError(HTTP_STATUS.FORBIDDEN, labels.creditLimitExceeded, {
-        reasons: credit.reasons,
-        pending: credit.pending,
-        daysUsed: credit.daysUsed,
-      });
-    }
-  }
-
   const session = await mongoose.startSession();
   try {
     let createdId;
@@ -112,6 +101,37 @@ export const updateSaleOrderStatusService = async (data) => {
     );
   }
 
+  // Process: block when credit limit OR overdue invoices (credit days) fail.
+  if (next === "Process") {
+    const distId =
+      existing.Distrbutor?._id ?? existing.Distrbutor ?? null;
+    const dist = distId
+      ? await saleOrderRepository.findDistributorById(distId)
+      : null;
+    if (!dist) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+    }
+    if (dist.checkCredit === true) {
+      const total =
+        Number(existing.TotalAmount) ||
+        sumOrderAmount(existing.OrderData);
+      const credit = await checkCreditLimit(
+        dist,
+        total,
+        existing.OrderDate,
+      );
+      if (!credit.allowed) {
+        throw new AppError(HTTP_STATUS.FORBIDDEN, labels.creditLimitExceeded, {
+          reasons: credit.reasons,
+          pending: credit.pending,
+          daysUsed: credit.daysUsed,
+          creditDays: credit.creditDays,
+          advance: credit.advance,
+        });
+      }
+    }
+  }
+
   await saleOrderRepository.updateStatus(data.saleOrderId, next);
   return saleOrderRepository.findDetailedById(data.saleOrderId);
 };
@@ -126,37 +146,23 @@ export const saleOrderCreditCheckService = async (data) => {
   const orderDate = data.OrderDate || new Date();
   const checkCredit = dist.checkCredit === true;
 
-  const base = {
+  // Always resolve advance/ledger so UI can show it even when checkCredit is off.
+  const credit = await checkCreditLimit(dist, orderAmount, orderDate);
+
+  return {
     checkCredit,
     City: dist.City || "",
     DistrbutorName: dist.DistrbutorName || "",
     DistrbutorSystemCode: dist.DistrbutorSystemCode || "",
-    creditLimit: Number(dist.CreditLimit) || 0,
-    creditDays: Number(dist.CreditDays) || 0,
-  };
-
-  if (!checkCredit) {
-    return {
-      ...base,
-      allowed: true,
-      reasons: [],
-      pending: 0,
-      daysUsed: 0,
-      remainingLimit: base.creditLimit,
-      agingRemaining: base.creditDays,
-      orderAmount,
-    };
-  }
-
-  const credit = await checkCreditLimit(dist, orderAmount, orderDate);
-  return {
-    ...base,
-    allowed: credit.allowed,
-    reasons: credit.reasons,
+    creditLimit: credit.creditLimit,
+    creditDays: credit.creditDays,
+    allowed: checkCredit ? credit.allowed : true,
+    reasons: checkCredit ? credit.reasons : [],
     pending: credit.pending,
     daysUsed: credit.daysUsed,
     remainingLimit: credit.remainingLimit,
     agingRemaining: credit.agingRemaining,
+    advance: credit.advance,
     orderAmount,
   };
 };

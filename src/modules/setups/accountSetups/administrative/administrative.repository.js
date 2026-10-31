@@ -1,3 +1,4 @@
+import { normalizeAdministrativeAccounts } from "../../../../utils/administrativeAccounts.js";
 import { Administrative } from "./administrative.model.js";
 
 const populateAccounts = (query) =>
@@ -42,7 +43,16 @@ export class AdministrativeRepository {
   }
 
   async findOne() {
-    return await populateAccounts(Administrative.findOne()).lean();
+    const raw = await Administrative.collection.findOne({});
+    if (!raw) return null;
+    const populated = await populateAccounts(
+      Administrative.findById(raw._id),
+    ).lean();
+    // Keep legacy Client/Vendor/… then map into customers/vendors/….
+    return normalizeAdministrativeAccounts({
+      ...raw,
+      ...(populated || {}),
+    });
   }
 
   async updateById(_id, data) {
