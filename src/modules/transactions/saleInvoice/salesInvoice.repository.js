@@ -108,18 +108,58 @@ export class SalesInvoiceRepository {
     ).lean();
   }
 
-  async findAll() {
+  listQuery() {
     // List omits SalesData line items — full populate makes the JSON
     // payload exceed V8's max string length (RangeError: Invalid string length).
     // Use findDetailedById / findDetailedByIds for full invoice + lines.
-    return await SalesInvoice.find({})
+    return SalesInvoice.find({})
       .select("-SalesData")
       .populate("Client", "code CutomerName ShopOwner")
       .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
       .populate("Store", "code StoreName")
       .populate("Location", "code LocationName")
       .populate("createdBy", "firstname")
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1 });
+  }
+
+  async findAll() {
+    return await this.listQuery().lean();
+  }
+
+  /** Offset page for /SalesInvoice table. page is 1-based. */
+  async findPage({ page = 1, limit = 25 } = {}) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+    const skip = (safePage - 1) * safeLimit;
+
+    const [total, data] = await Promise.all([
+      SalesInvoice.countDocuments({}),
+      this.listQuery().skip(skip).limit(safeLimit).lean(),
+    ]);
+
+    return {
+      data,
+      total,
+      page: safePage,
+      limit: safeLimit,
+    };
+  }
+
+  /**
+   * Thin rows for Post / Unpost / Remarks pickers.
+   * status: "draft" | "posted" | "all"
+   */
+  async findOptions(status = "all") {
+    const filter =
+      status === "draft"
+        ? { PostStatus: false }
+        : status === "posted"
+          ? { PostStatus: true }
+          : {};
+
+    return await SalesInvoice.find(filter)
+      .select("SalesInvoice PostStatus Remarks")
+      .sort({ SalesInvoice: 1 })
       .lean();
   }
 

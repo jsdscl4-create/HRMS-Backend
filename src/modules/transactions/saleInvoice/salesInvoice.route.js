@@ -8,8 +8,10 @@ import {
   bulkUnpostSalesInvoiceController,
   createSalesInvoiceController,
   postSalesInvoiceController,
+  salesInvoiceByIdsController,
   salesInvoiceDetailController,
   salesInvoiceListController,
+  salesInvoiceOptionsController,
   unpostSalesInvoiceController,
   updateSalesInvoiceController,
 } from "./salesInvoice.controller.js";
@@ -20,6 +22,7 @@ import {
   bulkUnpostSalesInvoiceSchema,
   createSalesInvoiceSchema,
   postSalesInvoiceSchema,
+  salesInvoiceByIdsSchema,
   unpostSalesInvoiceSchema,
   updateSalesInvoiceSchema,
 } from "./salesInvoice.validation.js";
@@ -83,6 +86,19 @@ salesInvoiceRoutes.patch(
 );
 
 salesInvoiceRoutes.get("/list", authMiddleware, salesInvoiceListController);
+
+salesInvoiceRoutes.get(
+  "/options",
+  authMiddleware,
+  salesInvoiceOptionsController,
+);
+
+salesInvoiceRoutes.post(
+  "/by-ids",
+  authMiddleware,
+  validationPipe(salesInvoiceByIdsSchema),
+  salesInvoiceByIdsController,
+);
 
 salesInvoiceRoutes.get(
   "/:salesInvoiceId",

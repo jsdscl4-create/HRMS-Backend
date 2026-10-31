@@ -328,8 +328,39 @@ export const updateSalesInvoiceService = async (data) => {
   }
 };
 
-export const salesInvoiceListService = async () => {
-  return await salesInvoiceRepository.findAll();
+export const salesInvoiceListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  // No page/limit → full list (payment receipt, JV, adjust, etc.)
+  if (!hasPaging) {
+    return await salesInvoiceRepository.findAll();
+  }
+
+  return await salesInvoiceRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+  });
+};
+
+export const salesInvoiceOptionsService = async (query = {}) => {
+  const status = String(query.status || "all").trim().toLowerCase();
+  const allowed = new Set(["draft", "posted", "all"]);
+  return await salesInvoiceRepository.findOptions(
+    allowed.has(status) ? status : "all",
+  );
+};
+
+export const salesInvoiceByIdsService = async (ids) => {
+  const list = Array.isArray(ids) ? ids : [];
+  return await salesInvoiceRepository.findDetailedByIds(list);
 };
 
 export const salesInvoiceDetailService = async (salesInvoiceId) => {

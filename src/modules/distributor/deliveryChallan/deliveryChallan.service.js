@@ -263,8 +263,27 @@ export const createDeliveryChallanService = async (data, userId) => {
   }
 };
 
-export const deliveryChallanListService = async () =>
-  deliveryChallanRepository.findAll();
+export const deliveryChallanListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  // No page/limit → full list (sale invoice form needs DCData)
+  if (!hasPaging) {
+    return await deliveryChallanRepository.findAll();
+  }
+
+  return await deliveryChallanRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+  });
+};
 
 export const deliveryChallanDetailService = async (deliveryChallanId) => {
   const doc =
