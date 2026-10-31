@@ -11,24 +11,56 @@ import { Distributor } from "../../setups/distributorSetups/distributor/distribu
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { SalesInvoiceReturn } from "./saleInvoiceReturn.model.js";
 
+const PRODUCT_POPULATE =
+  "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate";
+
 const withDetails = (query) =>
   query
     .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
     .populate("Store", "code StoreName")
     .populate("Location", "code LocationName")
-    .populate(
-      "SalesData.product",
-      "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
-    )
+    .populate("SalesData.product", PRODUCT_POPULATE)
+    .populate("SalesReturnData.product", PRODUCT_POPULATE)
     .populate("createdBy", "firstname");
 
-const clientIdOf = (value) => {
-  if (!value) return "";
-  if (typeof value === "object" && value._id != null) return String(value._id);
-  return String(value);
+/** Legacy rows use SalesReturnData; API/UI expect SalesData. */
+const normalizeSalesLines = (docs) => {
+  const list = Array.isArray(docs) ? docs : docs ? [docs] : [];
+  list.forEach((doc) => {
+    if (!doc) return;
+    const hasSalesData =
+      Array.isArray(doc.SalesData) && doc.SalesData.length > 0;
+    if (hasSalesData) return;
+    if (Array.isArray(doc.SalesReturnData) && doc.SalesReturnData.length > 0) {
+      doc.SalesData = doc.SalesReturnData;
+    }
+  });
+  return Array.isArray(docs) ? list : list[0];
 };
 
-/** Attach Customer or Distributor doc onto Client */
+const clientIdOf = (value) => {
+  if (value == null || value === "") return "";
+  if (typeof value === "object") {
+    if (value.$oid) return String(value.$oid);
+    if (value._id != null && value._id !== value) return clientIdOf(value._id);
+    if (typeof value.toHexString === "function") return value.toHexString();
+  }
+  const text = String(value).trim();
+  return text === "[object Object]" ? "" : text;
+};
+
+const hasPartyName = (party) =>
+  Boolean(
+    party &&
+      typeof party === "object" &&
+      (party.DistrbutorName ||
+        party.CutomerName ||
+        party.CustomerName ||
+        party.code ||
+        party.DistrbutorSystemCode),
+  );
+
+/** Attach Customer or Distributor doc onto Client (for display; ignore softDelete). */
 const hydrateClients = async (docs) => {
   const list = Array.isArray(docs) ? docs : docs ? [docs] : [];
   const ids = [
@@ -38,25 +70,55 @@ const hydrateClients = async (docs) => {
 
   const objectIds = toObjectIds(ids);
   if (!objectIds.length) return docs;
+  const idFilter = objectIdIn(objectIds);
+  if (!idFilter) return docs;
+
+  // No softDelete filter: view must still show party name for old / soft-deleted rows.
   const [customers, distributors] = await Promise.all([
-    Customer.find({
-      _id: objectIdIn(objectIds) ?? undefined,
-      softDelete: false,
-    })
-      .select("code CutomerName ShopOwner")
+    Customer.find({ _id: idFilter })
+      .select("code CutomerName CustomerName ShopOwner")
       .lean(),
-    Distributor.find({ _id: objectIdIn(objectIds) ?? undefined })
+    Distributor.find({ _id: idFilter })
       .select("DistrbutorSystemCode DistrbutorName City")
       .lean(),
   ]);
 
-  const map = new Map();
-  customers.forEach((row) => map.set(String(row._id), row));
-  distributors.forEach((row) => map.set(String(row._id), row));
+  const customerMap = new Map();
+  customers.forEach((row) => {
+    const key = String(row._id).toLowerCase();
+    customerMap.set(key, row);
+  });
+  const distributorMap = new Map();
+  distributors.forEach((row) => {
+    const key = String(row._id).toLowerCase();
+    distributorMap.set(key, row);
+  });
 
   list.forEach((doc) => {
-    const id = clientIdOf(doc?.Client);
-    if (id && map.has(id)) doc.Client = map.get(id);
+    if (hasPartyName(doc?.Client)) return;
+    const id = clientIdOf(doc?.Client).toLowerCase();
+    if (!id) return;
+
+    const preferDistributor =
+      doc?.isDistributor === true ||
+      doc?.isDistributor === "true" ||
+      doc?.ClientModel === REFS.distributor;
+
+    if (preferDistributor && distributorMap.has(id)) {
+      doc.Client = distributorMap.get(id);
+      return;
+    }
+    if (!preferDistributor && customerMap.has(id)) {
+      doc.Client = customerMap.get(id);
+      return;
+    }
+    if (distributorMap.has(id)) {
+      doc.Client = distributorMap.get(id);
+      return;
+    }
+    if (customerMap.has(id)) {
+      doc.Client = customerMap.get(id);
+    }
   });
 
   return Array.isArray(docs) ? list : list[0];
@@ -76,7 +138,18 @@ export class SalesInvoiceReturnRepository {
   }
 
   async findById(_id, session) {
-    return await SalesInvoiceReturn.findById(_id).session(session ?? null);
+    const doc = await SalesInvoiceReturn.findById(_id).session(
+      session ?? null,
+    );
+    if (
+      doc &&
+      !(Array.isArray(doc.SalesData) && doc.SalesData.length) &&
+      Array.isArray(doc.SalesReturnData) &&
+      doc.SalesReturnData.length
+    ) {
+      doc.SalesData = doc.SalesReturnData;
+    }
+    return doc;
   }
 
   async updateById(_id, data, session) {
@@ -212,7 +285,7 @@ export class SalesInvoiceReturnRepository {
 
   async findDetailedById(_id) {
     const doc = await withDetails(SalesInvoiceReturn.findById(_id)).lean();
-    return hydrateClients(doc);
+    return hydrateClients(normalizeSalesLines(doc));
   }
 
   async findDetailedByIds(ids) {
@@ -221,14 +294,14 @@ export class SalesInvoiceReturnRepository {
         _id: objectIdIn(ids) ?? undefined,
       }).sort({ createdAt: -1 }),
     ).lean();
-    return hydrateClients(docs);
+    return hydrateClients(normalizeSalesLines(docs));
   }
 
   async findAll() {
     const docs = await withDetails(
       SalesInvoiceReturn.find({}).sort({ createdAt: -1 }),
     ).lean();
-    return hydrateClients(docs);
+    return hydrateClients(normalizeSalesLines(docs));
   }
 
   async findProductsByIds(ids) {
