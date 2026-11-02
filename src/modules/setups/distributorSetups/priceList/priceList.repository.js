@@ -5,13 +5,15 @@ import { PriceList } from "./priceList.model.js";
 
 const objectIdHex = /^[a-fA-F0-9]{24}$/;
 
+const lineProductId = (row) => idOf(row?.Product ?? row?.product);
+
 const hydrateProducts = async (records) => {
   const list = (Array.isArray(records) ? records : [records]).filter(Boolean);
   const ids = [
     ...new Set(
       list.flatMap((record) =>
         (record.PriceListData || [])
-          .map((row) => idOf(row.Product))
+          .map((row) => lineProductId(row))
           .filter((id) => objectIdHex.test(id)),
       ),
     ),
@@ -25,10 +27,15 @@ const hydrateProducts = async (records) => {
 
   const attach = (record) => ({
     ...record,
-    PriceListData: (record.PriceListData || []).map((row) => ({
-      ...row,
-      Product: productMap.get(idOf(row.Product)) || row.Product || null,
-    })),
+    PriceListData: (record.PriceListData || []).map((row) => {
+      const productId = lineProductId(row);
+      const product =
+        productMap.get(productId) || row.Product || row.product || null;
+      return {
+        ...row,
+        Product: product,
+      };
+    }),
   });
 
   return Array.isArray(records) ? list.map(attach) : attach(list[0]);
