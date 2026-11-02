@@ -83,6 +83,40 @@ export class DistributorSaleInvoiceRepository {
     ).lean();
   }
 
+  /** Lightweight list rows (InvoiceData kept for length; no product populate). */
+  listQuery() {
+    return DistrbutorInvoice.find({})
+      .select(
+        "InvoiceDate DitributorInvoiceCode DcNumber Store Distrbutor PostStatus InvoiceData createdAt",
+      )
+      .populate(
+        "Distrbutor",
+        "DistrbutorSystemCode DistrbutorName City CreditLimit CreditDays PriceList",
+      )
+      .populate("Store", "code StoreName")
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 });
+  }
+
+  /** Offset page; page is 1-based. */
+  async findPage({ page = 1, limit = 25 } = {}) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+    const skip = (safePage - 1) * safeLimit;
+
+    const [total, data] = await Promise.all([
+      DistrbutorInvoice.countDocuments({}),
+      this.listQuery().skip(skip).limit(safeLimit).lean(),
+    ]);
+
+    return {
+      data,
+      total,
+      page: safePage,
+      limit: safeLimit,
+    };
+  }
+
   async findLedgerByDistributor(distributorId) {
     const distId = String(distributorId);
     const vouchers = await Voucher.find({

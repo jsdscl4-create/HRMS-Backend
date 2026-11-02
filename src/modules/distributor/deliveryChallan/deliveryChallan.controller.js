@@ -20,12 +20,23 @@ export const createDeliveryChallanController = catchAsync(async (req, res) => {
   });
 });
 
-export const deliveryChallanListController = catchAsync(async (_req, res) => {
-  const data = await deliveryChallanListService();
+export const deliveryChallanListController = catchAsync(async (req, res) => {
+  const result = await deliveryChallanListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.deliveryChallanFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.deliveryChallanFetchedSuccessfully,
-    data,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
   });
 });
 

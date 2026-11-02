@@ -25,12 +25,23 @@ export const createDistributorSaleInvoiceController = catchAsync(
 );
 
 export const distributorSaleInvoiceListController = catchAsync(
-  async (_req, res) => {
-    const data = await distributorSaleInvoiceListService();
+  async (req, res) => {
+    const result = await distributorSaleInvoiceListService(req.query || {});
+    if (Array.isArray(result)) {
+      sendResponse(res, HTTP_STATUS.OK, {
+        success: true,
+        message: labels.distributorSaleInvoiceFetchedSuccessfully,
+        data: result,
+      });
+      return;
+    }
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
       message: labels.distributorSaleInvoiceFetchedSuccessfully,
-      data,
+      data: result.data,
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
     });
   },
 );

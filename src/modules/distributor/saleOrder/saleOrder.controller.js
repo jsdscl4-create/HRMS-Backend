@@ -19,12 +19,23 @@ export const createSaleOrderController = catchAsync(async (req, res) => {
   });
 });
 
-export const saleOrderListController = catchAsync(async (_req, res) => {
-  const data = await saleOrderListService();
+export const saleOrderListController = catchAsync(async (req, res) => {
+  const result = await saleOrderListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.saleOrderFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.saleOrderFetchedSuccessfully,
-    data,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
   });
 });
 

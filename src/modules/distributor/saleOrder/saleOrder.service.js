@@ -68,7 +68,27 @@ export const createSaleOrderService = async (data, userId) => {
   }
 };
 
-export const saleOrderListService = async () => saleOrderRepository.findAll();
+export const saleOrderListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  // No page/limit → full list (order management needs OrderData)
+  if (!hasPaging) {
+    return await saleOrderRepository.findAll();
+  }
+
+  return await saleOrderRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+  });
+};
 
 export const saleOrderDetailService = async (saleOrderId) => {
   const doc = await saleOrderRepository.findDetailedById(saleOrderId);

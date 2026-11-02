@@ -9,8 +9,10 @@ import {
   bulkUnpostSalesInvoiceService,
   createSalesInvoiceService,
   postSalesInvoiceService,
+  salesInvoiceByIdsService,
   salesInvoiceDetailService,
   salesInvoiceListService,
+  salesInvoiceOptionsService,
   unpostSalesInvoiceService,
   updateSalesInvoiceService,
 } from "./salesInvoice.service.js";
@@ -78,8 +80,37 @@ export const bulkUnpostSalesInvoiceController = catchAsync(async (req, res) => {
   });
 });
 
-export const salesInvoiceListController = catchAsync(async (_req, res) => {
-  const data = await salesInvoiceListService();
+export const salesInvoiceListController = catchAsync(async (req, res) => {
+  const result = await salesInvoiceListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.salesInvoiceFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.salesInvoiceFetchedSuccessfully,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
+  });
+});
+
+export const salesInvoiceOptionsController = catchAsync(async (req, res) => {
+  const data = await salesInvoiceOptionsService(req.query || {});
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.salesInvoiceFetchedSuccessfully,
+    data,
+  });
+});
+
+export const salesInvoiceByIdsController = catchAsync(async (req, res) => {
+  const data = await salesInvoiceByIdsService(req.body?.salesInvoiceIds);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.salesInvoiceFetchedSuccessfully,

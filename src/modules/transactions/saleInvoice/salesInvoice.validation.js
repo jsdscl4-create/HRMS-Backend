@@ -148,3 +148,13 @@ export const addSalesInvoiceRemarksSchema = z
       .min(1, "Remarks is required!"),
   })
   .strict();
+
+export const salesInvoiceByIdsSchema = z
+  .object({
+    salesInvoiceIds: z
+      .array(objectId("Sales invoice id"), {
+        message: "salesInvoiceIds is required!",
+      })
+      .min(1, "salesInvoiceIds is required!"),
+  })
+  .strict();
