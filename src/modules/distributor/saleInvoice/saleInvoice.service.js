@@ -355,8 +355,27 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
   }
 };
 
-export const distributorSaleInvoiceListService = async () =>
-  repository.findAll();
+export const distributorSaleInvoiceListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  // No page/limit → full list (payment receipt picker, etc.)
+  if (!hasPaging) {
+    return await repository.findAll();
+  }
+
+  return await repository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+  });
+};
 
 export const distributorSaleInvoiceDetailService = async (invoiceId) => {
   const doc = await repository.findDetailedById(invoiceId);
