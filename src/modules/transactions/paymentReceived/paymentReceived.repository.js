@@ -54,6 +54,40 @@ export class PaymentReceivedRepository {
     ).lean();
   }
 
+  listFilter(forDis) {
+    const value = String(forDis || "").trim().toLowerCase();
+    if (value === "yes") return { forDis: "Yes" };
+    if (value === "no") return { forDis: "No" };
+    return {};
+  }
+
+  /** Lightweight list (keep ReciptData for debit/credit totals). */
+  listQuery(forDis) {
+    return withDetails(
+      PaymentReceived.find(this.listFilter(forDis)).sort({ createdAt: -1 }),
+    );
+  }
+
+  /** Offset page; page is 1-based. Optional forDis: Yes|No. */
+  async findPage({ page = 1, limit = 25, forDis } = {}) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+    const skip = (safePage - 1) * safeLimit;
+    const filter = this.listFilter(forDis);
+
+    const [total, data] = await Promise.all([
+      PaymentReceived.countDocuments(filter),
+      this.listQuery(forDis).skip(skip).limit(safeLimit).lean(),
+    ]);
+
+    return {
+      data,
+      total,
+      page: safePage,
+      limit: safeLimit,
+    };
+  }
+
   async findUserCloseMonths(userId) {
     const user = await UserModel.findById(userId)
       .select("userCloseMonth")

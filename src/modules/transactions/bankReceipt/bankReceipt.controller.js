@@ -27,12 +27,23 @@ export const updateBankReceiptController = catchAsync(async (req, res) => {
   });
 });
 
-export const bankReceiptListController = catchAsync(async (_req, res) => {
-  const data = await bankReceiptListService();
+export const bankReceiptListController = catchAsync(async (req, res) => {
+  const result = await bankReceiptListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.bankReceiptFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.bankReceiptFetchedSuccessfully,
-    data,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
   });
 });
 
