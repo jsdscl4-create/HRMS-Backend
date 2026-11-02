@@ -68,8 +68,8 @@ export const lineProductId = (arr) => ({
 });
 
 /**
- * Prefer primary qty field; else totalBoxes / box / BOX (legacy lines).
- * DC → DeliveredBox; purchase return → box.
+ * Prefer primary qty when > 0; else totalBox / totalBoxes / DeliveredBox / box / BOX.
+ * Sales/purchase return legacy lines often keep qty in totalBox while box is 0.
  */
 export const lineQty = (arr, primary) => ({
   $let: {
@@ -82,23 +82,31 @@ export const lineQty = (arr, primary) => ({
           onNull: null,
         },
       },
+      totalBox: toDouble(`$${arr}.totalBox`),
+      totalBoxes: toDouble(`$${arr}.totalBoxes`),
+      delivered: toDouble(`$${arr}.DeliveredBox`),
       box: toDouble(`$${arr}.box`),
       boxAlt: toDouble(`$${arr}.BOX`),
-      totalBoxes: toDouble(`$${arr}.totalBoxes`),
     },
     in: {
       $cond: [
-        { $and: [{ $ne: ["$$primary", null] }, { $ne: ["$$primary", 0] }] },
+        { $and: [{ $ne: ["$$primary", null] }, { $gt: ["$$primary", 0] }] },
         "$$primary",
         {
           $cond: [
-            { $ne: ["$$primary", null] },
-            "$$primary",
+            { $gt: ["$$totalBox", 0] },
+            "$$totalBox",
             {
               $cond: [
                 { $gt: ["$$totalBoxes", 0] },
                 "$$totalBoxes",
-                { $add: ["$$box", "$$boxAlt"] },
+                {
+                  $cond: [
+                    { $gt: ["$$delivered", 0] },
+                    "$$delivered",
+                    { $add: ["$$box", "$$boxAlt"] },
+                  ],
+                },
               ],
             },
           ],
@@ -108,25 +116,71 @@ export const lineQty = (arr, primary) => ({
   },
 });
 
-/** Match → unwind → group by product. Returns [{ _id, qty }]. */
-export const sumByProduct = (Model, { match, arr, qtyField }) => {
-  if (!match) return Promise.resolve([]);
-  return Model.collection
-    .aggregate(
-      [
-        { $match: match },
-        { $unwind: `$${arr}` },
-        {
-          $group: {
-            _id: lineProductId(arr),
-            qty: { $sum: lineQty(arr, qtyField) },
+/** Prefer primary line array when non-empty; else legacy alternate array. */
+const lineArrayExpr = (arr, arrAlt) => {
+  if (!arrAlt) return { $ifNull: [`$${arr}`, []] };
+  return {
+    $let: {
+      vars: {
+        primary: { $ifNull: [`$${arr}`, []] },
+        alternate: { $ifNull: [`$${arrAlt}`, []] },
+      },
+      in: {
+        $cond: [
+          {
+            $gt: [
+              {
+                $size: {
+                  $cond: [{ $isArray: "$$primary" }, "$$primary", []],
+                },
+              },
+              0,
+            ],
           },
-        },
-        { $match: { _id: { $nin: ["", null] } } },
-      ],
-      { allowDiskUse: true },
-    )
-    .toArray();
+          "$$primary",
+          "$$alternate",
+        ],
+      },
+    },
+  };
+};
+
+/**
+ * Match → unwind → group by product. Returns [{ _id, qty }].
+ * Optional arrAlt covers legacy docs (SalesReturnData vs SalesData).
+ * Optional lineMatch filters unwound lines (e.g. Condition: Fresh).
+ */
+export const sumByProduct = (
+  Model,
+  { match, arr, arrAlt, qtyField, lineMatch },
+) => {
+  if (!match) return Promise.resolve([]);
+  const linePath = "__stockFlowLines";
+  const pipeline = [
+    { $match: match },
+    { $addFields: { [linePath]: lineArrayExpr(arr, arrAlt) } },
+    { $unwind: `$${linePath}` },
+  ];
+
+  if (lineMatch && typeof lineMatch === "object") {
+    const remapped = {};
+    for (const [key, value] of Object.entries(lineMatch)) {
+      remapped[`${linePath}.${key}`] = value;
+    }
+    pipeline.push({ $match: remapped });
+  }
+
+  pipeline.push(
+    {
+      $group: {
+        _id: lineProductId(linePath),
+        qty: { $sum: lineQty(linePath, qtyField) },
+      },
+    },
+    { $match: { _id: { $nin: ["", null] } } },
+  );
+
+  return Model.collection.aggregate(pipeline, { allowDiskUse: true }).toArray();
 };
 
 export const sumAdjByProduct = (Model, match) => {
@@ -273,20 +327,27 @@ export const collectMapIds = (...maps) => {
 };
 
 /**
- * Exact old StockFlowReportPopup final math → HRMS table row shape.
- * opening = yearOpening + main BEFORE + openingNet(window CURRENT)
- * period  = main CURRENT − window CURRENT
- * remaining = yearOpening + main BEFORE + main CURRENT ± adj(main CURRENT)
+ * Stock continuity (month N ending === month N+1 opening):
+ * opening = yearOpening + BEFORE + openingWindow(movements ± adj)
+ *   → prior adj is baked into openingBoxes (not shown in ADJ columns)
+ * period  = main CURRENT − openingWindow CURRENT (same for ADJ cols)
+ * remaining = yearOpening + BEFORE + main CURRENT ± adj(main CURRENT)
  */
 export const buildStockFlowRows = (mainMap, openMap, productMap) => {
   const reportValue = (mainVal, openVal) => asNum(mainVal) - asNum(openVal);
   const rows = [];
+
+  // Ensure every opening-window product appears even if main fold missed it
+  for (const productId of openMap.keys()) {
+    ensureStockFlowAcc(mainMap, productId);
+  }
 
   for (const item of mainMap.values()) {
     const productId = item.productId;
     const product = productMap.get(productId);
     const openingItem = openMap.get(productId);
 
+    // Stock as of day before report start (prior adj baked in — not shown as ADJ cols)
     const openingNet = openingItem
       ? asNum(openingItem.purchasedBoxes) +
         asNum(openingItem.totalRCBox) +
@@ -296,7 +357,9 @@ export const buildStockFlowRows = (mainMap, openMap, productMap) => {
         asNum(openingItem.totalOutBoxes) -
         asNum(openingItem.totalBoxesReplacementFrom) -
         asNum(openingItem.totalDCBox) -
-        asNum(openingItem.soldBoxes)
+        asNum(openingItem.soldBoxes) -
+        asNum(openingItem.totalAdjustmentLessBox) +
+        asNum(openingItem.totalAdjustmentAddBox)
       : 0;
 
     const openingBoxes =
@@ -339,6 +402,15 @@ export const buildStockFlowRows = (mainMap, openMap, productMap) => {
       item.totalBoxesReplacementFrom,
       openingItem?.totalBoxesReplacementFrom,
     );
+    // ADJ cols = this report range only (main FY→dateTo minus opening-window)
+    const adjLess = reportValue(
+      item.totalAdjustmentLessBox,
+      openingItem?.totalAdjustmentLessBox,
+    );
+    const adjAdd = reportValue(
+      item.totalAdjustmentAddBox,
+      openingItem?.totalAdjustmentAddBox,
+    );
 
     const remainingBoxes =
       asNum(item.TotalopenigQty) +
@@ -368,8 +440,6 @@ export const buildStockFlowRows = (mainMap, openMap, productMap) => {
     const pcsForUnit = asNum(product?.PcsinBox) || 0;
     const tpSale = asNum(product?.TPSale);
     const retailPrice = asNum(product?.RetailPrice);
-    const adjLess = asNum(item.totalAdjustmentLessBox);
-    const adjAdd = asNum(item.totalAdjustmentAddBox);
 
     const remainingValue = Number((tpSale * remainingBoxes).toFixed(2));
     const remainingValueWithGst = Number(

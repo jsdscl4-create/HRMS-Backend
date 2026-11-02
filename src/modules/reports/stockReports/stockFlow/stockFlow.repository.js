@@ -152,28 +152,32 @@ export const StockFlowRepository = {
         qtyField: "DeliveredBox",
       }),
       sumByProduct(SalesInvoiceReturn, {
-        match: match("SalesInvoiceReturnDate", true, {
-          PostStatus: { $ne: false },
-        }),
+        // Only posted sales returns (same rule as sales invoice / purchase return).
+        match: match("SalesInvoiceReturnDate", true, posted),
+        // New writes → SalesData; legacy DB docs only have SalesReturnData.
         arr: "SalesData",
+        arrAlt: "SalesReturnData",
         qtyField: "totalBox",
       }),
       sumByProduct(SalesInvoiceReturn, {
-        match: match("SalesInvoiceReturnDate", false, {
-          PostStatus: { $ne: false },
-        }),
+        match: match("SalesInvoiceReturnDate", false, posted),
         arr: "SalesData",
+        arrAlt: "SalesReturnData",
         qtyField: "totalBox",
       }),
       sumByProduct(PurchaseReturn, {
+        // Only posted purchase returns.
         match: match("PurchaseReturnDate", true, posted),
         arr: "PurchaseReturnData",
-        qtyField: "box",
+        qtyField: "totalBox",
+        // Stock flow counts only Fresh purchase-return lines (not Damage).
+        lineMatch: { Condition: { $regex: /^fresh$/i } },
       }),
       sumByProduct(PurchaseReturn, {
         match: match("PurchaseReturnDate", false, posted),
         arr: "PurchaseReturnData",
-        qtyField: "box",
+        qtyField: "totalBox",
+        lineMatch: { Condition: { $regex: /^fresh$/i } },
       }),
       sumByProduct(InventoryTransferIn, {
         match: match(
@@ -252,4 +256,5 @@ export const StockFlowRepository = {
       adjCurrent,
     };
   },
+
 };
