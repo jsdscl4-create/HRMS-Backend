@@ -44,9 +44,15 @@ const InvoiceItemSchema = new Schema(
     specialdiscount: num,
     ClaimableSpecialTO: num,
     UnClaimableSpecialTO: num,
+    IsSchemeRS: { type: Boolean, default: false },
+    isSchemeBox: { type: Boolean, default: false },
+    schemeBox: num,
+    onBox: num,
+    Scheme: num,
+    FreeBox: num,
     netAmount: num,
   },
-  { _id: false },
+  { _id: false, strict: false },
 );
 
 const DistrbutorInvoiceSchema = new Schema(

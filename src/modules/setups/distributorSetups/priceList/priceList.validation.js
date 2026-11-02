@@ -25,7 +25,11 @@ const priceListLineSchema = z
       .string({ message: "SchemeEndDate is required!" })
       .trim()
       .min(1, "SchemeEndDate is required!"),
+    IsSchemeRS: z.coerce.boolean().optional().default(false),
     Scheme: z.coerce.number({ message: "Scheme is required!" }),
+    isSchemeBox: z.coerce.boolean().optional().default(false),
+    schemeBox: z.coerce.number().optional().default(0),
+    onBox: z.coerce.number().optional().default(0),
     "Discount%": z.coerce.number({ message: "Discount% is required!" }),
     Net: z.coerce.number({ message: "Net is required!" }),
   })
