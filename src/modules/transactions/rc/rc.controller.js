@@ -36,11 +36,22 @@ export const unpostRcController = catchAsync(async (req, res) => {
   });
 });
 
-export const rcListController = catchAsync(async (_req, res) => {
-  const data = await rcListService();
+export const rcListController = catchAsync(async (req, res) => {
+  const result = await rcListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.rcFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.rcFetchedSuccessfully,
-    data,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
   });
 });

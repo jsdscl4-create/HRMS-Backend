@@ -212,8 +212,26 @@ export const updateRcService = async (data, userId) => {
   }
 };
 
-export const rcListService = async () => {
-  return await rcRepository.findAll();
+export const rcListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  // No page/limit → full list (purchase invoice / RC form pickers)
+  if (!hasPaging) {
+    return await rcRepository.findAll();
+  }
+
+  return await rcRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+  });
 };
 
 export const unpostRcService = async (data) => {
