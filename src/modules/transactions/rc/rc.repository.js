@@ -50,6 +50,38 @@ export class RcRepository {
     return await this.withDetails(Rc.find({}).sort({ createdAt: -1 })).lean();
   }
 
+  /** Lightweight list rows (RcData kept for length; no product populate). */
+  listQuery() {
+    return Rc.find({})
+      .select(
+        "RcDate RcCode SalesFlowRef Vendor Store Location PostStatus RcData createdAt",
+      )
+      .populate("Vendor", "code VendorName")
+      .populate("Store", "code StoreName")
+      .populate("Location", "code LocationName")
+      .populate("createBy", "firstname")
+      .sort({ createdAt: -1 });
+  }
+
+  /** Offset page; page is 1-based. */
+  async findPage({ page = 1, limit = 25 } = {}) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+    const skip = (safePage - 1) * safeLimit;
+
+    const [total, data] = await Promise.all([
+      Rc.countDocuments({}),
+      this.listQuery().skip(skip).limit(safeLimit).lean(),
+    ]);
+
+    return {
+      data,
+      total,
+      page: safePage,
+      limit: safeLimit,
+    };
+  }
+
   async findProductsByIds(ids) {
     const idFilter = objectIdIn(ids);
     if (!idFilter) return [];
