@@ -16,15 +16,27 @@ import { OpeningInventory } from "../../../setups/openings/openingInventory/open
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
 import {
-  periodFilter,
   siteFilter,
   sumAdjByProduct,
   sumByProduct,
 } from "../../../../utils/stockFlow.js";
 
 const posted = { PostStatus: true };
-const dcNotFalse = {
+/** Old stock-flow default: Post (truthy). */
+const postedOrTruthy = {
   PostStatus: { $nin: [false, "false", "False", "FALSE"] },
+};
+/** Old StockFlowReportControllar DC post filter. */
+const dcNotFalse = {
+  PostStatus: { $ne: "False" },
+};
+/** Old UI default damage=Fresh → header Condition !== "Damage". */
+const salesReturnFresh = { Condition: { $ne: "Damage" } };
+
+/** Inclusive YYYY-MM-DD range on a date field. */
+const dateRange = (dateField, from, to) => {
+  if (!from || !to || from > to) return null;
+  return { [dateField]: { $gte: from, $lte: to } };
 };
 
 export const StockFlowRepository = {
@@ -68,188 +80,151 @@ export const StockFlowRepository = {
   },
 
   /**
-   * Compact before/current aggregates for one report window
-   * (dateFrom is the split point; openingFrom bounds BEFORE).
+   * One date-bucket load — matches old StockFlowReportControllar pre/open/period.
+   * `bucket`: "pre" | "open" | "period" (replacement / transfer-in status rules differ for pre).
    */
-  loadAggregates: async (location, store, dateFrom, dateTo, openingFrom) => {
-    const site = siteFilter(location, store);
-    const siteIn = siteFilter(location, store, "LocationTo", "StoreTo");
-    const siteOut = siteFilter(location, store, "LocationFrom", "StoreFrom");
-
-    const match = (dateField, before, extra = {}, siteOverride = site) => {
-      if (!siteOverride) return null;
+  loadRangeAggregates: async (location, stores, from, to, bucket = "period") => {
+    if (!from || !to || from > to) {
       return {
-        ...siteOverride,
-        ...extra,
-        ...periodFilter(dateField, dateFrom, dateTo, before, openingFrom),
+        purchase: [],
+        rc: [],
+        sale: [],
+        dc: [],
+        salesReturn: [],
+        purchaseReturn: [],
+        transferIn: [],
+        transferOut: [],
+        replacement: [],
+        adj: [],
       };
-    };
+    }
+
+    const site = siteFilter(location, stores);
+    const siteIn = siteFilter(location, stores, "LocationTo", "StoreTo");
+    const siteOut = siteFilter(location, stores, "LocationFrom", "StoreFrom");
+    if (!site) {
+      return {
+        purchase: [],
+        rc: [],
+        sale: [],
+        dc: [],
+        salesReturn: [],
+        purchaseReturn: [],
+        transferIn: [],
+        transferOut: [],
+        replacement: [],
+        adj: [],
+      };
+    }
+
+    const range = (dateField, siteOverride = site, extra = {}) => ({
+      ...siteOverride,
+      ...extra,
+      ...dateRange(dateField, from, to),
+    });
+
+    // Old: transfer-in pre uses PostStatus === "Received"; open/period use not-false.
+    const transferInStatus =
+      bucket === "pre"
+        ? { PostStatus: "Received" }
+        : {
+            PostStatus: {
+              $nin: [false, "false", "False", "FALSE"],
+            },
+          };
+
+    // Old: replacement pre uses totalBoxesTo; open/period use totalBoxesFrom.
+    const replacementQty =
+      bucket === "pre" ? "totalBoxesTo" : "totalBoxesFrom";
 
     const [
-      purchaseBefore,
-      purchaseCurrent,
-      rcBefore,
-      rcCurrent,
-      saleBefore,
-      saleCurrent,
-      dcBefore,
-      dcCurrent,
-      returnBefore,
-      returnCurrent,
-      purchaseReturnBefore,
-      purchaseReturnCurrent,
-      transferInBefore,
-      transferInCurrent,
-      transferOutBefore,
-      transferOutCurrent,
-      replacementBefore,
-      replacementCurrent,
-      adjBefore,
-      adjCurrent,
+      purchase,
+      rc,
+      sale,
+      dc,
+      salesReturn,
+      purchaseReturn,
+      transferIn,
+      transferOut,
+      replacement,
+      adj,
     ] = await Promise.all([
+      // Old purchase: no PostStatus filter
       sumByProduct(PurchaseInvoice, {
-        match: match("PurchaseInvoiceDate", true),
-        arr: "PurchaseData",
-        qtyField: "totalBox",
-      }),
-      sumByProduct(PurchaseInvoice, {
-        match: match("PurchaseInvoiceDate", false),
+        match: range("PurchaseInvoiceDate"),
         arr: "PurchaseData",
         qtyField: "totalBox",
       }),
       sumByProduct(Rc, {
-        match: match("RcDate", true, {
-          PostStatus: { $in: [true, "true", "True"] },
-        }),
-        arr: "RcData",
-        qtyField: "totalBox",
-      }),
-      sumByProduct(Rc, {
-        match: match("RcDate", false, {
+        match: range("RcDate", site, {
           PostStatus: { $in: [true, "true", "True"] },
         }),
         arr: "RcData",
         qtyField: "totalBox",
       }),
       sumByProduct(SalesInvoice, {
-        match: match("SalesInvoiceDate", true, posted),
-        arr: "SalesData",
-        qtyField: "totalBox",
-      }),
-      sumByProduct(SalesInvoice, {
-        match: match("SalesInvoiceDate", false, posted),
+        match: range("SalesInvoiceDate", site, posted),
         arr: "SalesData",
         qtyField: "totalBox",
       }),
       sumByProduct(OrderDc, {
-        match: match("DCDate", true, dcNotFalse),
-        arr: "DCData",
-        qtyField: "DeliveredBox",
-      }),
-      sumByProduct(OrderDc, {
-        match: match("DCDate", false, dcNotFalse),
+        match: range("DCDate", site, dcNotFalse),
         arr: "DCData",
         qtyField: "DeliveredBox",
       }),
       sumByProduct(SalesInvoiceReturn, {
-        match: match("SalesInvoiceReturnDate", true, {
-          PostStatus: { $ne: false },
+        match: range("SalesInvoiceReturnDate", site, {
+          ...postedOrTruthy,
+          ...salesReturnFresh,
         }),
-        arr: "SalesData",
+        arr: "SalesReturnData",
+        arrAlt: "SalesData",
         qtyField: "totalBox",
-      }),
-      sumByProduct(SalesInvoiceReturn, {
-        match: match("SalesInvoiceReturnDate", false, {
-          PostStatus: { $ne: false },
-        }),
-        arr: "SalesData",
-        qtyField: "totalBox",
+        // Old salesReturnBoxExpr: totalBox else box
+        qtyMode: "totalBoxElseBox",
       }),
       sumByProduct(PurchaseReturn, {
-        match: match("PurchaseReturnDate", true, posted),
+        match: range("PurchaseReturnDate", site, {
+          PostStatus: { $in: [true, "true", "True"] },
+        }),
         arr: "PurchaseReturnData",
-        qtyField: "box",
-      }),
-      sumByProduct(PurchaseReturn, {
-        match: match("PurchaseReturnDate", false, posted),
-        arr: "PurchaseReturnData",
-        qtyField: "box",
-      }),
-      sumByProduct(InventoryTransferIn, {
-        match: match(
-          "TransferInDate",
-          true,
-          { PostStatus: { $ne: false } },
-          siteIn,
-        ),
-        arr: "TransferData",
         qtyField: "totalBox",
+        lineMatch: { Condition: { $regex: /^fresh$/i } },
+        // Old purchaseReturnBoxExpr: totalBox else box
+        qtyMode: "totalBoxElseBox",
       }),
       sumByProduct(InventoryTransferIn, {
-        match: match(
-          "TransferInDate",
-          false,
-          { PostStatus: { $ne: false } },
-          siteIn,
-        ),
+        match: range("TransferInDate", siteIn, transferInStatus),
         arr: "TransferData",
         qtyField: "totalBox",
       }),
       sumByProduct(InventoryTransferOut, {
-        match: match(
-          "TransferOutDate",
-          true,
-          { PostStatus: { $ne: false } },
-          siteOut,
-        ),
-        arr: "TransferData",
-        qtyField: "totalBox",
-      }),
-      sumByProduct(InventoryTransferOut, {
-        match: match(
-          "TransferOutDate",
-          false,
-          { PostStatus: { $ne: false } },
-          siteOut,
-        ),
+        match: range("TransferOutDate", siteOut, postedOrTruthy),
         arr: "TransferData",
         qtyField: "totalBox",
       }),
       sumByProduct(StockReplacement, {
-        match: match("ReplacementDate", true, posted),
+        match: range("ReplacementDate", site, posted),
         arr: "ReplacementData",
-        qtyField: "totalBoxesTo",
+        qtyField: replacementQty,
       }),
-      sumByProduct(StockReplacement, {
-        match: match("ReplacementDate", false, posted),
-        arr: "ReplacementData",
-        qtyField: "totalBoxesFrom",
-      }),
-      sumAdjByProduct(StockAdjustment, match("AdjustmentDate", true, posted)),
-      sumAdjByProduct(StockAdjustment, match("AdjustmentDate", false, posted)),
+      sumAdjByProduct(
+        StockAdjustment,
+        range("AdjustmentDate", site, posted),
+      ),
     ]);
 
     return {
-      purchaseBefore,
-      purchaseCurrent,
-      rcBefore,
-      rcCurrent,
-      saleBefore,
-      saleCurrent,
-      dcBefore,
-      dcCurrent,
-      returnBefore,
-      returnCurrent,
-      purchaseReturnBefore,
-      purchaseReturnCurrent,
-      transferInBefore,
-      transferInCurrent,
-      transferOutBefore,
-      transferOutCurrent,
-      replacementBefore,
-      replacementCurrent,
-      adjBefore,
-      adjCurrent,
+      purchase,
+      rc,
+      sale,
+      dc,
+      salesReturn,
+      purchaseReturn,
+      transferIn,
+      transferOut,
+      replacement,
+      adj,
     };
   },
 };

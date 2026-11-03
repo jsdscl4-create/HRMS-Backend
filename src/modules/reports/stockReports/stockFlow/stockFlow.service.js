@@ -7,7 +7,7 @@ import {
   buildStockFlowRows,
   collectMapIds,
   ensureStockFlowAcc,
-  foldStockFlowAggregates,
+  foldRangeAggregates,
   openingLinesForSite,
   productIdOf,
   sumStockFlowTotals,
@@ -22,6 +22,13 @@ const normalizeStores = (body) => {
   return [];
 };
 
+/**
+ * Same windows as JS-ERP StockFlowReportControllar:
+ *   fyStart  = July 1 of FY containing dateFrom
+ *   pre      = opening inventory DateStart → day before FY
+ *   open     = FY start → day before dateFrom (if any)
+ *   period   = dateFrom → dateTo  (display columns)
+ */
 export const stockFlowReportService = async (body) => {
   const { dateFrom, dateTo, location, qtyType } = body;
   const stores = normalizeStores(body);
@@ -30,16 +37,17 @@ export const stockFlowReportService = async (body) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.storeNotFound);
   }
 
-  // Old popup windows
-  const financialYearStart = fyJuly1FromDay(dateFrom);
-  const fyStartDate = fyJuly1FromDay(dateTo);
+  const fyStart = fyJuly1FromDay(dateFrom);
+  const dayBeforeFy = addDays(fyStart, -1);
   const dayBeforeStart = addDays(dateFrom, -1);
-  const hasOpeningWindow = dayBeforeStart >= fyStartDate;
+  const hasOpeningWindow = Boolean(
+    dayBeforeStart && dayBeforeStart >= fyStart,
+  );
 
   const [locationDoc, storeDocs, openingDoc] = await Promise.all([
     repo.findLocationById(location),
     repo.findStoresByIds(stores),
-    repo.findOpeningInventoryForDate(financialYearStart),
+    repo.findOpeningInventoryForDate(fyStart),
   ]);
 
   if (!locationDoc) {
@@ -55,38 +63,44 @@ export const stockFlowReportService = async (body) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.storeNotFound);
   }
 
-  const openingFrom = openingDoc?.DateStart || financialYearStart;
+  const preFrom = openingDoc?.DateStart || fyStart;
+  const preTo = dayBeforeFy;
+  const openFrom = fyStart;
+  const openTo = hasOpeningWindow ? dayBeforeStart : null;
+  const periodFrom = dateFrom;
+  const periodTo = dateTo;
   const siteOpeningLines = openingLinesForSite(openingDoc, location, stores);
 
-  const [mainAgg, openAgg] = await Promise.all([
-    repo.loadAggregates(
+  const [preAgg, openAgg, periodAgg] = await Promise.all([
+    preFrom && preTo && preFrom <= preTo
+      ? repo.loadRangeAggregates(location, stores, preFrom, preTo, "pre")
+      : Promise.resolve(null),
+    hasOpeningWindow && openFrom && openTo
+      ? repo.loadRangeAggregates(location, stores, openFrom, openTo, "open")
+      : Promise.resolve(null),
+    repo.loadRangeAggregates(
       location,
       stores,
-      financialYearStart,
-      dateTo,
-      openingFrom,
+      periodFrom,
+      periodTo,
+      "period",
     ),
-    hasOpeningWindow
-      ? repo.loadAggregates(
-          location,
-          stores,
-          fyStartDate,
-          dayBeforeStart,
-          openingFrom,
-        )
-      : Promise.resolve(null),
   ]);
 
+  // mainMap: YO + pre(Before) + open(Current) + period(Current)
+  // openMap: open(Current) only — so period cols = main − open
   const mainMap = new Map();
   for (const line of siteOpeningLines) {
     const id = productIdOf(line.product);
     if (!id) continue;
     ensureStockFlowAcc(mainMap, id).TotalopenigQty += asNum(line.opneingQty);
   }
-  foldStockFlowAggregates(mainMap, mainAgg);
+  foldRangeAggregates(mainMap, preAgg, "before");
+  foldRangeAggregates(mainMap, openAgg, "current");
+  foldRangeAggregates(mainMap, periodAgg, "current");
 
   const openMap = new Map();
-  if (openAgg) foldStockFlowAggregates(openMap, openAgg);
+  foldRangeAggregates(openMap, openAgg, "current");
 
   const productIds = collectMapIds(mainMap, openMap);
   const skus = await repo.findSkusByIds(productIds);
@@ -113,6 +127,7 @@ export const stockFlowReportService = async (body) => {
       dateFrom,
       dateTo,
       qtyType,
+      fyStart,
       locationId: location,
       locationName: locationDoc.LocationName || "",
       storeId: stores[0],
