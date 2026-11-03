@@ -36,12 +36,23 @@ export const postPaymentReceivedVoucherController = catchAsync(
   },
 );
 
-export const paymentReceivedListController = catchAsync(async (_req, res) => {
-  const data = await paymentReceivedListService();
+export const paymentReceivedListController = catchAsync(async (req, res) => {
+  const result = await paymentReceivedListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.paymentReceivedFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.paymentReceivedFetchedSuccessfully,
-    data,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
   });
 });
 

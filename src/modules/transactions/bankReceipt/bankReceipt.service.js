@@ -127,8 +127,27 @@ export const updateBankReceiptService = async (data) => {
   return await bankReceiptRepository.findDetailedById(doc._id);
 };
 
-export const bankReceiptListService = async () =>
-  bankReceiptRepository.findAll();
+export const bankReceiptListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  if (!hasPaging) {
+    return await bankReceiptRepository.findAll();
+  }
+
+  return await bankReceiptRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+    search: query.search,
+  });
+};
 
 export const bankReceiptDetailService = async (bankReceiptId) => {
   const doc = await bankReceiptRepository.findDetailedById(bankReceiptId);

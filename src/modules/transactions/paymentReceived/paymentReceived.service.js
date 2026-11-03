@@ -203,8 +203,28 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
   }
 };
 
-export const paymentReceivedListService = async () =>
-  paymentReceivedRepository.findAll();
+export const paymentReceivedListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  // No page/limit → full list (realize payment, etc.)
+  if (!hasPaging) {
+    return await paymentReceivedRepository.findAll();
+  }
+
+  return await paymentReceivedRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+    forDis: query.forDis,
+  });
+};
 
 export const paymentReceivedDetailService = async (paymentReceivedId) => {
   const doc =
