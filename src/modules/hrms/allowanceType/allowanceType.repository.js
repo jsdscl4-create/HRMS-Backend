@@ -1,4 +1,5 @@
 import { AllowanceType } from "../../../model/allowanceType.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class AllowanceTypeRepository {
   async createAllowanceType(data, userId) {
@@ -32,7 +33,7 @@ export class AllowanceTypeRepository {
   }
 
   async findAll() {
-    return await AllowanceType.find({ softDelete: false })
+    return await AllowanceType.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
@@ -58,22 +59,24 @@ export class SalesInvoiceRepository {
   }
 
   async findCustomerById(_id) {
-    return await Customer.findOne({ _id, softDelete: false })
-      .select("code CutomerName")
+    return await Customer.findOne({ _id, ...notDeleted })
+      .select("code CutomerName SalesFlowRef Store")
       .lean();
   }
 
   async findCustomersByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
     return await Customer.find({
-      _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      _id: idFilter,
+      ...notDeleted,
     })
-      .select("code CutomerName")
+      .select("code CutomerName SalesFlowRef Store")
       .lean();
   }
 
   async findOrderBookerById(_id) {
-    return await OrderBooker.findOne({ _id, softDelete: false })
+    return await OrderBooker.findOne({ _id, ...notDeleted })
       .select("MasterCode OrderBookerName")
       .lean();
   }
@@ -180,9 +183,11 @@ export class SalesInvoiceRepository {
   }
 
   async findProductsByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
     return await Sku.find({
-      _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      _id: idFilter,
+      ...notDeleted,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
       .lean();

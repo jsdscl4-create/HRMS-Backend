@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import DamageProduct from "../../../model/damageProduct.model.js";
 import StockModal from "../../../model/stock.model.js";
@@ -75,13 +76,13 @@ export class StockReplacementRepository {
   }
 
   async findCustomerById(_id) {
-    return await Customer.findOne({ _id, softDelete: false }).lean();
+    return await Customer.findOne({ _id, ...notDeleted }).lean();
   }
 
   async findProductsByIds(ids) {
     return await Sku.find({
       _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      ...notDeleted,
     })
       .select(productSelect)
       .lean();

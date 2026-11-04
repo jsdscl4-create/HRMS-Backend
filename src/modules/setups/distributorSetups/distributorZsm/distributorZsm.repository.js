@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { DistributorZsm } from "./distributorZsm.model.js";
 
 export class DistributorZsmRepository {
@@ -13,7 +14,7 @@ export class DistributorZsmRepository {
   }
 
   async findById(_id) {
-    return await DistributorZsm.findOne({ _id, softDelete: false });
+    return await DistributorZsm.findOne({ _id, ...notDeleted });
   }
 
   // jo IDs pehle se maujood hain (deleted bhi, kyun ke ID unique hai)
@@ -49,7 +50,7 @@ export class DistributorZsmRepository {
   }
 
   async findAll() {
-    return await DistributorZsm.find({ softDelete: false })
+    return await DistributorZsm.find(notDeleted)
       .populate("Zone", "code ZoneName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

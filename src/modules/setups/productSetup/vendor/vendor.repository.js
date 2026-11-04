@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { Vendor } from "./vendor.model.js";
 
@@ -13,7 +14,7 @@ export class VendorRepository {
   }
 
   async findById(_id) {
-    return await Vendor.findOne({ _id, softDelete: false });
+    return await Vendor.findOne({ _id, ...notDeleted });
   }
 
   async findLastCode(session) {
@@ -92,7 +93,7 @@ export class VendorRepository {
     if (!idFilter) return [];
 
     return await Vendor.find(
-      { _id: idFilter, softDelete: false },
+      { _id: idFilter, ...notDeleted },
       { code: 1, VendorName: 1 },
     ).lean();
   }

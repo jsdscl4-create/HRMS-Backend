@@ -1,4 +1,5 @@
 import "../../distributorSetups/priceList/priceList.model.js";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Slab } from "./slab.model.js";
 
 export class SlabRepository {
@@ -8,7 +9,7 @@ export class SlabRepository {
   }
 
   async findById(_id) {
-    return await Slab.findOne({ _id, softDelete: false }).populate(
+    return await Slab.findOne({ _id, ...notDeleted }).populate(
       "priceList",
       "PriceListName PriceListNumber",
     );
@@ -16,7 +17,7 @@ export class SlabRepository {
 
   // is price list ka chalta hua (delete na hua) slab
   async findByPriceList(priceList) {
-    return await Slab.findOne({ priceList, softDelete: false }).lean();
+    return await Slab.findOne({ priceList, ...notDeleted }).lean();
   }
 
   async updateById(data) {

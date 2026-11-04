@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { DistributorOrderBooker } from "./distributorOrderBooker.model.js";
 
 export class DistributorOrderBookerRepository {
@@ -13,7 +14,7 @@ export class DistributorOrderBookerRepository {
   }
 
   async findById(_id) {
-    return await DistributorOrderBooker.findOne({ _id, softDelete: false });
+    return await DistributorOrderBooker.findOne({ _id, ...notDeleted });
   }
 
   // jo IDs pehle se maujood hain (deleted bhi, kyun ke ID unique hai)
@@ -29,7 +30,7 @@ export class DistributorOrderBookerRepository {
     const trimmed = String(name ?? "").trim();
     if (!trimmed) return null;
     const filter = {
-      softDelete: false,
+      ...notDeleted,
       OrderBookerName: new RegExp(
         `^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
         "i",
@@ -57,7 +58,7 @@ export class DistributorOrderBookerRepository {
       }),
     );
     return await DistributorOrderBooker.find(
-      { softDelete: false, $or: or },
+      { ...notDeleted, $or: or },
       { OrderBookerName: 1 },
     ).lean();
   }
@@ -87,7 +88,7 @@ export class DistributorOrderBookerRepository {
   }
 
   async findAll() {
-    return await DistributorOrderBooker.find({ softDelete: false })
+    return await DistributorOrderBooker.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

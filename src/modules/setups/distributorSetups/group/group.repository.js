@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Group } from "./group.model.js";
 
 export class GroupRepository {
@@ -13,7 +14,7 @@ export class GroupRepository {
   }
 
   async findById(_id) {
-    return await Group.findOne({ _id, softDelete: false });
+    return await Group.findOne({ _id, ...notDeleted });
   }
 
   // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
@@ -47,7 +48,7 @@ export class GroupRepository {
   }
 
   async findAll() {
-    return await Group.find({ softDelete: false })
+    return await Group.find(notDeleted)
       .populate("Zone", "code ZoneName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
