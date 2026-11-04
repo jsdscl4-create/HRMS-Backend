@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { DistributorSaleOrder } from "./saleOrder.model.js";
 
@@ -41,9 +42,22 @@ export class SaleOrderRepository {
     ).lean();
   }
 
+  listFilter(search) {
+    const filter = {};
+    const text = String(search || "").trim();
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.OrderCode = mongoose.trusted({
+        $regex: escaped,
+        $options: "i",
+      });
+    }
+    return filter;
+  }
+
   /** Lightweight list rows (no OrderData) for /DistributorSaleOrderListPage. */
-  listQuery() {
-    return DistributorSaleOrder.find({})
+  listQuery(search) {
+    return DistributorSaleOrder.find(this.listFilter(search))
       .select("-OrderData")
       .populate(
         "Distrbutor",
@@ -53,15 +67,16 @@ export class SaleOrderRepository {
       .sort({ createdAt: -1 });
   }
 
-  /** Offset page; page is 1-based. */
-  async findPage({ page = 1, limit = 25 } = {}) {
+  /** Offset page; page is 1-based. Optional search. */
+  async findPage({ page = 1, limit = 25, search } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
+    const filter = this.listFilter(search);
 
     const [total, data] = await Promise.all([
-      DistributorSaleOrder.countDocuments({}),
-      this.listQuery().skip(skip).limit(safeLimit).lean(),
+      DistributorSaleOrder.countDocuments(filter),
+      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
     ]);
 
     return {

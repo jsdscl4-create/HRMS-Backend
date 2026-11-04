@@ -54,30 +54,41 @@ export class PaymentReceivedRepository {
     ).lean();
   }
 
-  listFilter(forDis) {
+  listFilter(forDis, search) {
+    const filter = {};
     const value = String(forDis || "").trim().toLowerCase();
-    if (value === "yes") return { forDis: "Yes" };
-    if (value === "no") return { forDis: "No" };
-    return {};
+    if (value === "yes") filter.forDis = "Yes";
+    if (value === "no") filter.forDis = "No";
+    const text = String(search || "").trim();
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.ReciptNumber = mongoose.trusted({
+        $regex: escaped,
+        $options: "i",
+      });
+    }
+    return filter;
   }
 
   /** Lightweight list (keep ReciptData for debit/credit totals). */
-  listQuery(forDis) {
+  listQuery(forDis, search) {
     return withDetails(
-      PaymentReceived.find(this.listFilter(forDis)).sort({ createdAt: -1 }),
+      PaymentReceived.find(this.listFilter(forDis, search)).sort({
+        createdAt: -1,
+      }),
     );
   }
 
-  /** Offset page; page is 1-based. Optional forDis: Yes|No. */
-  async findPage({ page = 1, limit = 25, forDis } = {}) {
+  /** Offset page; page is 1-based. Optional forDis: Yes|No and search. */
+  async findPage({ page = 1, limit = 25, forDis, search } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
-    const filter = this.listFilter(forDis);
+    const filter = this.listFilter(forDis, search);
 
     const [total, data] = await Promise.all([
       PaymentReceived.countDocuments(filter),
-      this.listQuery(forDis).skip(skip).limit(safeLimit).lean(),
+      this.listQuery(forDis, search).skip(skip).limit(safeLimit).lean(),
     ]);
 
     return {

@@ -231,6 +231,7 @@ export const rcListService = async (query = {}) => {
   return await rcRepository.findPage({
     page: pageRaw,
     limit: limitRaw,
+    search: query.search,
   });
 };
 

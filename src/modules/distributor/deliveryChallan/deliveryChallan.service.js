@@ -282,6 +282,7 @@ export const deliveryChallanListService = async (query = {}) => {
   return await deliveryChallanRepository.findPage({
     page: pageRaw,
     limit: limitRaw,
+    search: query.search,
   });
 };
 

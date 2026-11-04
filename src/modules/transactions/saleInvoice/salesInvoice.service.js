@@ -347,6 +347,7 @@ export const salesInvoiceListService = async (query = {}) => {
   return await salesInvoiceRepository.findPage({
     page: pageRaw,
     limit: limitRaw,
+    search: query.search,
   });
 };
 
