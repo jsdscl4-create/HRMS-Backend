@@ -1,4 +1,5 @@
 import { toObjectId } from "../../../../utils/objectId.js";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { ChartOfAccount } from "./chartOfAccount.model.js";
 
 const withParents = (query) =>
@@ -68,7 +69,7 @@ export class ChartOfAccountRepository {
       ChartOfAccount.find({
         Stage: "4",
         isActive: { $ne: false },
-        softDelete: false,
+        ...notDeleted,
       }).sort({ createdAt: -1 }),
     ).lean();
   }

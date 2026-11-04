@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { Brand } from "./brand.model.js";
 
@@ -13,7 +14,7 @@ export class BrandRepository {
   }
 
   async findById(_id) {
-    return await Brand.findOne({ _id, softDelete: false });
+    return await Brand.findOne({ _id, ...notDeleted });
   }
 
   // brand ids ki list se brands (mastercode ke saath), delete hue brands nahi
@@ -22,7 +23,7 @@ export class BrandRepository {
     if (!idFilter) return [];
 
     return await Brand.find(
-      { _id: idFilter, softDelete: false },
+      { _id: idFilter, ...notDeleted },
       { code: 1, BrandName: 1, mastercode: 1 },
     ).lean();
   }

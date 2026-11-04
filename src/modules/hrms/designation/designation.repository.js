@@ -1,4 +1,5 @@
 import { Designation } from "../../../model/designation.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class DesignationRepository {
   async create(data, userId) {
@@ -28,7 +29,7 @@ export class DesignationRepository {
   }
 
   async findAll() {
-    return await Designation.find({ softDelete: false })
+    return await Designation.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

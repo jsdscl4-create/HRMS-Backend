@@ -40,7 +40,7 @@ const slabSchema = new Schema(
 // ek price list ka sirf ek slab. partial index: delete hua slab dobara banane se na roke
 slabSchema.index(
   { priceList: 1 },
-  { unique: true, partialFilterExpression: { softDelete: false } },
+  { unique: true, partialFilterExpression: { softDelete: { $ne: true } } },
 );
 
 // model name REFS.slab ("Slab") rakha hai, collection "slabs" banti hai

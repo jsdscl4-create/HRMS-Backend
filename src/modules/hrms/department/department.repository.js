@@ -1,4 +1,5 @@
 import { Department } from "../../../model/department.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class DepartmentRepository {
   async create(data) {
@@ -27,7 +28,7 @@ export class DepartmentRepository {
     );
   }
   async findAll() {
-    return await Department.find({ softDelete: false })
+    return await Department.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();
