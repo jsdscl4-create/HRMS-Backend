@@ -37,10 +37,13 @@ const knockoffAmountOf = (row) =>
     0,
   );
 
-const isAdvanceRef = (value) =>
-  String(value || "")
+/** Advance / Unrealize — cheque without invoice knock-off. */
+const isAdvanceRef = (value) => {
+  const ref = String(value || "")
     .trim()
-    .toLowerCase() === "advance";
+    .toLowerCase();
+  return ref === "advance" || ref === "unrealize";
+};
 
 export const invoiceRefOf = (row) => {
   const candidates = [

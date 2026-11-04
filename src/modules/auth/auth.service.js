@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "../../constants/httpStatus.js";
 import { AppError } from "../../errors/AppError.js";
 import { labels } from "../../labels/index.js";
 import { generateRefreshToken, generateToken } from "../../utils/jwt.js";
+import { loadUserAccess } from "../../utils/userAccess.js";
 import { AuthRepository } from "./auth.repository.js";
 import bcrypt from "bcryptjs";
 
@@ -24,5 +25,22 @@ export const loginService = async (data) => {
     token: refreshToken,
     userId: user.id,
   });
-  return { accessToken, refreshToken, user };
+
+  const access = await loadUserAccess(user._id);
+  const plain =
+    typeof user.toObject === "function" ? user.toObject() : { ...user };
+  delete plain.password;
+  delete plain.refreshToken;
+  delete plain.refreshTokenExpiresAt;
+
+  return {
+    accessToken,
+    refreshToken,
+    user: {
+      ...plain,
+      ...access,
+      ChartOfAccounts: access.ChartOfAccounts,
+      Roles: access.Roles,
+    },
+  };
 };

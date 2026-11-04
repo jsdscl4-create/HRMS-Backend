@@ -369,6 +369,12 @@ export const salesInvoiceRemainingByRefsService = async (refs) => {
   return await salesInvoiceRepository.findRemainingByRefs(list);
 };
 
+export const salesInvoiceOpenByClientService = async (query = {}) => {
+  const clientId = String(query.clientId || query.Client || "").trim();
+  if (!clientId) return [];
+  return await salesInvoiceRepository.findOpenByClient(clientId);
+};
+
 export const salesInvoiceDetailService = async (salesInvoiceId) => {
   const invoice =
     await salesInvoiceRepository.findDetailedById(salesInvoiceId);

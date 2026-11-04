@@ -12,6 +12,7 @@ import {
   salesInvoiceDetailController,
   salesInvoiceListController,
   salesInvoiceOptionsController,
+  salesInvoiceOpenByClientController,
   salesInvoiceRemainingByRefsController,
   unpostSalesInvoiceController,
   updateSalesInvoiceController,
@@ -107,6 +108,12 @@ salesInvoiceRoutes.post(
   authMiddleware,
   validationPipe(salesInvoiceRemainingByRefsSchema),
   salesInvoiceRemainingByRefsController,
+);
+
+salesInvoiceRoutes.get(
+  "/open-by-client",
+  authMiddleware,
+  salesInvoiceOpenByClientController,
 );
 
 salesInvoiceRoutes.get(
