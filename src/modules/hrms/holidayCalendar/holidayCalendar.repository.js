@@ -1,4 +1,5 @@
 import { HolidayCalendar } from "../../../model/holidayCalendar.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class HolidayCalendarRepository {
   async create(data, userId) {
@@ -22,7 +23,7 @@ export class HolidayCalendarRepository {
   }
 
   async findAll() {
-    return await HolidayCalendar.find({ softDelete: false })
+    return await HolidayCalendar.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

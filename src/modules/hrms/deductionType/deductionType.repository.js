@@ -1,4 +1,5 @@
 import { DeductionType } from "../../../model/deductionType.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class DeductionTypeRepository {
   async create(data, userId) {
@@ -32,7 +33,7 @@ export class DeductionTypeRepository {
   }
 
   async findAll() {
-    return await DeductionType.find({ softDelete: false })
+    return await DeductionType.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

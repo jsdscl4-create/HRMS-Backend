@@ -1,4 +1,5 @@
 import { EarningDeductionCode } from "../../../model/earningDeductionCode.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class EarningDeductionCodeRepository {
   async create(data, userId) {
@@ -32,7 +33,7 @@ export class EarningDeductionCodeRepository {
   }
 
   async findAll() {
-    return await EarningDeductionCode.find({ softDelete: false })
+    return await EarningDeductionCode.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

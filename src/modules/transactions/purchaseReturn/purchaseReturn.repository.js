@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
@@ -35,7 +36,7 @@ export class PurchaseReturnRepository {
   }
 
   async findVendorById(_id) {
-    return await Vendor.findOne({ _id, softDelete: false })
+    return await Vendor.findOne({ _id, ...notDeleted })
       .select("code VendorName")
       .lean();
   }
@@ -43,7 +44,7 @@ export class PurchaseReturnRepository {
   async findVendorsByIds(ids) {
     return await Vendor.find({
       _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      ...notDeleted,
     })
       .select("code VendorName")
       .lean();
@@ -133,7 +134,7 @@ export class PurchaseReturnRepository {
   async findProductsByIds(ids) {
     return await Sku.find({
       _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      ...notDeleted,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
       .lean();

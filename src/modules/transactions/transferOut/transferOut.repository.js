@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
@@ -92,7 +93,7 @@ export class TransferOutRepository {
   async findProductsByIds(ids) {
     return await Sku.find({
       _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      ...notDeleted,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
       .lean();

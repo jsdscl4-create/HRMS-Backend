@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
@@ -168,7 +169,7 @@ export class SalesInvoiceReturnRepository {
   }
 
   async findCustomerById(_id) {
-    return await Customer.findOne({ _id, softDelete: false })
+    return await Customer.findOne({ _id, ...notDeleted })
       .select("code CutomerName")
       .lean();
   }
@@ -229,7 +230,7 @@ export class SalesInvoiceReturnRepository {
   async findCustomersByIds(ids) {
     return await Customer.find({
       _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      ...notDeleted,
     })
       .select("code CutomerName")
       .lean();
@@ -260,7 +261,7 @@ export class SalesInvoiceReturnRepository {
   }
 
   async findOrderBookerById(_id) {
-    return await OrderBooker.findOne({ _id, softDelete: false })
+    return await OrderBooker.findOne({ _id, ...notDeleted })
       .select("MasterCode OrderBookerName")
       .lean();
   }
@@ -307,7 +308,7 @@ export class SalesInvoiceReturnRepository {
   async findProductsByIds(ids) {
     return await Sku.find({
       _id: objectIdIn(ids) ?? undefined,
-      softDelete: false,
+      ...notDeleted,
     })
       .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
       .lean();

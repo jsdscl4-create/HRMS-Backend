@@ -102,8 +102,6 @@ export class RcRepository {
   async findProductsByIds(ids) {
     const idFilter = objectIdIn(ids);
     if (!idFilter) return [];
-    // list API uses notDeleted ($ne true) so missing softDelete still shows.
-    // softDelete: false unhein skip karta tha → "products not found"
     return await Sku.find({
       _id: idFilter,
       ...notDeleted,
