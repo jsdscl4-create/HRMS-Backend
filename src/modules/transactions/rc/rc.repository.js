@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
@@ -50,9 +51,24 @@ export class RcRepository {
     return await this.withDetails(Rc.find({}).sort({ createdAt: -1 })).lean();
   }
 
+  listFilter(search) {
+    const filter = {};
+    const text = String(search || "").trim();
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = () =>
+        mongoose.trusted({
+          $regex: escaped,
+          $options: "i",
+        });
+      filter.$or = [{ RcCode: regex() }, { SalesFlowRef: regex() }];
+    }
+    return filter;
+  }
+
   /** Lightweight list rows (RcData kept for length; no product populate). */
-  listQuery() {
-    return Rc.find({})
+  listQuery(search) {
+    return Rc.find(this.listFilter(search))
       .select(
         "RcDate RcCode SalesFlowRef Vendor Store Location PostStatus RcData createdAt",
       )
@@ -63,15 +79,16 @@ export class RcRepository {
       .sort({ createdAt: -1 });
   }
 
-  /** Offset page; page is 1-based. */
-  async findPage({ page = 1, limit = 25 } = {}) {
+  /** Offset page; page is 1-based. Optional search. */
+  async findPage({ page = 1, limit = 25, search } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
+    const filter = this.listFilter(search);
 
     const [total, data] = await Promise.all([
-      Rc.countDocuments({}),
-      this.listQuery().skip(skip).limit(safeLimit).lean(),
+      Rc.countDocuments(filter),
+      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
     ]);
 
     return {

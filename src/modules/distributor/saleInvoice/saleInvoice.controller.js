@@ -24,6 +24,7 @@ export const createDistributorSaleInvoiceController = catchAsync(
   },
 );
 
+
 export const distributorSaleInvoiceListController = catchAsync(
   async (req, res) => {
     const result = await distributorSaleInvoiceListService(req.query || {});

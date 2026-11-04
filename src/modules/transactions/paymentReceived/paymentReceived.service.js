@@ -223,6 +223,7 @@ export const paymentReceivedListService = async (query = {}) => {
     page: pageRaw,
     limit: limitRaw,
     forDis: query.forDis,
+    search: query.search,
   });
 };
 

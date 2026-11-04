@@ -87,6 +87,7 @@ export const saleOrderListService = async (query = {}) => {
   return await saleOrderRepository.findPage({
     page: pageRaw,
     limit: limitRaw,
+    search: query.search,
   });
 };
 

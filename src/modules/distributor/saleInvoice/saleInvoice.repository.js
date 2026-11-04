@@ -83,9 +83,27 @@ export class DistributorSaleInvoiceRepository {
     ).lean();
   }
 
+  listFilter(search) {
+    const filter = {};
+    const text = String(search || "").trim();
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = () =>
+        mongoose.trusted({
+          $regex: escaped,
+          $options: "i",
+        });
+      filter.$or = [
+        { DitributorInvoiceCode: regex() },
+        { DcNumber: regex() },
+      ];
+    }
+    return filter;
+  }
+
   /** Lightweight list rows (InvoiceData kept for length; no product populate). */
-  listQuery() {
-    return DistrbutorInvoice.find({})
+  listQuery(search) {
+    return DistrbutorInvoice.find(this.listFilter(search))
       .select(
         "InvoiceDate DitributorInvoiceCode DcNumber Store Distrbutor PostStatus InvoiceData createdAt",
       )
@@ -98,15 +116,16 @@ export class DistributorSaleInvoiceRepository {
       .sort({ createdAt: -1 });
   }
 
-  /** Offset page; page is 1-based. */
-  async findPage({ page = 1, limit = 25 } = {}) {
+  /** Offset page; page is 1-based. Optional search. */
+  async findPage({ page = 1, limit = 25, search } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
+    const filter = this.listFilter(search);
 
     const [total, data] = await Promise.all([
-      DistrbutorInvoice.countDocuments({}),
-      this.listQuery().skip(skip).limit(safeLimit).lean(),
+      DistrbutorInvoice.countDocuments(filter),
+      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
     ]);
 
     return {

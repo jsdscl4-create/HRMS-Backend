@@ -111,11 +111,26 @@ export class SalesInvoiceRepository {
     ).lean();
   }
 
-  listQuery() {
+  listFilter(search) {
+    const filter = {};
+    const text = String(search || "").trim();
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = () =>
+        mongoose.trusted({
+          $regex: escaped,
+          $options: "i",
+        });
+      filter.$or = [{ SalesInvoice: regex() }, { SalesFlowRef: regex() }];
+    }
+    return filter;
+  }
+
+  listQuery(search) {
     // List omits SalesData line items — full populate makes the JSON
     // payload exceed V8's max string length (RangeError: Invalid string length).
     // Use findDetailedById / findDetailedByIds for full invoice + lines.
-    return SalesInvoice.find({})
+    return SalesInvoice.find(this.listFilter(search))
       .select("-SalesData")
       .populate("Client", "code CutomerName ShopOwner")
       .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
@@ -129,15 +144,16 @@ export class SalesInvoiceRepository {
     return await this.listQuery().lean();
   }
 
-  /** Offset page for /SalesInvoice table. page is 1-based. */
-  async findPage({ page = 1, limit = 25 } = {}) {
+  /** Offset page for /SalesInvoice table. page is 1-based. Optional search. */
+  async findPage({ page = 1, limit = 25, search } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
+    const filter = this.listFilter(search);
 
     const [total, data] = await Promise.all([
-      SalesInvoice.countDocuments({}),
-      this.listQuery().skip(skip).limit(safeLimit).lean(),
+      SalesInvoice.countDocuments(filter),
+      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
     ]);
 
     return {

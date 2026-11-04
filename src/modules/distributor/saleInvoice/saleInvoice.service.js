@@ -374,6 +374,7 @@ export const distributorSaleInvoiceListService = async (query = {}) => {
   return await repository.findPage({
     page: pageRaw,
     limit: limitRaw,
+    search: query.search,
   });
 };
 
