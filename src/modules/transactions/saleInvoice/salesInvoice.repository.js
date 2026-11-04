@@ -165,6 +165,31 @@ export class SalesInvoiceRepository {
   }
 
   /**
+   * Lightweight remaining rows for Realize Payment (by invoice # / SalesFlowRef).
+   */
+  async findRemainingByRefs(refs = []) {
+    const list = [
+      ...new Set(
+        (Array.isArray(refs) ? refs : [])
+          .map((ref) => String(ref ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!list.length) return [];
+
+    const inFilter = mongoose.trusted({ $in: list });
+    return await SalesInvoice.find({
+      $or: [{ SalesInvoice: inFilter }, { SalesFlowRef: inFilter }],
+    })
+      .select(
+        "SalesInvoice SalesFlowRef RemainingAmount RecivedAmount TotalAmount SalesInvoiceDate Store Client PostStatus PaymentDetail",
+      )
+      .populate("Client", "code CutomerName ShopOwner")
+      .populate("Store", "code StoreName")
+      .lean();
+  }
+
+  /**
    * Thin rows for Post / Unpost / Remarks pickers.
    * status: "draft" | "posted" | "all"
    */

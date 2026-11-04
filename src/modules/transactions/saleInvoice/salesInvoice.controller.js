@@ -13,6 +13,7 @@ import {
   salesInvoiceDetailService,
   salesInvoiceListService,
   salesInvoiceOptionsService,
+  salesInvoiceRemainingByRefsService,
   unpostSalesInvoiceService,
   updateSalesInvoiceService,
 } from "./salesInvoice.service.js";
@@ -117,6 +118,17 @@ export const salesInvoiceByIdsController = catchAsync(async (req, res) => {
     data,
   });
 });
+
+export const salesInvoiceRemainingByRefsController = catchAsync(
+  async (req, res) => {
+    const data = await salesInvoiceRemainingByRefsService(req.body?.refs);
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.salesInvoiceFetchedSuccessfully,
+      data,
+    });
+  },
+);
 
 export const salesInvoiceDetailController = catchAsync(async (req, res) => {
   const data = await salesInvoiceDetailService(req.params.salesInvoiceId);

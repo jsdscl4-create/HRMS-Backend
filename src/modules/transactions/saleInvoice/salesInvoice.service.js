@@ -364,6 +364,11 @@ export const salesInvoiceByIdsService = async (ids) => {
   return await salesInvoiceRepository.findDetailedByIds(list);
 };
 
+export const salesInvoiceRemainingByRefsService = async (refs) => {
+  const list = Array.isArray(refs) ? refs : [];
+  return await salesInvoiceRepository.findRemainingByRefs(list);
+};
+
 export const salesInvoiceDetailService = async (salesInvoiceId) => {
   const invoice =
     await salesInvoiceRepository.findDetailedById(salesInvoiceId);
