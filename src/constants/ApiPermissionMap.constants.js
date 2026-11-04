@@ -1,0 +1,561 @@
+/**
+ * API path prefix → permission labels (any-of).
+ * Align labels with frontend PermissionTree leaf labels.
+ *
+ * Default: gate write methods only so GET option lists stay usable on forms.
+ * Reports and user admin list also gate GET.
+ * Unmapped paths / GET option endpoints stay open for authenticated users.
+ * COA list/stage4 stay open and are filtered by assigned ChartOfAccounts.
+ */
+
+const WRITE = ["POST", "PATCH", "PUT", "DELETE"];
+
+const entry = (prefix, anyOf, methods = WRITE) => ({
+  prefix,
+  anyOf: Array.isArray(anyOf) ? anyOf : [anyOf],
+  methods: methods?.length ? methods.map((m) => String(m).toUpperCase()) : null,
+});
+
+export const apiPermissionMap = [
+  // Users
+  entry(
+    "/api/user/list",
+    ["List User Role", "Add User Role", "Edit User Role", "Delete User Role"],
+    ["GET"],
+  ),
+  entry("/api/user/register", ["Add User Role"], ["POST"]),
+  entry("/api/user/update", ["Edit User Role"], ["PATCH"]),
+  entry("/api/user/delete", ["Delete User Role"], ["PATCH"]),
+  entry(
+    "/api/user/",
+    ["List User Role", "Add User Role", "Edit User Role", "Delete User Role"],
+    ["GET"],
+  ),
+
+  entry("/api/location", [
+    "List Location",
+    "Add Location",
+    "Edit Location",
+    "Delete Location",
+  ]),
+  entry("/api/store", [
+    "List Store",
+    "Add Store",
+    "Edit Store",
+    "Delete Store",
+  ]),
+
+  entry("/api/chart-of-account/create", ["Add Chart of Accounts"], ["POST"]),
+  entry("/api/chart-of-account/update", ["Edit Chart of Accounts"], ["PATCH"]),
+  entry("/api/chart-of-account/delete", ["Delete Chart of Accounts"], ["PATCH"]),
+
+  entry("/api/chq-book", [
+    "List Cheque Book",
+    "Add Cheque Book",
+    "Edit Cheque Book",
+    "Delete Cheque Book",
+    "View Cheque Book",
+    "Bounce Cheque",
+  ]),
+  entry("/api/administrative", ["Administrative", "Costing", "Account Transfer"]),
+
+  entry("/api/vendor", [
+    "List Vendor",
+    "Add Vendor",
+    "Edit Vendor",
+    "Delete Vendor",
+    "AddVendorinBulk",
+  ]),
+  entry("/api/category", [
+    "List Category",
+    "Add Category",
+    "Edit Category",
+    "Delete Category",
+    "AddCategoryinBulk",
+  ]),
+  entry("/api/brand", [
+    "List Brand",
+    "Add Brand",
+    "Edit Brand",
+    "Delete Brand",
+    "AddBrandinBulk",
+  ]),
+  entry("/api/master-sku", [
+    "List MasterSku",
+    "Add MasterSku",
+    "Edit MasterSku",
+    "Delete MasterSku",
+    "AddMasterSkuinBulk",
+  ]),
+  entry("/api/sku", ["List SKU", "Add SKU", "Edit SKU", "Delete SKU"]),
+  entry("/api/slab", [
+    "List Slab",
+    "Add Slab",
+    "Edit Slab",
+    "Delete Slab",
+    "View Slab",
+  ]),
+  entry("/api/price-list", [
+    "List Price List",
+    "Add Price List",
+    "Edit Price List",
+    "Delete Price List",
+    "View Price List",
+    "Add Price List Bulk",
+  ]),
+
+  entry("/api/customer", [
+    "List Customer",
+    "Add Customer",
+    "Edit Customer",
+    "Delete Customer",
+    "Add Customer In Bulk",
+  ]),
+  entry("/api/locality", [
+    "List Locality",
+    "Add Locality",
+    "Edit Locality",
+    "Delete Locality",
+  ]),
+  entry("/api/town", ["List Town", "Add Town", "Edit Town", "Delete Town"]),
+  entry("/api/territory", [
+    "List Territory",
+    "Add Territory",
+    "Edit Territory",
+    "Delete Territory",
+  ]),
+  entry("/api/channel-type", [
+    "List Channel Type",
+    "Add Channel Type",
+    "Edit Channel Type",
+    "Delete Channel Type",
+  ]),
+  entry("/api/channel", [
+    "List Channel",
+    "Add Channel",
+    "Edit Channel",
+    "Delete Channel",
+  ]),
+  entry("/api/sub-channel", [
+    "List Sub Channel",
+    "Add Sub Channel",
+    "Edit Sub Channel",
+    "Delete Sub Channel",
+  ]),
+  entry("/api/order-booker", [
+    "List Order Booker",
+    "Add Order Booker",
+    "Edit Order Booker",
+    "Delete Order Booker",
+  ]),
+
+  entry("/api/zone", ["Zone List", "Add Zone", "Edit Zone", "Add Zone Bulk"]),
+  entry("/api/group", ["Group List", "Add Group", "Edit Group"]),
+  entry("/api/region", [
+    "Region List",
+    "Add Region",
+    "Edit Region",
+    "Add Region Bulk",
+  ]),
+  entry("/api/city", ["City List", "Add City", "Edit City", "Add City Bulk"]),
+  entry("/api/distributor-order-booker", [
+    "Order Booker List",
+    "Add Order Booker",
+    "Edit Order Booker",
+    "Bulk Add Order Booker",
+  ]),
+  entry("/api/distributor-zsm", [
+    "ZSM List",
+    "Add ZSM",
+    "Edit ZSM",
+    "Delete ZSM",
+  ]),
+  entry("/api/transporter", ["Transport List", "Add Transport"]),
+  entry("/api/distributor", [
+    "Distributor List",
+    "Add Distributor",
+    "Edit Distributor",
+    "View Distributor",
+  ]),
+
+  entry("/api/opening-inventory", [
+    "List Opening Inventory",
+    "Add Opening Inventory",
+    "Edit Opening Inventory",
+    "Delete Opening Inventory",
+  ]),
+  entry("/api/client-opening", [
+    "List Client Opening",
+    "Add Client Opening",
+    "Edit Client Opening",
+    "Delete Client Opening",
+  ]),
+  entry("/api/vendor-opening", [
+    "List Vendor Opening",
+    "Add Vendor Opening",
+    "Edit Vendor Opening",
+    "Delete Vendor Opening",
+  ]),
+  entry("/api/account-opening", [
+    "List Account Opening",
+    "Add Account Opening",
+    "Edit Account Opening",
+    "Delete Account Opening",
+  ]),
+  entry("/api/invoice-opening", [
+    "List invoice Opening",
+    "Add invoice Opening",
+    "Edit invoice Opening",
+    "Delete invoice Opening",
+  ]),
+
+  // Transaction / distributor docs — gate GET + writes
+  entry(
+    "/api/purchase-invoice",
+    [
+      "List Purchase",
+      "Add Purchase",
+      "Edit Purchase",
+      "Delete Purchase",
+      "View Purchase",
+      "Post Purchase",
+      "UnPost Purchase",
+      "Add Purchase Bulk",
+    ],
+    null,
+  ),
+  entry(
+    "/api/purchase-return",
+    [
+      "List PurchaseReturn",
+      "Add PurchaseReturn",
+      "Edit PurchaseReturn",
+      "Delete PurchaseReturn",
+      "View PurchaseReturn",
+      "Post PurchaseReturn",
+      "UnPost PurchaseReturn",
+      "Add PurchaseReturn Bulk",
+    ],
+    null,
+  ),
+  entry(
+    "/api/sales-invoice",
+    [
+      "List Sales",
+      "Add Sales",
+      "Edit Sales",
+      "Delete Sales",
+      "View Sales",
+      "Post Sales",
+      "UnPost Sales",
+      "Add Sales Bulk",
+      "Add Remarks",
+      "Sales Invoice Realize",
+    ],
+    null,
+  ),
+  entry(
+    "/api/sales-invoice-return",
+    [
+      "List SalesReturn",
+      "Add SalesReturn",
+      "Edit SalesReturn",
+      "Delete SalesReturn",
+      "View SalesReturn",
+      "Post SalesReturn",
+      "UnPost SalesReturn",
+      "Add SalesReturn Bulk",
+    ],
+    null,
+  ),
+  entry(
+    "/api/transfer-out",
+    [
+      "List TransferOut",
+      "Add TransferOut",
+      "Edit TransferOut",
+      "Delete TransferOut",
+      "View TransferOut",
+      "Post TransferOut",
+      "UnPost TransferOut",
+      "Add TransferOut Bulk",
+    ],
+    null,
+  ),
+  entry(
+    "/api/transfer-in",
+    [
+      "List TransferIn",
+      "Edit TransferIn",
+      "Delete TransferIn",
+      "View TransferIn",
+      "Received Transfer In",
+      "Add TransferIn Bulk",
+    ],
+    null,
+  ),
+  entry(
+    "/api/stock-replacement",
+    [
+      "List Stock Replacement",
+      "Add Stock Replacement",
+      "Edit Stock Replacement",
+      "Delete Stock Replacement",
+      "View Stock Replacement",
+      "Post Stock Replacement",
+      "UnPost Stock Replacement",
+      "Add Stock Replacement Bulk",
+    ],
+    null,
+  ),
+  entry(
+    "/api/stock-adjustment",
+    [
+      "List Stock Adjustment",
+      "Add Stock Adjustment",
+      "Edit Stock Adjustment",
+      "Delete Stock Adjustment",
+      "View Stock Adjustment",
+      "Post Stock Adjustment",
+      "UnPost Stock Adjustment",
+    ],
+    null,
+  ),
+  entry(
+    "/api/cash-receipt",
+    [
+      "List Cash Receipt Voucher",
+      "Add Cash Receipt",
+      "Edit Cash Receipt",
+      "Delete Cash Receipt",
+      "View Cash Receipt",
+      "Post Cash Receipt",
+      "UnPost Cash Receipt",
+    ],
+    null,
+  ),
+  entry(
+    "/api/cash-payment",
+    [
+      "List Cash Payment Voucher",
+      "Add Cash Payment",
+      "Edit Cash Payment",
+      "Delete Cash Payment",
+      "View Cash Payment",
+      "Post Cash Payment",
+      "UnPost Cash Payment",
+    ],
+    null,
+  ),
+  entry(
+    "/api/bank-receipt",
+    [
+      "List Bank Receipt Voucher",
+      "Add Bank Receipt",
+      "Edit Bank Receipt",
+      "Delete Bank Receipt",
+      "View Bank Receipt",
+      "Post Bank Receipt",
+      "UnPost Bank Receipt",
+    ],
+    null,
+  ),
+  entry(
+    "/api/bank-payment",
+    [
+      "List Bank Payment Voucher",
+      "Add Bank Payment",
+      "Edit Bank Payment",
+      "Delete Bank Payment",
+      "View Bank Payment",
+      "Post Bank Payment",
+      "UnPost Bank Payment",
+    ],
+    null,
+  ),
+  entry(
+    "/api/journal-voucher",
+    [
+      "List Journal Voucher",
+      "Add Journal Voucher",
+      "Edit Journal Voucher",
+      "Delete Journal Voucher",
+      "View Journal Voucher",
+      "Post Journal Voucher",
+      "UnPost Journal Voucher",
+    ],
+    null,
+  ),
+  entry(
+    "/api/payment-received",
+    [
+      "Payment Receipt List",
+      "Add Payment Receipt",
+      "Edit Payment Receipt",
+      "View Payment Receipt",
+      "Realize Payment",
+      "Payment Recipt Edit",
+    ],
+    null,
+  ),
+  entry("/api/adjust-voucher", ["Knockoff"], null),
+  entry(
+    "/api/customer-cheque",
+    [
+      "List Customer Cheque",
+      "Add Customer Cheque",
+      "Delete Customer Cheque",
+      "View Customer Cheque",
+      "ChangeStatus",
+      "Cheque register",
+      "Cheque Deposit",
+      "Chq Cleare",
+    ],
+    null,
+  ),
+  entry(
+    "/api/rc",
+    [
+      "Distributor RC List",
+      "Add Distributor RC",
+      "Edit Distributor RC",
+      "View Distributor RC",
+      "Post Distributor RC",
+      "UnPost Distributor RC",
+    ],
+    null,
+  ),
+  entry(
+    "/api/distributor-sale-order",
+    [
+      "Distributor SaleOrder List",
+      "Distributor SaleOrder Add",
+      "Distributor SaleOrder Bulk Add",
+      "Distributor SaleOrder View",
+      "Distributor Sale Order Edit",
+    ],
+    null,
+  ),
+  entry(
+    "/api/distributor-delivery-challan",
+    ["Order DC List", "Add Order DC", "Edit Order DC", "View Order DC"],
+    null,
+  ),
+  entry(
+    "/api/distributor-sale-invoice",
+    [
+      "Distributor Invoice List",
+      "Add Distributor Invoice",
+      "View Distributor Invoice",
+    ],
+    null,
+  ),
+
+  // Reports — gate GET as well
+  entry(
+    "/api/reports",
+    [
+      "All Stock",
+      "Stock Flow Report",
+      "Inventory Valuation",
+      "Inventory Valuation Summary",
+      "Invoice Aging",
+      "Invoice Payment Aging",
+      "Client Aging Ledger",
+      "Voucher Invoice Ref Report",
+      "Sales Invoice Summary",
+      "Client Ledger",
+      "Vendor Wise Client Ledger",
+      "Daily Sales Report",
+      "Sales Dump Data",
+      "Sales Dump Data With Cost",
+      "Order Booker Achievement",
+      "General Ledger",
+      "Tax Report",
+      "Trial Balances",
+      "Purchase Report",
+      "Store Ledger",
+      "Cheque Transaction Report",
+      "Knockoff Report",
+      "Sundry Debtor Balance",
+      "DC Report",
+      "Booker Wise Ledger",
+      "Booker Attendance",
+      "Booker Wise AttendanceReport",
+      "Booker Wise Invoice",
+      "Payment Realize Report",
+      "Transporter Ledger",
+      "Period Activity Report",
+      "Period Expense And Revenue Report",
+      "Account Summary Report",
+      "Account Activity Report",
+      "Reconciliation",
+      "Cash Book",
+      "Log Report",
+    ],
+    ["GET", "POST", "PATCH", "PUT", "DELETE"],
+  ),
+
+  entry("/api/department", [
+    "List Department",
+    "Add Department",
+    "Edit Department",
+    "Delete Department",
+  ]),
+  entry("/api/designation", [
+    "List Designation",
+    "Add Designation",
+    "Edit Designation",
+    "Delete Designation",
+  ]),
+  entry("/api/employee", [
+    "List HR Employee",
+    "Add HR Employee",
+    "Edit HR Employee",
+    "Delete HR Employee",
+  ]),
+  entry("/api/allowance-type", [
+    "List Allowance Type",
+    "Add Allowance Type",
+    "Edit Allowance Type",
+    "Delete Allowance Type",
+  ]),
+  entry("/api/deduction-type", [
+    "List Deduction Type",
+    "Add Deduction Type",
+    "Edit Deduction Type",
+    "Delete Deduction Type",
+  ]),
+  entry("/api/holiday-calendar", [
+    "List Holiday",
+    "Add Holiday",
+    "Edit Holiday",
+    "Delete Holiday",
+  ]),
+  entry("/api/leave-type", [
+    "List Leave Type",
+    "Add Leave Type",
+    "Edit Leave Type",
+    "Delete Leave Type",
+  ]),
+];
+
+const sorted = [...apiPermissionMap].sort(
+  (a, b) => b.prefix.length - a.prefix.length,
+);
+
+const OPEN_API_PATHS = new Set(["/api/user/profile"]);
+
+export const resolveApiPermissions = (path, method) => {
+  const normalized = String(path || "")
+    .split("?")[0]
+    .replace(/\/+$/, "");
+  if (OPEN_API_PATHS.has(normalized)) return null;
+  const verb = String(method || "GET").toUpperCase();
+  const hit = sorted.find((row) => {
+    if (!normalized.startsWith(row.prefix)) return false;
+    if (row.methods && !row.methods.includes(verb)) return false;
+    return true;
+  });
+  return hit?.anyOf ?? null;
+};

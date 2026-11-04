@@ -12,6 +12,8 @@ import {
   salesInvoiceDetailController,
   salesInvoiceListController,
   salesInvoiceOptionsController,
+  salesInvoiceOpenByClientController,
+  salesInvoiceRemainingByRefsController,
   unpostSalesInvoiceController,
   updateSalesInvoiceController,
 } from "./salesInvoice.controller.js";
@@ -23,6 +25,7 @@ import {
   createSalesInvoiceSchema,
   postSalesInvoiceSchema,
   salesInvoiceByIdsSchema,
+  salesInvoiceRemainingByRefsSchema,
   unpostSalesInvoiceSchema,
   updateSalesInvoiceSchema,
 } from "./salesInvoice.validation.js";
@@ -98,6 +101,19 @@ salesInvoiceRoutes.post(
   authMiddleware,
   validationPipe(salesInvoiceByIdsSchema),
   salesInvoiceByIdsController,
+);
+
+salesInvoiceRoutes.post(
+  "/remaining-by-refs",
+  authMiddleware,
+  validationPipe(salesInvoiceRemainingByRefsSchema),
+  salesInvoiceRemainingByRefsController,
+);
+
+salesInvoiceRoutes.get(
+  "/open-by-client",
+  authMiddleware,
+  salesInvoiceOpenByClientController,
 );
 
 salesInvoiceRoutes.get(

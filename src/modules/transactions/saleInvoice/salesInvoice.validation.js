@@ -158,3 +158,14 @@ export const salesInvoiceByIdsSchema = z
       .min(1, "salesInvoiceIds is required!"),
   })
   .strict();
+
+export const salesInvoiceRemainingByRefsSchema = z
+  .object({
+    refs: z
+      .array(
+        z.string({ message: "Ref is required!" }).trim().min(1, "Ref is required!"),
+        { message: "refs is required!" },
+      )
+      .max(500, "Too many refs"),
+  })
+  .strict();
