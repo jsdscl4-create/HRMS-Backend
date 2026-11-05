@@ -674,4 +674,10 @@ export const labels = {
   clientLedgerReport: "Client Ledger Report",
   clientLedgerReportFetchedSuccessfully:
     "Client ledger report fetched successfully",
-};
+
+  purchaseReport: "Purchase Report",
+  purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
+  purchaseReport: "Purchase Report",
+  purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
+  purchaseReport: "Purchase Report"
+}

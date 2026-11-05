@@ -9,6 +9,21 @@ const idsOf = (values) =>
     .map((value) => String(value?._id ?? value ?? "").trim())
     .filter(Boolean);
 
+/** Permission labels only. Skips ObjectId refs stored on legacy user.Roles. */
+const permissionNames = (values) => {
+  if (!Array.isArray(values)) return [];
+  const names = [];
+  const seen = new Set();
+  for (const value of values) {
+    if (value == null || typeof value === "object") continue;
+    const text = String(value).trim();
+    if (!text || /^[a-fA-F0-9]{24}$/.test(text) || seen.has(text)) continue;
+    seen.add(text);
+    names.push(text);
+  }
+  return names;
+};
+
 /**
  * Load permission + COA access context for an authenticated user.
  * Used by login response and authMiddleware.
@@ -27,7 +42,7 @@ export const loadUserAccess = async (userId) => {
 
   const [user, role] = await Promise.all([
     UserModel.findById(userId)
-      .select("userType ChartOfAccounts permissionsAssigned softDelete")
+      .select("userType ChartOfAccounts permissionsAssigned softDelete Roles")
       .lean(),
     Role.findOne({ userId }).select("permissions").lean(),
   ]);
@@ -43,9 +58,9 @@ export const loadUserAccess = async (userId) => {
     };
   }
 
-  const permissions = Array.isArray(role?.permissions)
-    ? [...new Set(role.permissions.map(String))]
-    : [];
+  const fromRole = permissionNames(role?.permissions);
+  // Older users keep permission labels on users.Roles, not in the roles collection.
+  const permissions = fromRole.length ? fromRole : permissionNames(user.Roles);
   const userType = String(user.userType || "").trim();
 
   return {
