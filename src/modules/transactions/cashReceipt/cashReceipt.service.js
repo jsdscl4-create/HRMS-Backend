@@ -260,8 +260,27 @@ export const deleteCashReceiptService = async (data, userId) => {
   }
 };
 
-export const cashReceiptListService = async () =>
-  cashReceiptRepository.findAll();
+export const cashReceiptListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  if (!hasPaging) {
+    return await cashReceiptRepository.findAll();
+  }
+
+  return await cashReceiptRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+    search: query.search,
+  });
+};
 
 export const cashReceiptDetailService = async (cashReceiptId) => {
   const doc = await cashReceiptRepository.findDetailedById(cashReceiptId);

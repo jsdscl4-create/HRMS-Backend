@@ -1,9 +1,12 @@
 import mongoose from "mongoose";
 import Voucher from "../../../model/voucher.model.js";
 
+const accountSelect = "AccountCode AccountName Stage Type";
+
 const withDetails = (query) =>
   query
-    .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
+    .populate("VoucherMainAccount", accountSelect)
+    .populate("VoucharData.Account", accountSelect)
     .populate("VoucharData.store", "code StoreName")
     .populate("createdBy", "firstname");
 
@@ -54,5 +57,47 @@ export class BankPaymentRepository {
     return await withDetails(
       Voucher.find({ VoucherType: "BP" }).sort({ createdAt: -1 }),
     ).lean();
+  }
+
+  listFilter(search) {
+    const filter = { VoucherType: "BP" };
+    const text = String(search || "").trim();
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.VoucherNumber = mongoose.trusted({
+        $regex: escaped,
+        $options: "i",
+      });
+    }
+    return filter;
+  }
+
+  /** Lightweight list rows for /BankPaymentVoucherList (no line populate). */
+  listQuery(search) {
+    return Voucher.find(this.listFilter(search))
+      .select("-VoucharData")
+      .populate("VoucherMainAccount", accountSelect)
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 });
+  }
+
+  /** Offset page; page is 1-based. Optional voucher-number search. */
+  async findPage({ page = 1, limit = 25, search } = {}) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+    const skip = (safePage - 1) * safeLimit;
+    const filter = this.listFilter(search);
+
+    const [total, data] = await Promise.all([
+      Voucher.countDocuments(filter),
+      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
+    ]);
+
+    return {
+      data,
+      total,
+      page: safePage,
+      limit: safeLimit,
+    };
   }
 }
