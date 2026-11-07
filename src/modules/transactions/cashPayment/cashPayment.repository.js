@@ -1,0 +1,103 @@
+import mongoose from "mongoose";
+import Voucher from "../../../model/voucher.model.js";
+
+const accountSelect = "AccountCode AccountName Stage Type";
+
+const withDetails = (query) =>
+  query
+    .populate("VoucherMainAccount", accountSelect)
+    .populate("VoucharData.Account", accountSelect)
+    .populate("VoucharData.store", "code StoreName")
+    .populate("createdBy", "firstname");
+
+export class CashPaymentRepository {
+  async create(data, session) {
+    const [created] = await Voucher.create([data], { session });
+    return created;
+  }
+
+  async findById(_id, session) {
+    return await Voucher.findById(_id).session(session ?? null);
+  }
+
+  async updateById(_id, data, session) {
+    return await Voucher.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+
+  async deleteById(_id, session) {
+    return await Voucher.findByIdAndDelete(_id, { session });
+  }
+
+  async findLastCpNumberForMonth(prefix, session) {
+    const last = await Voucher.findOne(
+      {
+        VoucherType: "CP",
+        VoucherNumber: mongoose.trusted({
+          $regex: `^${prefix}`,
+        }),
+      },
+      { VoucherNumber: 1 },
+    )
+      .sort({ VoucherNumber: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.VoucherNumber;
+  }
+
+  async findDetailedById(_id) {
+    return await withDetails(
+      Voucher.findOne({ _id, VoucherType: "CP" }),
+    ).lean();
+  }
+
+  async findAll() {
+    return await withDetails(
+      Voucher.find({ VoucherType: "CP" }).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
+  listFilter(search) {
+    const filter = { VoucherType: "CP" };
+    const text = String(search || "").trim();
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.VoucherNumber = mongoose.trusted({
+        $regex: escaped,
+        $options: "i",
+      });
+    }
+    return filter;
+  }
+
+  /** Lightweight list rows for /CashPaymentVoucher (no line populate). */
+  listQuery(search) {
+    return Voucher.find(this.listFilter(search))
+      .select("-VoucharData")
+      .populate("VoucherMainAccount", accountSelect)
+      .populate("createdBy", "firstname")
+      .sort({ createdAt: -1 });
+  }
+
+  /** Offset page; page is 1-based. Optional voucher-number search. */
+  async findPage({ page = 1, limit = 25, search } = {}) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+    const skip = (safePage - 1) * safeLimit;
+    const filter = this.listFilter(search);
+
+    const [total, data] = await Promise.all([
+      Voucher.countDocuments(filter),
+      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
+    ]);
+
+    return {
+      data,
+      total,
+      page: safePage,
+      limit: safeLimit,
+    };
+  }
+}

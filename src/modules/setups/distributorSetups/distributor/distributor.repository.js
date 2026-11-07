@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Distributor } from "./distributor.model.js";
 
 export class DistributorRepository {
@@ -13,7 +14,7 @@ export class DistributorRepository {
   }
 
   async findById(_id) {
-    return await Distributor.findOne({ _id, softDelete: false });
+    return await Distributor.findOne({ _id, ...notDeleted });
   }
 
   // jo naam pehle se maujood hain (deleted bhi, kyun ke naam unique hai)
@@ -49,11 +50,19 @@ export class DistributorRepository {
   }
 
   async findAll() {
-    return await Distributor.find({ softDelete: false })
+    return await Distributor.find(notDeleted)
       .populate("OrderBooker", "code OrderBookerName")
       .populate("Transporter", "code TransporterName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
+      .lean();
+  }
+
+  /** Lean fields for pickers (Knockoff, etc.). */
+  async findOptions() {
+    return await Distributor.find(notDeleted)
+      .select("DistrbutorName DistrbutorSystemCode")
+      .sort({ DistrbutorName: 1 })
       .lean();
   }
 }

@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { Brand } from "./brand.model.js";
 
 export class BrandRepository {
@@ -12,13 +14,16 @@ export class BrandRepository {
   }
 
   async findById(_id) {
-    return await Brand.findOne({ _id, softDelete: false });
+    return await Brand.findOne({ _id, ...notDeleted });
   }
 
   // brand ids ki list se brands (mastercode ke saath), delete hue brands nahi
   async findByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+
     return await Brand.find(
-      { _id: mongoose.trusted({ $in: ids }), softDelete: false },
+      { _id: idFilter, ...notDeleted },
       { code: 1, BrandName: 1, mastercode: 1 },
     ).lean();
   }
@@ -69,8 +74,12 @@ export class BrandRepository {
   }
 
   async findAll() {
-    return await Brand.find({ softDelete: false })
-      .populate("category", "code CategoryName mastercode")
+    return await Brand.find()
+      .populate({
+        path: "category",
+        select: "code CategoryName mastercode vendor",
+        populate: { path: "vendor", select: "code VendorName" },
+      })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

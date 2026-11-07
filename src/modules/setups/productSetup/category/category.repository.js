@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { Category } from "./category.model.js";
 
 export class CategoryRepository {
@@ -12,13 +14,16 @@ export class CategoryRepository {
   }
 
   async findById(_id) {
-    return await Category.findOne({ _id, softDelete: false });
+    return await Category.findOne({ _id, ...notDeleted });
   }
 
   // category ids ki list se categories (mastercode ke saath), delete hui categories nahi
   async findByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+
     return await Category.find(
-      { _id: mongoose.trusted({ $in: ids }), softDelete: false },
+      { _id: idFilter, ...notDeleted },
       { code: 1, CategoryName: 1, mastercode: 1 },
     ).lean();
   }
@@ -67,7 +72,7 @@ export class CategoryRepository {
   }
 
   async findAll() {
-    return await Category.find({ softDelete: false })
+    return await Category.find()
       .populate("vendor", "code VendorName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

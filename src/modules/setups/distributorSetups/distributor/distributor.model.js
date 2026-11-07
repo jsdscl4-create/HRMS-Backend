@@ -36,7 +36,7 @@ const distributorSchema = new mongoose.Schema(
 
     MobilePhoneNo: req,
     MobileNo1: req,
-    MobileNo2: req,
+    MobileNo2: text,
     CountryCode: req,
     PostalCode: req,
     Fax: text,
@@ -56,6 +56,7 @@ const distributorSchema = new mongoose.Schema(
     STNStatus: text,
     CreditLimit: { type: Number, min: 0 },
     CreditDays: { type: Number, min: 0 },
+    checkCredit: { type: Boolean, default: false },
     CompanyType: text,
     Channel: text,
 

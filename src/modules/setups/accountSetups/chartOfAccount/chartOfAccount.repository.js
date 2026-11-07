@@ -1,3 +1,5 @@
+import { toObjectId } from "../../../../utils/objectId.js";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { ChartOfAccount } from "./chartOfAccount.model.js";
 
 const withParents = (query) =>
@@ -19,16 +21,22 @@ export class ChartOfAccountRepository {
   }
 
   async findById(_id) {
-    return await ChartOfAccount.findById(_id);
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await ChartOfAccount.findById(objectId);
   }
 
   async findDetailedById(_id) {
-    return await withParents(ChartOfAccount.findById(_id)).lean();
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await withParents(ChartOfAccount.findById(objectId)).lean();
   }
 
   async updateById(data) {
+    const objectId = toObjectId(data?._id);
+    if (!objectId) return null;
     return await ChartOfAccount.findByIdAndUpdate(
-      data?._id,
+      objectId,
       {
         AccountName: data?.AccountName,
         createdBy: data?.userId,
@@ -38,8 +46,10 @@ export class ChartOfAccountRepository {
   }
 
   async deleteById(data) {
+    const objectId = toObjectId(data?._id);
+    if (!objectId) return null;
     return await ChartOfAccount.findByIdAndUpdate(
-      data?._id,
+      objectId,
       {
         softDelete: true,
         createdBy: data?.userId,
@@ -50,7 +60,7 @@ export class ChartOfAccountRepository {
 
   async findAll() {
     return await withParents(
-      ChartOfAccount.find({ softDelete: false }).sort({ createdAt: -1 }),
+      ChartOfAccount.find().sort({ createdAt: -1 }),
     ).lean();
   }
 
@@ -59,7 +69,7 @@ export class ChartOfAccountRepository {
       ChartOfAccount.find({
         Stage: "4",
         isActive: { $ne: false },
-        softDelete: false,
+        ...notDeleted,
       }).sort({ createdAt: -1 }),
     ).lean();
   }

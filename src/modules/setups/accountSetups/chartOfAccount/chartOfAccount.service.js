@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import { filterAccountsByAccess } from "../../../../utils/userAccess.js";
 import { ChartOfAccountRepository } from "./chartOfAccount.repository.js";
 
 const chartOfAccountRepository = new ChartOfAccountRepository();
@@ -167,10 +168,12 @@ export const deleteChartOfAccountService = async (data, userId) => {
   return await chartOfAccountRepository.findDetailedById(chartOfAccountId);
 };
 
-export const chartOfAccountListService = async () => {
-  return await chartOfAccountRepository.findAll();
+export const chartOfAccountListService = async (access) => {
+  const accounts = await chartOfAccountRepository.findAll();
+  return filterAccountsByAccess(accounts, access);
 };
 
-export const chartOfAccountStage4Service = async () => {
-  return await chartOfAccountRepository.findStage4();
+export const chartOfAccountStage4Service = async (access) => {
+  const accounts = await chartOfAccountRepository.findStage4();
+  return filterAccountsByAccess(accounts, access);
 };

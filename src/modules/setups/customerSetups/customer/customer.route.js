@@ -2,13 +2,16 @@ import { Router } from "express";
 import { authMiddleware } from "../../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../../middleware/validation.middleware.js";
 import {
+  bulkCreateCustomerSchema,
   createCustomerSchema,
   deleteCustomerSchema,
   updateCustomerSchema,
 } from "./customer.validation.js";
 import {
+  bulkCreateCustomerController,
   createCustomerController,
   customerListController,
+  customerOptionsController,
   deleteCustomerController,
   updateCustomerController,
 } from "./customer.controller.js";
@@ -20,6 +23,13 @@ customerRoutes.post(
   authMiddleware,
   validationPipe(createCustomerSchema),
   createCustomerController,
+);
+
+customerRoutes.post(
+  "/bulk-create",
+  authMiddleware,
+  validationPipe(bulkCreateCustomerSchema),
+  bulkCreateCustomerController,
 );
 
 customerRoutes.patch(
@@ -37,5 +47,6 @@ customerRoutes.patch(
 );
 
 customerRoutes.get("/list", authMiddleware, customerListController);
+customerRoutes.get("/options", authMiddleware, customerOptionsController);
 
 export default customerRoutes;

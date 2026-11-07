@@ -1,4 +1,5 @@
 import { LeaveType } from "../../../model/leaveType.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class LeaveTypeRepository {
   async create(data, userId) {
@@ -27,7 +28,7 @@ export class LeaveTypeRepository {
     );
   }
   async findAll() {
-    return await LeaveType.find({ softDelete: false })
+    return await LeaveType.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

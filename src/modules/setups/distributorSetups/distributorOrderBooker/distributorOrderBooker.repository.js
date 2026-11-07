@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { DistributorOrderBooker } from "./distributorOrderBooker.model.js";
 
 export class DistributorOrderBookerRepository {
@@ -13,7 +14,7 @@ export class DistributorOrderBookerRepository {
   }
 
   async findById(_id) {
-    return await DistributorOrderBooker.findOne({ _id, softDelete: false });
+    return await DistributorOrderBooker.findOne({ _id, ...notDeleted });
   }
 
   // jo IDs pehle se maujood hain (deleted bhi, kyun ke ID unique hai)
@@ -21,6 +22,44 @@ export class DistributorOrderBookerRepository {
     return await DistributorOrderBooker.find(
       { OrderBookerID: mongoose.trusted({ $in: ids }) },
       { OrderBookerID: 1 },
+    ).lean();
+  }
+
+  /** Active order booker with same name (case-insensitive). */
+  async findByName(name, excludeId) {
+    const trimmed = String(name ?? "").trim();
+    if (!trimmed) return null;
+    const filter = {
+      ...notDeleted,
+      OrderBookerName: new RegExp(
+        `^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        "i",
+      ),
+    };
+    if (excludeId) filter._id = { $ne: excludeId };
+    return await DistributorOrderBooker.findOne(filter, {
+      OrderBookerName: 1,
+    }).lean();
+  }
+
+  async findByNames(names) {
+    const list = [
+      ...new Set(
+        (names || []).map((n) => String(n ?? "").trim()).filter(Boolean),
+      ),
+    ];
+    if (!list.length) return [];
+    const or = list.map(
+      (name) => ({
+        OrderBookerName: new RegExp(
+          `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+          "i",
+        ),
+      }),
+    );
+    return await DistributorOrderBooker.find(
+      { ...notDeleted, $or: or },
+      { OrderBookerName: 1 },
     ).lean();
   }
 
@@ -49,7 +88,7 @@ export class DistributorOrderBookerRepository {
   }
 
   async findAll() {
-    return await DistributorOrderBooker.find({ softDelete: false })
+    return await DistributorOrderBooker.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 const { Schema } = mongoose;
 
 export const REFS = {
+  totalProduct: "TotalProduct",
   user: "users",
   role: "roles",
   location: "locations",
@@ -30,6 +31,22 @@ export const REFS = {
   distributor: "Distrbutor",
   priceList: "PriceList", // abhi PriceList model nahi bana, bante hi populate kar sakte hain
   slab: "Slab",
+  purchaseInvoice: "PurchaseInvoice",
+  purchaseReturn: "PurchaseReturn",
+  productOrderBooker: "Product-OrderBooker",
+  salesInvoice: "SalesInvoice",
+  salesInvoiceReturn: "SalesInvoiceReturn",
+  inventoryTransferIn: "InventoryTransferIn",
+  inventoryTransferOut: "InventoryTransferOut",
+  stockAdjustment: "StockAdjustment",
+  stockReplacement: "StockReplacement",
+  damageProduct: "DamageProduct",
+  voucher: "Voucher",
+  paymentReceived: "PaymentRecived",
+  customerChqReceived: "CustomerChqReceived",
+  distributorSaleOrder: "DistributorSaleOrder",
+  orderDc: "OrderDc",
+  distributorInvoice: "DistrbutorInvoice",
 };
 
 const objectId = (ref) => ({ type: Schema.Types.ObjectId, ref });

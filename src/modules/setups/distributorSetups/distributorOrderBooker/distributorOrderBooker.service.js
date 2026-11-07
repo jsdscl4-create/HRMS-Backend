@@ -10,6 +10,18 @@ const distributorOrderBookerRepository = new DistributorOrderBookerRepository();
 const PASSWORD_FIELD = "OrderBookerPassword";
 
 export const createDistributorOrderBookerService = async (data, userId) => {
+  const name = String(data?.OrderBookerName ?? "").trim();
+  if (name) {
+    const existingName =
+      await distributorOrderBookerRepository.findByName(name);
+    if (existingName) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.distributorOrderBookerNameExists,
+      );
+    }
+  }
+
   // model se aakhri code uthao, us se agla banao (01, 02 ...)
   const lastCode = await distributorOrderBookerRepository.findLastCode();
   const code = getNextCode(lastCode);
@@ -27,6 +39,29 @@ export const bulkCreateDistributorOrderBookerService = async (data, userId) => {
         `${labels.alreadyExists}: ${existing.map((e) => e.OrderBookerID).join(", ")}`,
       );
   }
+
+  const names = data.entries.map((e) => e.OrderBookerName).filter(Boolean);
+  const nameKeys = names.map((n) => String(n).trim().toLowerCase());
+  const dupInFile = nameKeys.filter(
+    (key, index) => key && nameKeys.indexOf(key) !== index,
+  );
+  if (dupInFile.length) {
+    throw new AppError(
+      HTTP_STATUS.CONFLICT,
+      labels.distributorOrderBookerNameExists,
+    );
+  }
+  const existingNames =
+    await distributorOrderBookerRepository.findByNames(names);
+  if (existingNames.length) {
+    throw new AppError(
+      HTTP_STATUS.CONFLICT,
+      `${labels.distributorOrderBookerNameExists}: ${existingNames
+        .map((e) => e.OrderBookerName)
+        .join(", ")}`,
+    );
+  }
+
   const lastCode = await distributorOrderBookerRepository.findLastCode();
   const docs = await Promise.all(
     addCodes(data.entries, lastCode).map((d) =>
@@ -45,6 +80,23 @@ export const updateDistributorOrderBookerService = async (data, userId) => {
       HTTP_STATUS.NOT_FOUND,
       labels.distributorOrderBookerNotFound,
     );
+
+  if (rest.OrderBookerName !== undefined) {
+    const name = String(rest.OrderBookerName ?? "").trim();
+    if (name) {
+      const existingName = await distributorOrderBookerRepository.findByName(
+        name,
+        distributorOrderBookerId,
+      );
+      if (existingName) {
+        throw new AppError(
+          HTTP_STATUS.CONFLICT,
+          labels.distributorOrderBookerNameExists,
+        );
+      }
+    }
+  }
+
   const fields = await withHashedPassword(rest, PASSWORD_FIELD);
   return await distributorOrderBookerRepository.updateById(
     distributorOrderBookerId,

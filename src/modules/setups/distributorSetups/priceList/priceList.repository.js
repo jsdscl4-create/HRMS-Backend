@@ -1,10 +1,11 @@
-import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import { idOf, objectIdIn, toObjectId } from "../../../../utils/objectId.js";
 import { Sku } from "../../productSetup/sku/sku.model.js";
 import { PriceList } from "./priceList.model.js";
 
 const objectIdHex = /^[a-fA-F0-9]{24}$/;
 
-const asId = (value) => String(value?._id || value || "");
+const lineProductId = (row) => idOf(row?.Product ?? row?.product);
 
 const hydrateProducts = async (records) => {
   const list = (Array.isArray(records) ? records : [records]).filter(Boolean);
@@ -12,7 +13,7 @@ const hydrateProducts = async (records) => {
     ...new Set(
       list.flatMap((record) =>
         (record.PriceListData || [])
-          .map((row) => asId(row.Product))
+          .map((row) => lineProductId(row))
           .filter((id) => objectIdHex.test(id)),
       ),
     ),
@@ -20,23 +21,31 @@ const hydrateProducts = async (records) => {
   if (!ids.length) return records;
 
   const products = await Sku.find({
-    _id: mongoose.trusted({ $in: ids }),
+    _id: objectIdIn(ids) ?? undefined,
   }).lean();
   const productMap = new Map(products.map((doc) => [String(doc._id), doc]));
 
   const attach = (record) => ({
     ...record,
-    PriceListData: (record.PriceListData || []).map((row) => ({
-      ...row,
-      Product: productMap.get(asId(row.Product)) || row.Product || null,
-    })),
+    PriceListData: (record.PriceListData || []).map((row) => {
+      const productId = lineProductId(row);
+      const product =
+        productMap.get(productId) || row.Product || row.product || null;
+      return {
+        ...row,
+        Product: product,
+      };
+    }),
   });
 
   return Array.isArray(records) ? list.map(attach) : attach(list[0]);
 };
 
-const withCreator = (query) => query.populate("createdBy", "firstname").populate("updatedBy", "firstname")
-  .populate("PriceListData.Product", "ProductName");
+const withCreator = (query) =>
+  query
+    .populate("createdBy", "firstname")
+    .populate("updatedBy", "firstname")
+    .populate("PriceListData.Product", "ProductName code CodeRef");
 
 export class PriceListRepository {
   async create(data, userId) {
@@ -45,12 +54,27 @@ export class PriceListRepository {
   }
 
   async findById(_id) {
-    return await PriceList.findOne({ _id, softDelete: false });
+    const id = toObjectId(_id);
+    if (!id) return null;
+    return await PriceList.findOne({ _id: id, ...notDeleted });
   }
 
   async findDetailedById(_id) {
-    const record = await withCreator(PriceList.findById(_id)).lean();
+    const id = toObjectId(_id);
+    if (!id) return null;
+    const record = await withCreator(
+      PriceList.findOne({ _id: id, ...notDeleted }),
+    ).lean();
     return await hydrateProducts(record);
+  }
+
+  async findDetailedByIds(ids) {
+    const objectIds = objectIdIn(ids);
+    if (!objectIds) return [];
+    const records = await withCreator(
+      PriceList.find({ _id: objectIds, ...notDeleted }).sort({ createdAt: -1 }),
+    ).lean();
+    return await hydrateProducts(records);
   }
 
   async findLastNumber() {
@@ -61,18 +85,33 @@ export class PriceListRepository {
   }
 
   async updateById(_id, data, userId) {
+    const id = toObjectId(_id);
+    if (!id) return null;
     await PriceList.findByIdAndUpdate(
-      _id,
+      id,
       { ...data, updatedBy: userId },
       { new: true },
     );
-    return await this.findDetailedById(_id);
+    return await this.findDetailedById(id);
   }
 
+  /** Headers only — safe for dropdowns on large DBs. */
+  async findOptions() {
+    return await PriceList.find(notDeleted)
+      .select(
+        "PriceListNumber PriceListName PriceListStatus PriceListDate SchemeDateFrom SchemeDateTo createdAt",
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+
+  /**
+   * Full lists without hydrating every SKU document.
+   * Product populate keeps ProductName only (idOf still works).
+   */
   async findAll() {
-    const records = await withCreator(
-      PriceList.find({ softDelete: false }).sort({ createdAt: -1 }),
+    return await withCreator(
+      PriceList.find(notDeleted).sort({ createdAt: -1 }),
     ).lean();
-    return await hydrateProducts(records);
   }
 }

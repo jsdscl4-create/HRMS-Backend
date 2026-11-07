@@ -8,11 +8,26 @@ import mongoose from "mongoose";
 
 const userRepository = new UserRepository();
 
-// user ke saath uski permissions bhi bhejo
+const idsOf = (values) =>
+  Array.isArray(values) ? values.map((value) => String(value)).filter(Boolean) : [];
+
+const SUPER_ADMIN_USER_TYPE = "Super Admin User";
+
+// user ke saath uski permissions aur chart of accounts ids bhi bhejo
 const withRoles = async (user) => {
   if (!user) return user;
-  const role = await userRepository.findRoleByUserId(user._id);
-  return { ...user.toObject(), Roles: role?.permissions ?? [] };
+  const plain = typeof user.toObject === "function" ? user.toObject() : user;
+  const role = await userRepository.findRoleByUserId(plain._id);
+  const Roles = role?.permissions ?? [];
+  const userType = String(plain.userType || "").trim();
+  return {
+    ...plain,
+    Roles,
+    permissions: Roles,
+    ChartOfAccounts: idsOf(plain.ChartOfAccounts),
+    userType,
+    isSuperAdmin: userType === SUPER_ADMIN_USER_TYPE,
+  };
 };
 
 export const userRegisterService = async (data, userId) => {

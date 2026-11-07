@@ -12,6 +12,7 @@ import {
   createDistributorController,
   deleteDistributorController,
   distributorListController,
+  distributorOptionsController,
   updateDistributorController,
 } from "./distributor.controller.js";
 
@@ -46,5 +47,6 @@ distributorRoutes.patch(
 );
 
 distributorRoutes.get("/list", authMiddleware, distributorListController);
+distributorRoutes.get("/options", authMiddleware, distributorOptionsController);
 
 export default distributorRoutes;

@@ -1,0 +1,379 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { isMonthClosed } from "../../../utils/closeMonth.js";
+import { buildPurchaseInvoiceCodes } from "../../../utils/purchaseInvoiceCode.js";
+import {
+  buildStockUpsert,
+  calcTotalBoxes,
+  hasValidPacking,
+  isRcPosted,
+} from "../../../utils/stock.js";
+import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
+import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
+import { PurchaseInvoiceRepository } from "./purchaseInvoice.repository.js";
+
+const purchaseInvoiceRepository = new PurchaseInvoiceRepository();
+
+const loadProductMap = async (rows) => {
+  const productIds = [...new Set(rows.map(productIdOf).filter(Boolean))];
+  const products = await purchaseInvoiceRepository.findProductsByIds(productIds);
+  if (products.length !== productIds.length) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcProductNotFound);
+  }
+  return new Map(products.map((p) => [String(p._id), p]));
+};
+
+const applyStockLine = async ({ row, product, Store, Location }, session) => {
+  if (!hasValidPacking(product)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
+    );
+  }
+
+  // PurchaseData: carton/box → stock boxes
+  const calc = calcTotalBoxes(row, product);
+  if (calc.totalBoxes <= 0) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `Invalid quantity for product ${product.ProductName}`,
+    );
+  }
+
+  const existing = await purchaseInvoiceRepository.findStock(
+    { Product: product._id, ProductName: product.ProductName, Store, Location },
+    session,
+  );
+  const result = buildStockUpsert({ row, product, Store, Location, existing });
+
+  if (result.create) {
+    await purchaseInvoiceRepository.createStock(result.data, session);
+    return;
+  }
+
+  await purchaseInvoiceRepository.updateStockById(
+    result._id,
+    result.data,
+    session,
+  );
+};
+
+const applyInvoiceStock = async (rows, Store, Location, productMap, session) => {
+  for (const row of rows) {
+    const product = productMap.get(productIdOf(row));
+    await applyStockLine({ row, product, Store, Location }, session);
+  }
+};
+
+export const createPurchaseInvoiceService = async (data, userId) => {
+  await assertSalesFlowRefUnique(data.SalesFlowRef);
+  const vendor = await purchaseInvoiceRepository.findVendorById(data.Vendor);
+  if (!vendor) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
+  }
+
+  const rcNumber = String(data.RCNumber ?? "").trim();
+  if (rcNumber) {
+    const existingRc = await purchaseInvoiceRepository.findByRCNumber(rcNumber);
+    if (existingRc) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseInvoiceRCNumberExists,
+      );
+    }
+  }
+
+  // frontend Type directly: "Invoice" → stock add, "RC" → no stock
+  const productMap =
+    data.Type === "Invoice"
+      ? await loadProductMap(data.PurchaseData)
+      : null;
+
+  const session = await mongoose.startSession();
+  try {
+    let created;
+    await session.withTransaction(async () => {
+      const lastInvoiceCode =
+        await purchaseInvoiceRepository.findLastInvoiceCode(
+          data.Vendor,
+          session,
+        );
+      const codes = buildPurchaseInvoiceCodes(vendor.code, lastInvoiceCode);
+      // VoucherRef/RCNumber khali ho to field hi na likho (null unique index peet'ta hai)
+      const payload = {
+        ...data,
+        ...codes,
+        PostStatus: isRcPosted(data.PostStatus),
+      };
+      if (!String(payload.VoucherRef ?? "").trim()) delete payload.VoucherRef;
+      if (!String(payload.RCNumber ?? "").trim()) delete payload.RCNumber;
+
+      created = await purchaseInvoiceRepository.create(
+        payload,
+        userId,
+        session,
+      );
+
+      if (data.Type === "Invoice") {
+        await applyInvoiceStock(
+          data.PurchaseData,
+          data.Store,
+          data.Location,
+          productMap,
+          session,
+        );
+      }
+    });
+
+    return await purchaseInvoiceRepository.findDetailedById(created._id);
+  } catch (error) {
+    console.log("error", error);
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseInvoiceAlreadyExists || "Purchase invoice already exists",
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const updatePurchaseInvoiceService = async (data) => {
+  const { purchaseInvoiceId, ...fields } = data;
+  const existing = await purchaseInvoiceRepository.findById(purchaseInvoiceId);
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceNotFound);
+  }
+  if (isRcPosted(existing.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.purchaseInvoiceCannotUpdatePosted,
+    );
+  }
+
+  if (
+    fields.SalesFlowRef !== undefined &&
+    String(fields.SalesFlowRef).trim() !==
+      String(existing.SalesFlowRef || "").trim()
+  ) {
+    await assertSalesFlowRefUnique(fields.SalesFlowRef, {
+      excludeId: purchaseInvoiceId,
+    });
+  }
+
+  const vendor = await purchaseInvoiceRepository.findVendorById(fields.Vendor);
+  if (!vendor) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
+  }
+
+  const rcNumber = String(fields.RCNumber ?? "").trim();
+  if (rcNumber) {
+    const existingRc = await purchaseInvoiceRepository.findByRCNumber(
+      rcNumber,
+      purchaseInvoiceId,
+    );
+    if (existingRc) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseInvoiceRCNumberExists,
+      );
+    }
+  }
+
+  // update = sirf stock ADD jab Type Invoice; codes change nahi
+  const productMap =
+    fields.Type === "Invoice"
+      ? await loadProductMap(fields.PurchaseData)
+      : null;
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      if (fields.Type === "Invoice") {
+        await applyInvoiceStock(
+          fields.PurchaseData,
+          fields.Store,
+          fields.Location,
+          productMap,
+          session,
+        );
+      }
+
+      await purchaseInvoiceRepository.updateById(
+        purchaseInvoiceId,
+        {
+          Vendor: fields.Vendor,
+          Store: fields.Store,
+          Location: fields.Location,
+          PurchaseInvoiceDate: fields.PurchaseInvoiceDate,
+          SalesFlowRef: fields.SalesFlowRef,
+          PurchaseData: fields.PurchaseData,
+          TotalAmount: fields.TotalAmount,
+          AdvanceTax: fields.AdvanceTax,
+          Discount: fields.Discount,
+          Type: fields.Type,
+          RCNumber: rcNumber || undefined,
+          GST: fields.GST,
+          InvoiceRef: fields.InvoiceRef,
+          PostStatus: false,
+        },
+        session,
+      );
+    });
+
+    return await purchaseInvoiceRepository.findDetailedById(purchaseInvoiceId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseInvoiceAlreadyExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postPurchaseInvoiceService = async (data, userId) => {
+  const invoice = await purchaseInvoiceRepository.findById(
+    data.purchaseInvoiceId,
+  );
+  if (!invoice) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceNotFound);
+  }
+  if (isRcPosted(invoice.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.purchaseInvoiceAlreadyPosted,
+    );
+  }
+  const closeMonths =
+    await purchaseInvoiceRepository.findUserCloseMonths(userId);
+  if (isMonthClosed(invoice.PurchaseInvoiceDate, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+  const VoucherNumber = buildPurchaseVoucherNumber(invoice.PurchaseInvoice);
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await purchaseInvoiceRepository.createVoucher(
+        {
+          VoucherType: "PR",
+          VoucherNumber,
+          VoucherDate: invoice.PurchaseInvoiceDate,
+          Ref: invoice.PurchaseInvoice,
+          Type: invoice.Type,
+          VoucharData: data.VoucharData,
+          VoucherMainAccount: data.VoucherMainAccount,
+          TotalDebit: data.TotalDebit,
+          TotalCredit: data.TotalCredit,
+          Remarks: data.Remarks,
+          status: "Post",
+          createdBy: userId,
+        },
+        session,
+      );
+
+      await purchaseInvoiceRepository.updateById(
+        invoice._id,
+        {
+          PostStatus: true,
+          VoucherRef: VoucherNumber,
+        },
+        session,
+      );
+    });
+
+    return await purchaseInvoiceRepository.findDetailedById(invoice._id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.purchaseInvoiceVoucherExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const purchaseInvoiceListService = async () => {
+  return await purchaseInvoiceRepository.findAll();
+};
+
+export const purchaseInvoiceDetailService = async (purchaseInvoiceId) => {
+  const invoice =
+    await purchaseInvoiceRepository.findDetailedById(purchaseInvoiceId);
+  if (!invoice) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceNotFound);
+  }
+  return invoice;
+};
+
+export const purchaseInvoiceVoucherService = async (voucherRef) => {
+  const ref = String(voucherRef ?? "").trim();
+  if (!ref) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.purchaseInvoiceVoucherRefRequired);
+  }
+
+  const voucher = await purchaseInvoiceRepository.findVoucherByNumber(ref);
+  if (!voucher) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceVoucherNotFound);
+  }
+  return voucher;
+};
+
+export const unpostPurchaseInvoiceService = async (data) => {
+  const invoice = await purchaseInvoiceRepository.findById(
+    data.purchaseInvoiceId,
+  );
+  if (!invoice) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceNotFound);
+  }
+  if (!isRcPosted(invoice.PostStatus)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.purchaseInvoiceNotPosted,
+    );
+  }
+
+  const VoucherNumber =
+    invoice.VoucherRef ||
+    buildPurchaseVoucherNumber(invoice.PurchaseInvoice);
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await purchaseInvoiceRepository.deleteVoucherByNumber(
+        VoucherNumber,
+        session,
+      );
+      // null set mat karo — field hatao, warna unique index dubara null peetega
+      await purchaseInvoiceRepository.updateById(
+        invoice._id,
+        {
+          $set: { PostStatus: false },
+          $unset: { VoucherRef: "" },
+        },
+        session,
+      );
+    });
+
+    return await purchaseInvoiceRepository.findDetailedById(invoice._id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};

@@ -9,11 +9,16 @@ const withBank = (query) =>
 
 export class ChqBookRepository {
   async create(data) {
-    return await ChqBook.create({ ...data, createdBy: data?.userId });
+    const { userId, ...rest } = data || {};
+    return await ChqBook.create({ ...rest, createdBy: userId });
   }
 
   async findById(_id) {
     return await ChqBook.findById(_id);
+  }
+
+  async findByIdForUpdate(_id, session) {
+    return await ChqBook.findById(_id).session(session);
   }
 
   async findDetailedById(_id) {
@@ -62,6 +67,8 @@ export class ChqBookRepository {
   }
 
   async updateCheques(data) {
+    const options = { new: true };
+    if (data?.session) options.session = data.session;
     return await ChqBook.findByIdAndUpdate(
       data?._id,
       {
@@ -69,7 +76,7 @@ export class ChqBookRepository {
         Status: data?.Status,
         createdBy: data?.userId,
       },
-      { new: true },
+      options,
     );
   }
 

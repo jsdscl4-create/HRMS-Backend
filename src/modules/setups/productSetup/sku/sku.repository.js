@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Sku } from "./sku.model.js";
 
 export class SkuRepository {
@@ -12,7 +13,8 @@ export class SkuRepository {
   }
 
   async findById(_id) {
-    return await Sku.findOne({ _id, softDelete: false });
+    // Old rows may omit softDelete; false-only miss matches list (notDeleted).
+    return await Sku.findOne({ _id, ...notDeleted });
   }
 
   // is master sku ka sab se bada code. Delete hue skus bhi gino, taake purana code dobara na mile.
@@ -75,10 +77,32 @@ export class SkuRepository {
   }
 
   async findAll() {
-    return await Sku.find({ softDelete: false })
-      .populate("MasterSKu", "code MasterSkuName mastercode")
+    return await Sku.find(notDeleted)
+      .populate({
+        path: "MasterSKu",
+        select: "code MasterSkuName mastercode Brand",
+        populate: {
+          path: "Brand",
+          select: "code BrandName category",
+          populate: {
+            path: "category",
+            select: "code CategoryName vendor",
+            populate: { path: "vendor", select: "code VendorName" },
+          },
+        },
+      })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
+      .lean();
+  }
+
+  /** Lean fields for pickers / scheme forms (no nested MasterSKU tree). */
+  async findOptions() {
+    return await Sku.find(notDeleted)
+      .select(
+        "ProductName code CodeRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer",
+      )
+      .sort({ ProductName: 1 })
       .lean();
   }
 }

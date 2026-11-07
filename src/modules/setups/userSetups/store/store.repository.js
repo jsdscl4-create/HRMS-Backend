@@ -1,4 +1,5 @@
 import { Store } from "./store.model.js";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 
 export class StoreRepository {
   async create(data) {
@@ -6,7 +7,7 @@ export class StoreRepository {
   }
 
   async findById(_id) {
-    return await Store.findOne({ _id, softDelete: false });
+    return await Store.findOne({ _id, ...notDeleted });
   }
 
   async findLastCode() {
@@ -38,7 +39,7 @@ export class StoreRepository {
   }
 
   async findAll() {
-    return await Store.find({ softDelete: false })
+    return await Store.find()
       .populate("Location", "code LocationName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

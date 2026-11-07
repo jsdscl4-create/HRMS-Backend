@@ -10,14 +10,11 @@ const objectId = (label) =>
     .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`);
 
 const optStr = (label, max = 200) =>
-  z.preprocess(
-    blank,
-    z
-      .string({ message: `${label} must be text` })
-      .trim()
-      .max(max, `${label} is too long`)
-      .optional(),
-  );
+  z.preprocess((v) => {
+    if (v === "" || v === null || v === undefined) return undefined;
+    // type=number inputs / JSON may send digits as numbers (e.g. ContactPerson)
+    return String(v).trim() || undefined;
+  }, z.string().max(max, `${label} is too long`).optional());
 
 // frontend number string me bhi bhej sakta hai ("10"), is liye coerce
 const optAmount = (label) =>
@@ -50,13 +47,21 @@ const email = z.preprocess(
     .optional(),
 );
 
+const normalizePhone = (v) => {
+  if (v === "" || v === null || v === undefined) return undefined;
+  let digits = String(v).replace(/\D/g, "");
+  if (!digits) return undefined;
+  if (digits.startsWith("92") && digits.length >= 12) {
+    digits = `0${digits.slice(2)}`;
+  } else if (!digits.startsWith("0")) {
+    digits = `0${digits}`;
+  }
+  return digits.slice(0, 20);
+};
+
 const phone = z.preprocess(
-  blank,
-  z
-    .string()
-    .trim()
-    .regex(/^[0-9+\-\s()]{7,20}$/, "Phone number is invalid")
-    .optional(),
+  normalizePhone,
+  z.string().regex(/^\d{7,20}$/, "Phone number is invalid").optional(),
 );
 
 const purchaseDate = z.preprocess(
@@ -91,8 +96,16 @@ const vendorShape = {
   CashDiscountAmount: optAmount("Cash discount amount"),
   AdvanceDiscountPercent: optPercent("Advance discount percent"),
   AdvanceDiscountAmount: optAmount("Advance discount amount"),
-  salesFlowRef: optStr("Sales flow ref", 100),
-  ShortCode: optStr("Short code", 50),
+  salesFlowRef: z
+    .string()
+    .trim()
+    .min(1, "Sales flow ref is required!")
+    .max(100, "Sales flow ref is too long"),
+  ShortCode: z
+    .string()
+    .trim()
+    .min(1, "Short code is required!")
+    .max(50, "Short code is too long"),
   Store: storeList.optional(),
 };
 
@@ -129,7 +142,7 @@ export const bulkCreateVendorSchema = z
 // update me jo field bheji wohi badlegi
 export const updateVendorSchema = z
   .object({ ...vendorShape, vendorId: objectId("Vendor ID") })
-  .partial({ VendorName: true })
+  .partial({ VendorName: true, ShortCode: true, salesFlowRef: true })
   .strict();
 
 export const deleteVendorSchema = z.object({

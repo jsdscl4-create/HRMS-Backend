@@ -7,6 +7,7 @@ import {
   createDistributorService,
   deleteDistributorService,
   distributorListService,
+  distributorOptionsService,
   updateDistributorService,
 } from "./distributor.service.js";
 
@@ -52,6 +53,15 @@ export const deleteDistributorController = catchAsync(async (req, res) => {
 
 export const distributorListController = catchAsync(async (_req, res) => {
   const data = await distributorListService();
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.distributorFetchedSuccessfully,
+    data,
+  });
+});
+
+export const distributorOptionsController = catchAsync(async (_req, res) => {
+  const data = await distributorOptionsService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.distributorFetchedSuccessfully,

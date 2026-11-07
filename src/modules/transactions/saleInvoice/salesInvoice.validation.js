@@ -1,0 +1,171 @@
+import z from "zod";
+
+const objectId = (label) =>
+  z
+    .string({ message: `${label} is required!` })
+    .trim()
+    .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`);
+
+const num = (label) =>
+  z.coerce.number({ message: `${label} must be a number` }).default(0);
+
+const optStr = z.string().trim().optional();
+
+const salesLineSchema = z
+  .object({
+    id: z.coerce.number().optional(),
+    product: objectId("Product"),
+    totalBox: z.coerce
+      .number({ message: "Total box must be a number" })
+      .positive("Total box must be greater than 0"),
+    unit: num("Unit"),
+    TotalValueExclGst: num("Total value excl gst"),
+    Gst: num("Gst"),
+    GrossAmntinclGst: num("Gross amount incl gst"),
+    AdvanceTax: num("Advance tax"),
+    diBspass: num("Di bspass"),
+    RToffer: num("RT offer"),
+    WToffer: num("WT offer"),
+    RpDrive: num("Rp drive"),
+    WHOLESALEDEAL: num("Wholesale deal"),
+    RTWholeSale: num("RT wholesale"),
+    SubDisTPromotion: num("Sub dist promotion"),
+    TradeOffer: num("Trade offer"),
+    HOTZONEDRIVE: num("Hot zone drive"),
+    SPECIALDISCOUNT: num("Special discount"),
+    ValueAfterDis: num("Value after discount"),
+    netAmunt: num("Net amount"),
+  })
+  .passthrough();
+
+const salesInvoiceBody = {
+  Client: objectId("Client"),
+  Store: objectId("Store"),
+  Location: objectId("Location"),
+  SalesInvoiceDate: z
+    .string({ message: "SalesInvoiceDate is required!" })
+    .trim()
+    .min(1, "SalesInvoiceDate is required!"),
+  SalesFlowRef: z
+    .string({ message: "SalesFlowRef is required!" })
+    .trim()
+    .min(1, "SalesFlowRef is required!"),
+  OrderBooker: objectId("Order booker").optional(),
+  PostStatus: z.union([z.boolean(), z.string().trim()]).optional(),
+  SalesData: z
+    .array(salesLineSchema, { message: "SalesData is required!" })
+    .min(1, "SalesData is required!"),
+  TotalAmount: num("Total amount"),
+  RecivedAmount: num("Received amount"),
+  RemainingAmount: num("Remaining amount"),
+  PaymentDetail: z.array(z.any()).optional(),
+  TTS: num("TTS"),
+  Shortage: num("Shortage"),
+  Remarks: optStr,
+};
+
+export const createSalesInvoiceSchema = z.object(salesInvoiceBody).strict();
+
+export const bulkCreateSalesInvoiceSchema = z
+  .object({
+    salesInvoices: z
+      .array(z.object(salesInvoiceBody).strict(), {
+        message: "salesInvoices is required!",
+      })
+      .min(1, "salesInvoices is required!"),
+  })
+  .strict();
+
+export const updateSalesInvoiceSchema = z
+  .object({
+    salesInvoiceId: objectId("Sales invoice id"),
+    ...salesInvoiceBody,
+  })
+  .strict();
+
+const voucherLineSchema = z
+  .object({
+    Account: objectId("Account"),
+    Debit: num("Debit"),
+    Credit: num("Credit"),
+    store: objectId("Store").optional(),
+    Client: optStr,
+    ClientRef2: optStr,
+  })
+  .passthrough();
+
+const postSalesInvoiceBody = {
+  salesInvoiceId: objectId("Sales invoice id"),
+  VoucharData: z
+    .array(voucherLineSchema, { message: "VoucharData is required!" })
+    .min(1, "VoucharData is required!"),
+  VoucherDate: optStr,
+  VoucherType: optStr,
+  status: optStr,
+  VoucherMainAccount: optStr,
+  TotalDebit: optStr,
+  TotalCredit: optStr,
+  Remarks: optStr,
+};
+
+export const postSalesInvoiceSchema = z.object(postSalesInvoiceBody).strict();
+
+export const bulkPostSalesInvoiceSchema = z
+  .object({
+    salesInvoices: z
+      .array(z.object(postSalesInvoiceBody).strict(), {
+        message: "salesInvoices is required!",
+      })
+      .min(1, "salesInvoices is required!"),
+  })
+  .strict();
+
+export const unpostSalesInvoiceSchema = z
+  .object({
+    salesInvoiceId: objectId("Sales invoice id"),
+  })
+  .strict();
+
+export const bulkUnpostSalesInvoiceSchema = z
+  .object({
+    salesInvoiceIds: z
+      .array(objectId("Sales invoice id"), {
+        message: "salesInvoiceIds is required!",
+      })
+      .min(1, "salesInvoiceIds is required!"),
+  })
+  .strict();
+
+export const addSalesInvoiceRemarksSchema = z
+  .object({
+    SalesInvoice: z
+      .string({ message: "SalesInvoice is required!" })
+      .trim()
+      .min(1, "SalesInvoice is required!"),
+    Remarks: z
+      .string({ message: "Remarks is required!" })
+      .trim()
+      .min(1, "Remarks is required!"),
+  })
+  .strict();
+
+export const salesInvoiceByIdsSchema = z
+  .object({
+    salesInvoiceIds: z
+      .array(objectId("Sales invoice id"), {
+        message: "salesInvoiceIds is required!",
+      })
+      .min(1, "salesInvoiceIds is required!"),
+  })
+  .strict();
+
+export const salesInvoiceRemainingByRefsSchema = z
+  .object({
+    refs: z
+      .array(
+        z.string({ message: "Ref is required!" }).trim().min(1, "Ref is required!"),
+        { message: "refs is required!" },
+      )
+      .max(500, "Too many refs"),
+  })
+  .strict();

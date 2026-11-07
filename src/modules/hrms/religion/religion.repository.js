@@ -1,4 +1,5 @@
 import { Religion } from "../../../model/religion.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 
 export class ReligionRepository {
   async create(data) {
@@ -26,7 +27,7 @@ export class ReligionRepository {
     );
   }
   async findAll() {
-    return await Religion.find({ softDelete: false })
+    return await Religion.find(notDeleted)
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

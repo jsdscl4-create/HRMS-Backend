@@ -1,0 +1,189 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { checkCreditLimit } from "../../../utils/distributorCredit.js";
+import { getNextCode } from "../../../utils/nextCode.js";
+import { SaleOrderRepository } from "./saleOrder.repository.js";
+
+const saleOrderRepository = new SaleOrderRepository();
+
+const sumOrderAmount = (orderData = []) =>
+  (orderData || []).reduce(
+    (sum, row) => sum + (Number(row?.ValueAfterDiscout) || 0),
+    0,
+  );
+
+const resolveTotalAmount = (data) => {
+  const fromBody = Number(data.TotalAmount);
+  if (Number.isFinite(fromBody) && fromBody > 0) return fromBody;
+  return sumOrderAmount(data.OrderData);
+};
+
+export const createSaleOrderService = async (data, userId) => {
+  const dist = await saleOrderRepository.findDistributorById(data.Distrbutor);
+  if (!dist) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+  }
+
+  // Credit / aging is enforced on Process only — create stays open.
+  const total = resolveTotalAmount(data);
+  const session = await mongoose.startSession();
+  try {
+    let createdId;
+    await session.withTransaction(async () => {
+      const lastCode = await saleOrderRepository.findLastOrderCode(session);
+      const OrderCode = getNextCode(lastCode);
+
+      const created = await saleOrderRepository.create(
+        {
+          OrderCode,
+          OrderData: data.OrderData,
+          latitude: data.latitude || "",
+          longitude: data.longitude || "",
+          Distrbutor: data.Distrbutor,
+          OrderDate: data.OrderDate,
+          PostStatus: data.PostStatus || "Accepted",
+          TotalAmount: total,
+          Remarks: data.Remarks || "",
+          CleareDetail: data.CleareDetail || "",
+          FromSNd: data.FromSNd || "",
+          type: data.type || "",
+          createdBy: userId,
+        },
+        session,
+      );
+      createdId = created._id;
+    });
+
+    return await saleOrderRepository.findDetailedById(createdId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.saleOrderAlreadyExists);
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const saleOrderListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  // No page/limit → full list (order management needs OrderData)
+  if (!hasPaging) {
+    return await saleOrderRepository.findAll();
+  }
+
+  return await saleOrderRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+    search: query.search,
+  });
+};
+
+export const saleOrderDetailService = async (saleOrderId) => {
+  const doc = await saleOrderRepository.findDetailedById(saleOrderId);
+  if (!doc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
+  }
+  return doc;
+};
+
+export const updateSaleOrderStatusService = async (data) => {
+  const existing = await saleOrderRepository.findDetailedById(data.saleOrderId);
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
+  }
+
+  const current = String(existing.PostStatus || "").trim();
+  const next = String(data.PostStatus || "").trim();
+
+  // Accepted → Process | Cancelled; Process → Cancelled (Order Management)
+  const allowed =
+    (current === "Accepted" && (next === "Process" || next === "Cancelled")) ||
+    (current === "Process" && next === "Cancelled");
+
+  if (!allowed) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      current === "Accepted" || current === "Process"
+        ? labels.saleOrderStatusInvalid
+        : labels.saleOrderStatusLocked,
+    );
+  }
+
+  // Process: block when credit limit OR overdue invoices (credit days) fail.
+  if (next === "Process") {
+    const distId =
+      existing.Distrbutor?._id ?? existing.Distrbutor ?? null;
+    const dist = distId
+      ? await saleOrderRepository.findDistributorById(distId)
+      : null;
+    if (!dist) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+    }
+    if (dist.checkCredit === true) {
+      const total =
+        Number(existing.TotalAmount) ||
+        sumOrderAmount(existing.OrderData);
+      const credit = await checkCreditLimit(
+        dist,
+        total,
+        existing.OrderDate,
+      );
+      if (!credit.allowed) {
+        throw new AppError(HTTP_STATUS.FORBIDDEN, labels.creditLimitExceeded, {
+          reasons: credit.reasons,
+          pending: credit.pending,
+          daysUsed: credit.daysUsed,
+          creditDays: credit.creditDays,
+          advance: credit.advance,
+        });
+      }
+    }
+  }
+
+  await saleOrderRepository.updateStatus(data.saleOrderId, next);
+  return saleOrderRepository.findDetailedById(data.saleOrderId);
+};
+
+export const saleOrderCreditCheckService = async (data) => {
+  const dist = await saleOrderRepository.findDistributorById(data.Distrbutor);
+  if (!dist) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+  }
+
+  const orderAmount = Number(data.TotalAmount) || 0;
+  const orderDate = data.OrderDate || new Date();
+  const checkCredit = dist.checkCredit === true;
+
+  // Always resolve advance/ledger so UI can show it even when checkCredit is off.
+  const credit = await checkCreditLimit(dist, orderAmount, orderDate);
+
+  return {
+    checkCredit,
+    City: dist.City || "",
+    DistrbutorName: dist.DistrbutorName || "",
+    DistrbutorSystemCode: dist.DistrbutorSystemCode || "",
+    creditLimit: credit.creditLimit,
+    creditDays: credit.creditDays,
+    allowed: checkCredit ? credit.allowed : true,
+    reasons: checkCredit ? credit.reasons : [],
+    pending: credit.pending,
+    daysUsed: credit.daysUsed,
+    remainingLimit: credit.remainingLimit,
+    agingRemaining: credit.agingRemaining,
+    advance: credit.advance,
+    orderAmount,
+  };
+};

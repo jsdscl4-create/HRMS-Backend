@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { Vendor } from "./vendor.model.js";
 
 export class VendorRepository {
@@ -12,37 +14,86 @@ export class VendorRepository {
   }
 
   async findById(_id) {
-    return await Vendor.findOne({ _id, softDelete: false });
+    return await Vendor.findOne({ _id, ...notDeleted });
   }
 
   async findLastCode(session) {
-    const last = await Vendor.findOne({}, { code: 1 })
-      .sort({ createdAt: -1 })
+    // Use highest numeric code (include soft-deleted) — createdAt sort can reuse codes.
+    const rows = await Vendor.find({}, { code: 1 })
       .session(session ?? null)
       .lean();
-    return last?.code;
+    let best = null;
+    let bestSeq = -1;
+    rows.forEach((row) => {
+      const seq = Number(String(row.code ?? "").replace(/\D/g, "")) || 0;
+      if (seq > bestSeq) {
+        bestSeq = seq;
+        best = row.code;
+      }
+    });
+    return best;
   }
 
   // soft deleted bhi check hote hain kyunke unique index un par bhi laga hai.
-  // db.js me sanitizeFilter on hai jo $in ko $eq me wrap kar deta hai.
-  // trusted() sirf us value par chalta hai jis par lagao ({ $in } par), poore filter par nahi
-  async findExisting({ VendorName = [], ShortCode = [], salesFlowRef = [] }) {
+  async findExisting(
+    { VendorName = [], ShortCode = [], salesFlowRef = [] },
+    session,
+  ) {
+    const or = [];
+    const pushIn = (field, list) => {
+      const values = [
+        ...new Set(
+          (list || []).map((v) => String(v).trim()).filter(Boolean),
+        ),
+      ];
+      if (!values.length) return;
+      or.push({ [field]: mongoose.trusted({ $in: values }) });
+    };
+    pushIn("VendorName", VendorName);
+    pushIn("ShortCode", ShortCode);
+    pushIn("salesFlowRef", salesFlowRef);
+    if (!or.length) return [];
+
     return await Vendor.find(
-      {
-        $or: [
-          { VendorName: mongoose.trusted({ $in: VendorName }) },
-          { ShortCode: mongoose.trusted({ $in: ShortCode }) },
-          { salesFlowRef: mongoose.trusted({ $in: salesFlowRef }) },
-        ],
-      },
-      { VendorName: 1, ShortCode: 1, salesFlowRef: 1 },
-    ).lean();
+      { $or: or },
+      { VendorName: 1, ShortCode: 1, salesFlowRef: 1, softDelete: 1, code: 1 },
+    )
+      .session(session ?? null)
+      .lean();
+  }
+
+  /** Free unique keys on soft-deleted rows so ShortCode / name / salesFlowRef can be reused. */
+  async releaseUniqueFields(docs, session) {
+    const list = Array.isArray(docs) ? docs : [];
+    for (const doc of list) {
+      const id = String(doc._id);
+      const stamp = `__del__${id}`;
+      const patch = {};
+      if (doc.VendorName && !String(doc.VendorName).includes("__del__")) {
+        patch.VendorName = `${doc.VendorName}${stamp}`;
+      }
+      if (doc.ShortCode && !String(doc.ShortCode).includes("__del__")) {
+        patch.ShortCode = `${doc.ShortCode}${stamp}`;
+      }
+      if (doc.salesFlowRef && !String(doc.salesFlowRef).includes("__del__")) {
+        patch.salesFlowRef = `${doc.salesFlowRef}${stamp}`;
+      }
+      if (!Object.keys(patch).length) continue;
+      await Vendor.updateOne(
+        { _id: doc._id },
+        { $set: patch },
+        { session: session ?? null },
+      );
+    }
   }
 
   // vendor ids ki list se vendors (code ke saath), delete hue vendors nahi
   async findByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+
     return await Vendor.find(
-      { _id: mongoose.trusted({ $in: ids }), softDelete: false },
+      { _id: idFilter, ...notDeleted },
       { code: 1, VendorName: 1 },
     ).lean();
   }
@@ -58,18 +109,25 @@ export class VendorRepository {
   }
 
   async deleteById(data) {
+    const id = String(data?._id ?? "");
+    const current = await Vendor.findById(data?._id).lean();
+    if (!current) return null;
     return await Vendor.findByIdAndUpdate(
       data?._id,
       {
         softDelete: true,
         updatedBy: data?.userId,
+        // keep unique indexes free for new vendors with same ShortCode / name / ref
+        VendorName: `${current.VendorName}__del__${id}`,
+        ShortCode: `${current.ShortCode}__del__${id}`,
+        salesFlowRef: `${current.salesFlowRef}__del__${id}`,
       },
       { new: true },
     );
   }
 
   async findAll() {
-    return await Vendor.find({ softDelete: false })
+    return await Vendor.find()
       .populate("Store", "code StoreName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

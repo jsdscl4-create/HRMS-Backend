@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import { objectIdIn, toObjectId, toObjectIds } from "../../../../utils/objectId.js";
 import { MasterSku } from "./masterSku.model.js";
 
 // master sku -> brand -> category -> vendor, taake vendor ka short code mil sake (SKU ka CodeRef banane ke liye)
@@ -23,11 +25,12 @@ export class MasterSkuRepository {
   }
 
   async findById(_id) {
-    return await MasterSku.findOne({ _id, softDelete: false });
+    // Old rows may omit softDelete; false-only miss matches list/update.
+    return await MasterSku.findOne({ _id, ...notDeleted });
   }
 
   async findByIdWithVendor(_id) {
-    return await MasterSku.findOne({ _id, softDelete: false })
+    return await MasterSku.findOne({ _id, ...notDeleted })
       .populate(withVendorChain)
       .lean();
   }
@@ -35,8 +38,8 @@ export class MasterSkuRepository {
   // sanitizeFilter on hai, is liye $in wali value par trusted() lagana zaroori hai
   async findByIdsWithVendor(ids) {
     return await MasterSku.find({
-      _id: mongoose.trusted({ $in: ids }),
-      softDelete: false,
+      _id: objectIdIn(ids) ?? undefined,
+      ...notDeleted,
     })
       .populate(withVendorChain)
       .lean();
@@ -86,8 +89,16 @@ export class MasterSkuRepository {
   }
 
   async findAll() {
-    return await MasterSku.find({ softDelete: false })
-      .populate("Brand", "code BrandName mastercode")
+    return await MasterSku.find()
+      .populate({
+        path: "Brand",
+        select: "code BrandName mastercode category",
+        populate: {
+          path: "category",
+          select: "code CategoryName vendor",
+          populate: { path: "vendor", select: "code VendorName" },
+        },
+      })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

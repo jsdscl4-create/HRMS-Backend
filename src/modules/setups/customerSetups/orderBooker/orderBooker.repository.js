@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import { toObjectId } from "../../../../utils/objectId.js";
 import { OrderBooker } from "./orderBooker.model.js";
 
 export class OrderBookerRepository {
@@ -34,20 +36,23 @@ export class OrderBookerRepository {
   }
 
   async findById(_id) {
-    return await OrderBooker.findOne({ _id, softDelete: false });
+    return await OrderBooker.findOne({ _id, ...notDeleted });
   }
 
   // isi vendor par yeh naam pehle se hai? (case-insensitive, deleted bhi count)
   async findByVendorAndName(vendorId, name, excludeId) {
+    const vendorObjectId = toObjectId(vendorId);
+    if (!vendorObjectId) return null;
     const escaped = String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const filter = {
-      Vendor: new mongoose.Types.ObjectId(String(vendorId)),
+      Vendor: vendorObjectId,
       OrderBookerName: mongoose.trusted({
         $regex: `^${escaped}$`,
         $options: "i",
       }),
     };
-    if (excludeId) filter._id = mongoose.trusted({ $ne: excludeId });
+    const excludeObjectId = toObjectId(excludeId);
+    if (excludeObjectId) filter._id = mongoose.trusted({ $ne: excludeObjectId });
     const found = await OrderBooker.findOne(filter)
       .select("_id OrderBookerName Vendor")
       .lean();
@@ -71,7 +76,7 @@ export class OrderBookerRepository {
   }
 
   async findAll() {
-    return await OrderBooker.find({ softDelete: false })
+    return await OrderBooker.find(notDeleted)
       .populate("Vendor", "code VendorName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

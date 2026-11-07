@@ -1,3 +1,5 @@
+import "../../distributorSetups/priceList/priceList.model.js";
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Slab } from "./slab.model.js";
 
 export class SlabRepository {
@@ -7,12 +9,15 @@ export class SlabRepository {
   }
 
   async findById(_id) {
-    return await Slab.findOne({ _id, softDelete: false });
+    return await Slab.findOne({ _id, ...notDeleted }).populate(
+      "priceList",
+      "PriceListName PriceListNumber",
+    );
   }
 
   // is price list ka chalta hua (delete na hua) slab
   async findByPriceList(priceList) {
-    return await Slab.findOne({ priceList, softDelete: false }).lean();
+    return await Slab.findOne({ priceList, ...notDeleted }).lean();
   }
 
   async updateById(data) {
@@ -35,9 +40,9 @@ export class SlabRepository {
     );
   }
 
-  // priceList populate nahi kiya: PriceList model abhi register nahi, populate crash karta hai
   async findAll() {
-    return await Slab.find({ softDelete: false })
+    return await Slab.find()
+      .populate("priceList", "PriceListName PriceListNumber")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

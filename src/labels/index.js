@@ -2,6 +2,7 @@ export const labels = {
   userNotFound: "User not found",
   invalidPassword: "Invalid password",
   userLoggedInSuccessfully: "User logged in successfully",
+  accessDenied: "Access denied",
   userRegisteredSuccessfully: "User registered successfully",
   userUpdatedSuccessfully: "User updated successfully",
   userDeletedSuccessfully: "User deleted successfully",
@@ -59,6 +60,8 @@ export const labels = {
   distributorOrderBookerDeletedSuccessfully:
     "Distributor order booker deleted successfully",
   distributorOrderBookerNotFound: "Distributor order booker not found",
+  distributorOrderBookerNameExists:
+    "Order booker with this name already exists",
   distributorOrderBookerFetchedSuccessfully:
     "Distributor order booker fetched successfully",
 
@@ -138,9 +141,11 @@ export const labels = {
   orderBookerFetchedSuccessfully: "Order booker fetched successfully",
 
   customerCreatedSuccessfully: "Customer created successfully",
+  customersBulkCreatedSuccessfully: "Customers created successfully",
   customerUpdatedSuccessfully: "Customer updated successfully",
   customerDeletedSuccessfully: "Customer deleted successfully",
   customerNotFound: "Customer not found",
+  clientNotFound: "Client not found",
   customerFetchedSuccessfully: "Customer fetched successfully",
   vendorCreatedSuccessfully: "Vendor created successfully",
   vendorUpdatedSuccessfully: "Vendor updated successfully",
@@ -273,6 +278,7 @@ export const labels = {
   chqBookAlreadyCreated: "Cheque book is already created",
   chqBookChequesAddedSuccessfully: "Cheques added successfully",
   chqBookChequeNotFound: "No matching cheques found",
+  chqBookChequeAlreadyUsed: "Selected cheque is already used",
   chqBookChequeStatusUpdatedSuccessfully: "Cheque status updated successfully",
   chqBookOpenFetchedSuccessfully: "Open cheque books fetched successfully",
   chqBookLastFetchedSuccessfully: "Last cheque book fetched successfully",
@@ -323,4 +329,355 @@ export const labels = {
   invoiceOpeningFetchedSuccessfully: "Invoice opening fetched successfully",
   invoiceOpeningRemainingFetchedSuccessfully:
     "Remaining opening invoices fetched successfully",
-};
+
+  rcCreatedSuccessfully: "RC created successfully",
+  rcUpdatedSuccessfully: "RC updated successfully",
+  rcUnpostedSuccessfully: "RC unposted successfully",
+  rcFetchedSuccessfully: "RC fetched successfully",
+  rcAlreadyExists: "RC already exists",
+  rcNotFound: "RC not found",
+  rcCannotUpdatePosted: "Posted RC cannot be updated",
+  rcNotPosted: "RC is not posted",
+  rcProductNotFound: "One or more products not found",
+  rcProductPackingInvalid:
+    "Product packing is invalid (BoxinCarton is required)",
+  rcStockNotAvailable: "Stock not available for this RC",
+
+  purchaseInvoiceCreatedSuccessfully: "Purchase invoice created successfully",
+  purchaseInvoiceUpdatedSuccessfully: "Purchase invoice updated successfully",
+  purchaseInvoicePostedSuccessfully: "Purchase invoice posted successfully",
+  purchaseInvoiceUnpostedSuccessfully: "Purchase invoice unposted successfully",
+  purchaseInvoiceFetchedSuccessfully: "Purchase invoice fetched successfully",
+  purchaseInvoiceVoucherFetchedSuccessfully: "Purchase invoice voucher fetched successfully",
+  purchaseInvoiceAlreadyExists: "Purchase invoice already exists",
+  purchaseInvoiceRCNumberExists: "RC number already exists",
+  purchaseInvoiceNotFound: "Purchase invoice not found",
+  purchaseInvoiceAlreadyPosted: "Purchase invoice is already posted",
+  purchaseInvoiceNotPosted: "Purchase invoice is not posted",
+  purchaseInvoiceCannotUpdatePosted: "Posted purchase invoice cannot be updated",
+  purchaseInvoiceVoucherExists: "Voucher already exists for this purchase invoice",
+  purchaseInvoiceVoucherNotFound: "Voucher not found",
+  purchaseInvoiceVoucherRefRequired: "VoucherRef is required",
+  monthIsClosed: "This month is closed. Voucher cannot be created",
+
+  administrativeFetchedSuccessfully: "Administrative settings fetched successfully",
+  administrativeUpdatedSuccessfully: "Administrative settings updated successfully",
+  purchaseReturnCreatedSuccessfully: "Purchase return created successfully",
+  purchaseReturnBulkCreatedSuccessfully:
+    "Purchase returns created successfully",
+  purchaseReturnPostedSuccessfully: "Purchase return posted successfully",
+  purchaseReturnBulkPostedSuccessfully:
+    "Purchase returns posted successfully",
+  purchaseReturnUnpostedSuccessfully: "Purchase return unposted successfully",
+  purchaseReturnBulkUnpostedSuccessfully:
+    "Purchase returns unposted successfully",
+  purchaseReturnFetchedSuccessfully: "Purchase return fetched successfully",
+  purchaseReturnAlreadyExists: "Purchase return already exists",
+  purchaseReturnNotFound: "Purchase return not found",
+  purchaseReturnAlreadyPosted: "Purchase return is already posted",
+  purchaseReturnNotPosted: "Purchase return is not posted",
+  purchaseReturnVoucherExists:
+    "Voucher already exists for this purchase return",
+
+  salesInvoiceCreatedSuccessfully: "Sales invoice created successfully",
+  salesInvoiceBulkCreatedSuccessfully: "Sales invoices created successfully",
+  salesInvoiceUpdatedSuccessfully: "Sales invoice updated successfully",
+  salesInvoiceRemarksUpdatedSuccessfully:
+    "Sales invoice remarks updated successfully",
+  salesInvoicePostedSuccessfully: "Sales invoice posted successfully",
+  salesInvoiceBulkPostedSuccessfully: "Sales invoices posted successfully",
+  salesInvoiceUnpostedSuccessfully: "Sales invoice unposted successfully",
+  salesInvoiceBulkUnpostedSuccessfully:
+    "Sales invoices unposted successfully",
+  salesInvoiceFetchedSuccessfully: "Sales invoice fetched successfully",
+  salesInvoiceAlreadyExists: "Sales invoice already exists",
+  salesInvoiceNotFound: "Sales invoice not found",
+  salesInvoiceAlreadyPosted: "Sales invoice is already posted",
+  salesInvoiceNotPosted: "Sales invoice is not posted",
+  salesInvoiceCannotUpdatePosted: "Posted sales invoice cannot be updated",
+  salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
+
+  salesInvoiceReturnCreatedSuccessfully:
+    "Sales invoice return created successfully",
+  salesInvoiceReturnBulkCreatedSuccessfully:
+    "Sales invoice returns created successfully",
+  salesInvoiceReturnUpdatedSuccessfully:
+    "Sales invoice return updated successfully",
+  salesInvoiceReturnPostedSuccessfully:
+    "Sales invoice return posted successfully",
+  salesInvoiceReturnBulkPostedSuccessfully:
+    "Sales invoice returns posted successfully",
+  salesInvoiceReturnUnpostedSuccessfully:
+    "Sales invoice return unposted successfully",
+  salesInvoiceReturnBulkUnpostedSuccessfully:
+    "Sales invoice returns unposted successfully",
+  salesInvoiceReturnFetchedSuccessfully:
+    "Sales invoice return fetched successfully",
+  salesInvoiceReturnAlreadyExists: "Sales invoice return already exists",
+  salesInvoiceReturnNotFound: "Sales invoice return not found",
+  salesInvoiceReturnAlreadyPosted: "Sales invoice return is already posted",
+  salesInvoiceReturnNotPosted: "Sales invoice return is not posted",
+  salesInvoiceReturnVoucherBalanceInvalid:
+    "SR voucher total debit must equal total credit and be greater than 0",
+  salesInvoiceReturnCannotUpdatePosted:
+    "Posted sales invoice return cannot be updated",
+  salesInvoiceReturnDeletedSuccessfully:
+    "Sales invoice return deleted successfully",
+  salesInvoiceReturnCannotDeletePosted:
+    "Posted sales invoice return cannot be deleted",
+  salesInvoiceReturnVoucherExists:
+    "Voucher already exists for this sales invoice return",
+
+  transferInCreatedSuccessfully: "Transfer in created successfully",
+  transferInBulkCreatedSuccessfully: "Transfer ins created successfully",
+  transferInUpdatedSuccessfully: "Transfer in updated successfully",
+  transferInDeletedSuccessfully: "Transfer in deleted successfully",
+  transferInPostedSuccessfully: "Transfer in posted successfully",
+  transferInFetchedSuccessfully: "Transfer in fetched successfully",
+  transferInAlreadyExists: "Transfer in already exists",
+  transferInNotFound: "Transfer in not found",
+  transferInAlreadyPosted: "Transfer in is already posted",
+  transferInCannotUpdatePosted: "Posted transfer in cannot be updated",
+  transferInCannotDeletePosted: "Posted transfer in cannot be deleted",
+  transferInVoucherExists: "Voucher already exists for this transfer in",
+
+  transferOutCreatedSuccessfully: "Transfer out created successfully",
+  transferOutBulkCreatedSuccessfully: "Transfer outs created successfully",
+  transferOutUpdatedSuccessfully: "Transfer out updated successfully",
+  transferOutDeletedSuccessfully: "Transfer out deleted successfully",
+  transferOutPostedSuccessfully: "Transfer out posted successfully",
+  transferOutBulkPostedSuccessfully: "Transfer outs posted successfully",
+  transferOutUnpostedSuccessfully: "Transfer out unposted successfully",
+  transferOutBulkUnpostedSuccessfully: "Transfer outs unposted successfully",
+  transferOutFetchedSuccessfully: "Transfer out fetched successfully",
+  transferOutAlreadyExists: "Transfer out already exists",
+  transferOutNotFound: "Transfer out not found",
+  transferOutAlreadyPosted: "Transfer out is already posted",
+  transferOutNotPosted: "Transfer out is not posted",
+  transferOutCannotUpdatePosted: "Posted transfer out cannot be updated",
+  transferOutCannotDeletePosted: "Posted transfer out cannot be deleted",
+  transferOutVoucherExists: "Voucher already exists for this transfer out",
+  purchaseReturnDeletedSuccessfully: "Purchase return deleted successfully",
+  purchaseReturnCannotDeletePosted: "Posted purchase return cannot be deleted",
+
+  stockAdjustmentCreatedSuccessfully: "Stock adjustment created successfully",
+  stockAdjustmentUpdatedSuccessfully: "Stock adjustment updated successfully",
+  stockAdjustmentDeletedSuccessfully: "Stock adjustment deleted successfully",
+  stockAdjustmentFetchedSuccessfully: "Stock adjustment fetched successfully",
+  stockAdjustmentAlreadyExists: "Stock adjustment already exists",
+  stockAdjustmentNotFound: "Stock adjustment not found",
+  stockAdjustmentCannotUpdatePosted: "Posted stock adjustment cannot be updated",
+  stockAdjustmentCannotDeletePosted: "Posted stock adjustment cannot be deleted",
+  stockAdjustmentStockNotFound:
+    "Stock not found for this product at the given store and location",
+
+  stockReplacementCreatedSuccessfully:
+    "Stock replacement created successfully",
+  stockReplacementBulkCreatedSuccessfully:
+    "Stock replacements created successfully",
+  stockReplacementUpdatedSuccessfully:
+    "Stock replacement updated successfully",
+  stockReplacementDeletedSuccessfully:
+    "Stock replacement deleted successfully",
+  stockReplacementFetchedSuccessfully:
+    "Stock replacement fetched successfully",
+  stockReplacementPostedSuccessfully:
+    "Stock replacement posted successfully",
+  stockReplacementBulkPostedSuccessfully:
+    "Stock replacements posted successfully",
+  stockReplacementUnpostedSuccessfully:
+    "Stock replacement unposted successfully",
+  stockReplacementBulkUnpostedSuccessfully:
+    "Stock replacements unposted successfully",
+  stockReplacementAlreadyExists: "Stock replacement already exists",
+  stockReplacementNotFound: "Stock replacement not found",
+  stockReplacementAlreadyPosted: "Stock replacement is already posted",
+  stockReplacementNotPosted: "Stock replacement is not posted",
+  stockReplacementCannotUpdatePosted:
+    "Posted stock replacement cannot be updated",
+  stockReplacementCannotDeletePosted:
+    "Posted stock replacement cannot be deleted",
+  stockReplacementStockNotFound:
+    "Stock not found for this product at the given store and location",
+  stockReplacementDamageNotFound: "Damage product not found for reverse",
+  stockReplacementDamageNotEnough:
+    "Damage product quantity not enough for reverse",
+
+  bankPaymentCreatedSuccessfully: "Bank payment created successfully",
+  bankPaymentUpdatedSuccessfully: "Bank payment updated successfully",
+  bankPaymentDeletedSuccessfully: "Bank payment deleted successfully",
+  bankPaymentFetchedSuccessfully: "Bank payment fetched successfully",
+  bankPaymentAlreadyExists: "Bank payment voucher already exists",
+  bankPaymentNotFound: "Bank payment not found",
+  bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
+  bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
+  bankPaymentBalanceInvalid:
+    "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
+
+  cashPaymentCreatedSuccessfully: "Cash payment created successfully",
+  cashPaymentUpdatedSuccessfully: "Cash payment updated successfully",
+  cashPaymentDeletedSuccessfully: "Cash payment deleted successfully",
+  cashPaymentFetchedSuccessfully: "Cash payment fetched successfully",
+  cashPaymentAlreadyExists: "Cash payment voucher already exists",
+  cashPaymentNotFound: "Cash payment not found",
+  cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
+  cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
+  cashPaymentBalanceInvalid:
+    "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
+
+  bankReceiptCreatedSuccessfully: "Bank receipt created successfully",
+  bankReceiptUpdatedSuccessfully: "Bank receipt updated successfully",
+  bankReceiptFetchedSuccessfully: "Bank receipt fetched successfully",
+  bankReceiptAlreadyExists: "Bank receipt already exists",
+  bankReceiptNotFound: "Bank receipt not found",
+  bankReceiptBalanceInvalid:
+    "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
+
+  cashReceiptCreatedSuccessfully: "Cash receipt created successfully",
+  cashReceiptUpdatedSuccessfully: "Cash receipt updated successfully",
+  cashReceiptDeletedSuccessfully: "Cash receipt deleted successfully",
+  cashReceiptFetchedSuccessfully: "Cash receipt fetched successfully",
+  cashReceiptAlreadyExists: "Cash receipt already exists",
+  cashReceiptNotFound: "Cash receipt not found",
+  cashReceiptCannotUpdatePosted: "Posted cash receipt cannot be updated",
+  cashReceiptCannotDeletePosted: "Posted cash receipt cannot be deleted",
+  cashReceiptBalanceInvalid:
+    "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
+
+  knockoffInvoiceNotFound: "Sales invoice not found for knockoff",
+  knockoffAmountInvalid: "Knockoff amount must be greater than 0",
+  knockoffAmountExceedsRemaining:
+    "Knockoff amount exceeds invoice remaining amount",
+  knockoffReverseFailed: "Cannot reverse knockoff for sales invoice",
+
+  journalVoucherCreatedSuccessfully: "Journal voucher created successfully",
+  journalVoucherUpdatedSuccessfully: "Journal voucher updated successfully",
+  journalVoucherFetchedSuccessfully: "Journal voucher fetched successfully",
+  journalVoucherAlreadyExists: "Journal voucher already exists",
+  journalVoucherNotFound: "Journal voucher not found",
+  journalVoucherBalanceInvalid:
+    "Journal voucher total debit must equal total credit and be greater than 0",
+
+  paymentReceivedCreatedSuccessfully: "Payment received created successfully",
+  paymentReceivedAcceptedSuccessfully:
+    "Payment received accepted and voucher created successfully",
+  paymentReceivedRejectedSuccessfully:
+    "Payment received rejected and knockoff reversed successfully",
+  paymentReceivedFetchedSuccessfully: "Payment received fetched successfully",
+  paymentReceivedAlreadyExists: "Payment received already exists",
+  paymentReceivedNotFound: "Payment received not found",
+  paymentReceivedAlreadyProcessed:
+    "Payment received is already accepted or rejected",
+  paymentReceivedVoucherExists:
+    "Voucher already exists for this payment received",
+
+  adjustVoucherSuccessfully: "Voucher adjusted successfully",
+  adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",
+  adjustVoucherNotFound: "Voucher not found",
+  adjustVoucherEntryNotFound: "Voucher entry not found",
+  adjustVoucherNotAdvance: "Only advance voucher entries can be adjusted",
+  adjustVoucherInvoiceNotFound: "Invoice not found",
+  adjustVoucherAmountExceedsAdvance:
+    "Adjust amount exceeds remaining advance on voucher entry",
+  adjustVoucherAmountExceedsInvoice:
+    "Adjust amount exceeds invoice remaining amount",
+  adjustVoucherInvoiceDataRequired:
+    "invoiceData with inv number is required for invoice adjust",
+  invoiceAdjustJvSuccessfully:
+    "Invoice adjust journal voucher created successfully",
+
+  customerChequeCreatedSuccessfully: "Customer cheque created successfully",
+  customerChequeBulkCreatedSuccessfully:
+    "Customer cheques created successfully",
+  customerChequeFetchedSuccessfully: "Customer cheque fetched successfully",
+  customerChequeNotFound: "Customer cheque not found",
+  customerChequeChqNotFound: "Cheque number not found on this record",
+  customerChequeStatusUpdatedSuccessfully:
+    "Customer cheque status updated successfully",
+  customerChequeStatusAlreadySet: "Cheque already has this status",
+  customerChequeAlreadyCleared: "Cheque is already cleared",
+  customerChequeCannotClearAfterRollback:
+    "Cannot clear cheque after Rejected / Return To Customer / Bounce",
+  customerChequeCannotChangeAfterRollback:
+    "Cannot change status after Rejected / Return To Customer / Bounce",
+  customerChequeClearAccountsRequired:
+    "VoucherMainAccount and Account are required to clear cheque",
+  customerChequeClearAmountInvalid: "Clear amount must be greater than 0",
+  customerChequeVoucherExists: "Bank receipt voucher already exists",
+
+  salesFlowRefRequired: "SalesFlowRef is required",
+  salesFlowRefAlreadyExists: "SalesFlowRef already exists",
+
+  saleOrderCreatedSuccessfully: "Sale order created successfully",
+  saleOrderFetchedSuccessfully: "Sale order fetched successfully",
+  saleOrderAlreadyExists: "Sale order already exists",
+  saleOrderNotFound: "Sale order not found",
+  saleOrderStatusUpdatedSuccessfully: "Sale order status updated successfully",
+  saleOrderStatusLocked: "Only Accepted sale orders can change status",
+  saleOrderStatusInvalid: "Status must be Process or Cancelled",
+  saleOrderCreditCheckedSuccessfully: "Sale order credit checked successfully",
+  creditLimitExceeded: "Credit limit exceeded",
+
+  deliveryChallanCreatedSuccessfully: "Delivery challan created successfully",
+  deliveryChallanFetchedSuccessfully: "Delivery challan fetched successfully",
+  deliveryChallanOpenOrdersFetchedSuccessfully:
+    "Open sale orders fetched successfully",
+  deliveryChallanBiltyUpdatedSuccessfully:
+    "Delivery challan bilty updated successfully",
+  deliveryChallanAlreadyExists: "Delivery challan already exists",
+  deliveryChallanNotFound: "Delivery challan not found",
+  deliveryChallanCannotUseCancelledOrder:
+    "Cannot create DC against a Cancelled sale order",
+  deliveryChallanCannotAddBiltyCancelled:
+    "Cannot add bilty on a Cancelled delivery challan",
+  deliveryChallanBiltyOnlyDelivered:
+    "Bilty can only be saved when delivery challan status is Delivered",
+  deliveryChallanBiltyOnlyPending:
+    "Bilty can only be saved when delivery challan status is Pending",
+  deliveryChallanBiltyNumberRequired: "Bilty number is required",
+  deliveryChallanTransporterRequired: "Transporter is required",
+  deliveryChallanCancelledSuccessfully:
+    "Delivery challan cancelled successfully",
+  deliveryChallanCancelOnlyDelivered:
+    "Only Pending delivery challans can be marked pending / cancelled",
+  deliveryChallanStockNotAvailable:
+    "Stock not available for delivery challan",
+  deliveryChallanProductNotFound: "One or more products not found",
+  deliveryChallanProductPackingInvalid:
+    "Product packing (BoxinCarton) is invalid",
+
+  distributorSaleInvoiceCreatedSuccessfully:
+    "Distributor sale invoice created successfully",
+  distributorSaleInvoiceFetchedSuccessfully:
+    "Distributor sale invoice fetched successfully",
+  distributorSaleInvoiceAlreadyExists:
+    "Distributor sale invoice already exists",
+  distributorSaleInvoiceNotFound: "Distributor sale invoice not found",
+  distributorSaleInvoiceVoucherBalanceInvalid:
+    "DSL voucher total debit must equal total credit and be greater than 0",
+  distributorSaleInvoiceAdminNotFound:
+    "Administrative accounts not configured",
+  distributorSaleInvoiceAdminAccountsMissing:
+    "Required administrative accounts missing for DSL voucher",
+  distributorSaleInvoiceDcCancelled:
+    "Cannot invoice a Cancelled delivery challan",
+  distributorSaleInvoiceDcAlreadyInvoiced:
+    "Delivery challan is already invoiced",
+  distributorLedgerFetchedSuccessfully:
+    "Distributor ledger fetched successfully",
+  distributorPriceListFetchedSuccessfully:
+    "Distributor price list fetched successfully",
+
+  stockFlowReport: "Stock Flow Report",
+  stockFlowReportFetchedSuccessfully: "Stock flow report fetched successfully",
+
+  clientLedgerReport: "Client Ledger Report",
+  clientLedgerReportFetchedSuccessfully:
+    "Client ledger report fetched successfully",
+
+  purchaseReport: "Purchase Report",
+  purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
+  purchaseReport: "Purchase Report",
+  purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
+  purchaseReport: "Purchase Report"
+}

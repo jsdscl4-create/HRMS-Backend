@@ -1,0 +1,291 @@
+import mongoose from "mongoose";
+import { HTTP_STATUS } from "../../../constants/httpStatus.js";
+import { AppError } from "../../../errors/AppError.js";
+import { labels } from "../../../labels/index.js";
+import { isMonthClosed } from "../../../utils/closeMonth.js";
+import {
+  applyInvoiceKnockoff,
+  buildKnockoffFromVoucharData,
+} from "../../../utils/knockoff.js";
+import {
+  getNextReceiptVoucherNumber,
+  getReceiptMonthPrefix,
+} from "../../../utils/voucherCode.js";
+import { CashReceiptRepository } from "./cashReceipt.repository.js";
+
+const cashReceiptRepository = new CashReceiptRepository();
+
+const assertMonthOpen = async (voucherDate, userId) => {
+  const closeMonths =
+    await cashReceiptRepository.findUserCloseMonths(userId);
+  if (isMonthClosed(voucherDate, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+};
+
+const accountIdOf = (value) => String(value?._id ?? value ?? "").trim();
+
+/**
+ * Receipt: party Credit >= party Debit; main Debit = Credit - Debit (net > 0).
+ */
+const assertCrBalance = (data) => {
+  const mainId = accountIdOf(data.VoucherMainAccount);
+  let totalDebit = 0;
+  let totalCredit = 0;
+  let mainDebit = 0;
+  let partyDebit = 0;
+  let partyCredit = 0;
+
+  for (const line of data.VoucharData || []) {
+    const debit = Number(line.Debit) || 0;
+    const credit = Number(line.Credit) || 0;
+    const accountId = accountIdOf(line.Account);
+    totalDebit += debit;
+    totalCredit += credit;
+    if (mainId && accountId === mainId) {
+      mainDebit += debit;
+    } else {
+      partyDebit += debit;
+      partyCredit += credit;
+    }
+  }
+
+  const net = Number((partyCredit - partyDebit).toFixed(2));
+  if (
+    partyCredit <= 0 ||
+    net <= 0 ||
+    Math.abs(mainDebit - net) > 0.01 ||
+    Math.abs(totalDebit - totalCredit) > 0.01
+  ) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.cashReceiptBalanceInvalid,
+    );
+  }
+
+  return { TotalDebit: totalDebit, TotalCredit: totalCredit };
+};
+
+const normalizeStatus = (value) => {
+  if (value === undefined || value === null || value === "") return false;
+  if (value === true || value === "True" || value === "true") return true;
+  if (value === false || value === "False" || value === "false") return false;
+  return Boolean(value);
+};
+
+const isPosted = (status) => normalizeStatus(status) === true;
+
+const knockoffMeta = (voucher) => ({
+  VoucherNumber: voucher.VoucherNumber,
+  VoucherType: "CR",
+  VoucherDate: voucher.VoucherDate,
+});
+
+export const createCashReceiptService = async (data, userId) => {
+  await assertMonthOpen(data.VoucherDate, userId);
+  const { TotalDebit, TotalCredit } = assertCrBalance(data);
+  // knockoff Ref/Slip se VoucharData me aata hai
+  const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
+
+  const session = await mongoose.startSession();
+  try {
+    let created;
+    await session.withTransaction(async () => {
+      const prefix = getReceiptMonthPrefix("CR", data.VoucherDate);
+      const lastNumber =
+        await cashReceiptRepository.findLastCrNumberForMonth(prefix, session);
+      const VoucherNumber = getNextReceiptVoucherNumber(
+        "CR",
+        data.VoucherDate,
+        lastNumber,
+      );
+
+      created = await cashReceiptRepository.create(
+        {
+          VoucherType: "CR",
+          VoucherNumber,
+          VoucherDate: data.VoucherDate,
+          Cheque: data.Cheque || "",
+          Remarks: data.Remarks || "",
+          PaidFor: data.PaidFor || "",
+          Type: data.Type || "Cash",
+          status: normalizeStatus(data.status),
+          VoucherMainAccount: data.VoucherMainAccount,
+          VoucharData: data.VoucharData,
+          TotalDebit,
+          TotalCredit,
+          invoiceData,
+          createdBy: userId,
+        },
+        session,
+      );
+
+      await applyInvoiceKnockoff({
+        invoiceData,
+        meta: knockoffMeta(created),
+        reverse: false,
+        session,
+      });
+    });
+
+    return await cashReceiptRepository.findDetailedById(created._id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.code === 11000) {
+      throw new AppError(
+        HTTP_STATUS.CONFLICT,
+        labels.cashReceiptAlreadyExists,
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const updateCashReceiptService = async (data, userId) => {
+  const { cashReceiptId, ...payload } = data;
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const doc = await cashReceiptRepository.findById(cashReceiptId, session);
+      if (!doc || doc.VoucherType !== "CR") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashReceiptNotFound);
+      }
+      if (isPosted(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashReceiptCannotUpdatePosted,
+        );
+      }
+
+      const nextDate = payload.VoucherDate ?? doc.VoucherDate;
+      await assertMonthOpen(nextDate, userId);
+      await assertMonthOpen(doc.VoucherDate, userId);
+
+      const oldKnockoff = buildKnockoffFromVoucharData(doc.VoucharData);
+      await applyInvoiceKnockoff({
+        invoiceData: oldKnockoff.length ? oldKnockoff : doc.invoiceData || [],
+        meta: knockoffMeta(doc),
+        reverse: true,
+        session,
+      });
+
+      const next = {
+        VoucherMainAccount:
+          payload.VoucherMainAccount ?? doc.VoucherMainAccount,
+        VoucharData: payload.VoucharData ?? doc.VoucharData,
+      };
+      const { TotalDebit, TotalCredit } = assertCrBalance(next);
+      const invoiceData = buildKnockoffFromVoucharData(next.VoucharData);
+
+      if (payload.VoucherDate !== undefined) doc.VoucherDate = payload.VoucherDate;
+      if (payload.Cheque !== undefined) doc.Cheque = payload.Cheque;
+      if (payload.Remarks !== undefined) doc.Remarks = payload.Remarks;
+      if (payload.PaidFor !== undefined) doc.PaidFor = payload.PaidFor;
+      if (payload.Type !== undefined) doc.Type = payload.Type;
+      if (payload.status !== undefined) {
+        doc.status = normalizeStatus(payload.status);
+      }
+      if (payload.VoucherMainAccount !== undefined) {
+        doc.VoucherMainAccount = payload.VoucherMainAccount;
+      }
+      if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+      doc.invoiceData = invoiceData;
+      doc.TotalDebit = TotalDebit;
+      doc.TotalCredit = TotalCredit;
+
+      await doc.save({ session });
+
+      await applyInvoiceKnockoff({
+        invoiceData,
+        meta: knockoffMeta(doc),
+        reverse: false,
+        session,
+      });
+
+      updatedId = doc._id;
+    });
+
+    return await cashReceiptRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const deleteCashReceiptService = async (data, userId) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const existing = await cashReceiptRepository.findById(
+        data.cashReceiptId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "CR") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashReceiptNotFound);
+      }
+      if (isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashReceiptCannotDeletePosted,
+        );
+      }
+
+      await assertMonthOpen(existing.VoucherDate, userId);
+
+      const oldKnockoff = buildKnockoffFromVoucharData(existing.VoucharData);
+      await applyInvoiceKnockoff({
+        invoiceData: oldKnockoff.length
+          ? oldKnockoff
+          : existing.invoiceData || [],
+        meta: knockoffMeta(existing),
+        reverse: true,
+        session,
+      });
+
+      await cashReceiptRepository.deleteById(existing._id, session);
+      deletedId = existing._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const cashReceiptListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  if (!hasPaging) {
+    return await cashReceiptRepository.findAll();
+  }
+
+  return await cashReceiptRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+    search: query.search,
+  });
+};
+
+export const cashReceiptDetailService = async (cashReceiptId) => {
+  const doc = await cashReceiptRepository.findDetailedById(cashReceiptId);
+  if (!doc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashReceiptNotFound);
+  }
+  return doc;
+};

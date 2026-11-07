@@ -41,7 +41,7 @@ export const deleteChartOfAccountController = catchAsync(async (req, res) => {
 });
 
 export const chartOfAccountListController = catchAsync(async (req, res) => {
-  const accounts = await chartOfAccountListService();
+  const accounts = await chartOfAccountListService(req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.chartOfAccountFetchedSuccessfully,
@@ -50,7 +50,7 @@ export const chartOfAccountListController = catchAsync(async (req, res) => {
 });
 
 export const chartOfAccountStage4Controller = catchAsync(async (req, res) => {
-  const accounts = await chartOfAccountStage4Service();
+  const accounts = await chartOfAccountStage4Service(req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.chartOfAccountStage4FetchedSuccessfully,
