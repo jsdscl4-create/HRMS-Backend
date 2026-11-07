@@ -681,4 +681,7 @@ export const labels = {
   salesInvoiceSummaryReport: "Sales Invoice Summary Report",
   salesInvoiceSummaryFetchedSuccessfully:
     "Sales invoice summary fetched successfully",
+  dailySalesReport: "Daily Sales Report",
+  dailySalesReportFetchedSuccessfully:
+    "Daily sales report fetched successfully",
 }
