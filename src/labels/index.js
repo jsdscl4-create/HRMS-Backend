@@ -677,7 +677,8 @@ export const labels = {
 
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
-  purchaseReport: "Purchase Report",
-  purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
-  purchaseReport: "Purchase Report"
+  salesInvoiceSummary: "Sales Invoice Summary",
+  salesInvoiceSummaryReport: "Sales Invoice Summary Report",
+  salesInvoiceSummaryFetchedSuccessfully:
+    "Sales invoice summary fetched successfully",
 }

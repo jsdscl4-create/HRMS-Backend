@@ -451,6 +451,13 @@ export const apiPermissionMap = [
     null,
   ),
 
+  // Longer than /api/reports, so this GET is List Sales only.
+  entry(
+    "/api/reports/sales-reports/sale-invoice-summary",
+    ["List Sales"],
+    ["GET"],
+  ),
+
   // Reports — gate GET as well
   entry(
     "/api/reports",
