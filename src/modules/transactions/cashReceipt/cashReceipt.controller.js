@@ -37,12 +37,23 @@ export const deleteCashReceiptController = catchAsync(async (req, res) => {
   });
 });
 
-export const cashReceiptListController = catchAsync(async (_req, res) => {
-  const data = await cashReceiptListService();
+export const cashReceiptListController = catchAsync(async (req, res) => {
+  const result = await cashReceiptListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.cashReceiptFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.cashReceiptFetchedSuccessfully,
-    data,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
   });
 });
 

@@ -214,8 +214,27 @@ export const deleteCashPaymentService = async (data) => {
   }
 };
 
-export const cashPaymentListService = async () =>
-  cashPaymentRepository.findAll();
+export const cashPaymentListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  if (!hasPaging) {
+    return await cashPaymentRepository.findAll();
+  }
+
+  return await cashPaymentRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+    search: query.search,
+  });
+};
 
 export const cashPaymentDetailService = async (cashPaymentId) => {
   const doc = await cashPaymentRepository.findDetailedById(cashPaymentId);

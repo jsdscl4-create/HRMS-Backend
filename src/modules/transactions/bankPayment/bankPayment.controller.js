@@ -37,12 +37,23 @@ export const deleteBankPaymentController = catchAsync(async (req, res) => {
   });
 });
 
-export const bankPaymentListController = catchAsync(async (_req, res) => {
-  const data = await bankPaymentListService();
+export const bankPaymentListController = catchAsync(async (req, res) => {
+  const result = await bankPaymentListService(req.query || {});
+  if (Array.isArray(result)) {
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.bankPaymentFetchedSuccessfully,
+      data: result,
+    });
+    return;
+  }
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.bankPaymentFetchedSuccessfully,
-    data,
+    data: result.data,
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
   });
 });
 

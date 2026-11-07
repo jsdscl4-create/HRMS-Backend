@@ -295,8 +295,27 @@ export const deleteBankPaymentService = async (data, userId) => {
   }
 };
 
-export const bankPaymentListService = async () =>
-  bankPaymentRepository.findAll();
+export const bankPaymentListService = async (query = {}) => {
+  const pageRaw = query.page;
+  const limitRaw = query.limit;
+  const hasPaging =
+    pageRaw !== undefined &&
+    pageRaw !== null &&
+    String(pageRaw).trim() !== "" &&
+    limitRaw !== undefined &&
+    limitRaw !== null &&
+    String(limitRaw).trim() !== "";
+
+  if (!hasPaging) {
+    return await bankPaymentRepository.findAll();
+  }
+
+  return await bankPaymentRepository.findPage({
+    page: pageRaw,
+    limit: limitRaw,
+    search: query.search,
+  });
+};
 
 export const bankPaymentDetailService = async (bankPaymentId) => {
   const doc = await bankPaymentRepository.findDetailedById(bankPaymentId);
