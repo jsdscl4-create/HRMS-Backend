@@ -1,10 +1,10 @@
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { cleanName } from "../../../../utils/index.js";
 import { UserRepository } from "./user.repository.js";
-import mongoose from "mongoose";
 
 const userRepository = new UserRepository();
 
