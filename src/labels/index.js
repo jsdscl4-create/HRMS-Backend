@@ -658,7 +658,7 @@ export const labels = {
   distributorSaleInvoiceAdminNotFound:
     "Administrative accounts not configured",
   distributorSaleInvoiceAdminAccountsMissing:
-    "Required administrative accounts missing for DSL voucher",
+    "Required administrative accounts missing for DSL voucher — set them in Administrative (e.g. Customers / Sales Revenue)",
   distributorSaleInvoiceDcCancelled:
     "Cannot invoice a Cancelled delivery challan",
   distributorSaleInvoiceDcAlreadyInvoiced:

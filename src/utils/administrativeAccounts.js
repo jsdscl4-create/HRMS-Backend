@@ -38,6 +38,69 @@ const LEGACY_ADMIN_ACCOUNT_ALIASES = {
   pettyCashAccount: ["pettyCashAccount"],
 };
 
+/** Same name hints as FE Administrative.constants — used when saved admin field is empty. */
+const ADMIN_ACCOUNT_MATCH_NAMES = {
+  customers: ["sundary debtor", "sundry debtor", "customers"],
+  vendors: [
+    "sundary creditors",
+    "sundry creditors",
+    "sundry creditor",
+    "trade creditors",
+    "accounts payable",
+    "trade payables",
+    "vendors",
+    "creditors",
+    "payable",
+  ],
+  salesRevenue: ["total sales", "sales revenue"],
+  tradeOffer: ["trade offer"],
+  specialDiscount: ["special discount"],
+  specialTradeOffer: ["special trade offer"],
+  transporter: ["transport payable", "transporter"],
+  distributorDiscount: ["distributer discount", "distributor discount"],
+};
+
+const normalizeAccountName = (value) =>
+  String(value ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+const scoreMatch = (accountName, matchName) => {
+  const account = normalizeAccountName(accountName);
+  const match = normalizeAccountName(matchName);
+  if (!account || !match) return 0;
+  if (account === match) return 1000 + match.length;
+  if (account.startsWith(match)) return 800 + match.length;
+  if (account.includes(match)) return 600 + match.length;
+  if (match.includes(account) && account.length >= 3) return 400 + account.length;
+  return 0;
+};
+
+/** Best Chart-of-Account id for a list of name hints (mirrors FE findAccountIdByName). */
+export const findAccountIdByMatchNames = (accounts = [], matchNames = []) => {
+  let best = null;
+  let bestScore = 0;
+  const names = Array.isArray(matchNames) ? matchNames : [];
+  const list = Array.isArray(accounts) ? accounts : [];
+
+  list.forEach((account) => {
+    if (!account || account.softDelete) return;
+    const name = account?.AccountName ?? account?.name ?? "";
+    names.forEach((matchName) => {
+      let score = scoreMatch(name, matchName);
+      if (!score) return;
+      if (String(account?.Stage ?? "") === "4") score += 50;
+      if (account?.isActive === false) score -= 20;
+      if (score > bestScore) {
+        bestScore = score;
+        best = account;
+      }
+    });
+  });
+
+  return best ? idOf(best._id ?? best) : null;
+};
+
 const firstAccountId = (doc, keys = []) => {
   if (!doc) return null;
   for (const key of keys) {
@@ -66,4 +129,27 @@ export const resolveAdminAccountId = (admin, modernKey) => {
   if (!admin) return null;
   const aliases = LEGACY_ADMIN_ACCOUNT_ALIASES[modernKey] || [];
   return firstAccountId(admin, [modernKey, ...aliases]);
+};
+
+/**
+ * Fill empty admin control accounts from Chart of Accounts by name
+ * (same behaviour as FE Administrative form defaults).
+ */
+export const withCoaAccountFallbacks = (admin, accounts = [], keys = []) => {
+  const next = admin && typeof admin === "object" ? { ...admin } : {};
+  const wanted =
+    Array.isArray(keys) && keys.length
+      ? keys
+      : Object.keys(ADMIN_ACCOUNT_MATCH_NAMES);
+
+  wanted.forEach((key) => {
+    if (resolveAdminAccountId(next, key)) return;
+    const fromCoa = findAccountIdByMatchNames(
+      accounts,
+      ADMIN_ACCOUNT_MATCH_NAMES[key] || [],
+    );
+    if (fromCoa) next[key] = fromCoa;
+  });
+
+  return normalizeAdministrativeAccounts(next);
 };

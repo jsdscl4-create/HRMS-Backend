@@ -6,7 +6,10 @@ import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import { money } from "../../../utils/number.js";
 import { idHex as idOf } from "../../../utils/objectId.js";
-import { resolveAdminAccountId } from "../../../utils/administrativeAccounts.js";
+import {
+  resolveAdminAccountId,
+  withCoaAccountFallbacks,
+} from "../../../utils/administrativeAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 
@@ -243,13 +246,25 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
 
-  const admin = await repository.findAdministrative();
-  if (!admin) {
+  const adminRaw = await repository.findAdministrative();
+  if (!adminRaw) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.distributorSaleInvoiceAdminNotFound,
     );
   }
+  // FE Administrative form also name-matches COA when saved fields are empty —
+  // use the same fallback so DSL create doesn't fail on unset customers/etc.
+  const chartAccounts = await repository.findChartAccountsForAdmin();
+  const admin = withCoaAccountFallbacks(adminRaw, chartAccounts, [
+    "customers",
+    "salesRevenue",
+    "tradeOffer",
+    "specialDiscount",
+    "specialTradeOffer",
+    "transporter",
+    "distributorDiscount",
+  ]);
 
   const totalFromBody = Number(data.TotalAmount);
   const TotalAmount =
