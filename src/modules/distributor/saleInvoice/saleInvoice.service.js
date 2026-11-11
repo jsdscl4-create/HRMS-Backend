@@ -11,6 +11,7 @@ import {
   withCoaAccountFallbacks,
 } from "../../../utils/administrativeAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
+import { enqueueDistributorInvoiceAgingSms } from "../../../jobs/enqueueDistributorInvoiceAgingSms.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 
 const repository = new DistributorSaleInvoiceRepository();
@@ -282,6 +283,7 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
   const session = await mongoose.startSession();
   try {
     let createdId;
+    let invoiceCode;
     await session.withTransaction(async () => {
       const dc = await repository.findDcByCode(data.DcNumber, session);
       if (!dc) {
@@ -353,9 +355,25 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
       await repository.updateDcStatusByCode(data.DcNumber, "Invoiced", session);
 
       createdId = created._id;
+      invoiceCode = DitributorInvoiceCode;
     });
 
-    return await repository.findDetailedById(createdId);
+    const detail = await repository.findDetailedById(createdId);
+
+    // Fire-and-forget: never block or fail invoice create on Redis/SMS
+    console.log(
+      `[sms] sale invoice created code=${detail?.DitributorInvoiceCode || invoiceCode} id=${createdId}`,
+    );
+    void enqueueDistributorInvoiceAgingSms({
+      invoiceId: createdId,
+      distributorId: data.Distrbutor,
+      invoiceCode: detail?.DitributorInvoiceCode || invoiceCode,
+      invoiceDate: detail?.InvoiceDate || data.InvoiceDate,
+    }).catch((err) => {
+      console.warn("[sms] enqueue promise rejected:", err?.message || err);
+    });
+
+    return detail;
   } catch (error) {
     if (error instanceof AppError) throw error;
     if (error.code === 11000) {
