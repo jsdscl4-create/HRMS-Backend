@@ -58,11 +58,36 @@ export class DistributorRepository {
       .lean();
   }
 
-  /** Lean fields for pickers (Knockoff, etc.). */
-  async findOptions() {
-    return await Distributor.find(notDeleted)
+  /**
+   * Lean fields for pickers (Knockoff, etc.).
+   * Optional search + limit for typeahead; omit limit for the full list.
+   */
+  async findOptions({ search, limit } = {}) {
+    const filter = { ...notDeleted };
+    const text = String(search || "").trim();
+    if (text) {
+      // sanitizeFilter is on — $regex must be trusted or it is stripped.
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = () =>
+        mongoose.trusted({
+          $regex: escaped,
+          $options: "i",
+        });
+      filter.$or = [
+        { DistrbutorName: regex() },
+        { DistrbutorSystemCode: regex() },
+      ];
+    }
+
+    let query = Distributor.find(filter)
       .select("DistrbutorName DistrbutorSystemCode")
-      .sort({ DistrbutorName: 1 })
-      .lean();
+      .sort({ DistrbutorName: 1 });
+
+    if (limit != null && limit !== "") {
+      const safeLimit = Math.min(500, Math.max(1, Number(limit) || 300));
+      query = query.limit(safeLimit);
+    }
+
+    return query.lean();
   }
 }

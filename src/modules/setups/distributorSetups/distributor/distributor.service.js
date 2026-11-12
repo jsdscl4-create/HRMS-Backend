@@ -64,6 +64,6 @@ export const distributorListService = async () => {
   return await distributorRepository.findAll();
 };
 
-export const distributorOptionsService = async () => {
-  return await distributorRepository.findOptions();
+export const distributorOptionsService = async (params = {}) => {
+  return await distributorRepository.findOptions(params);
 };

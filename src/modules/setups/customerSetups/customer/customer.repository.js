@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Customer } from "./customer.model.js";
 
@@ -58,11 +59,45 @@ export class CustomerRepository {
       .lean();
   }
 
-  /** Lean fields for pickers (Knockoff, etc.). */
-  async findOptions() {
-    return await Customer.find(notDeleted)
-      .select("CutomerName CustomerName code")
-      .sort({ CutomerName: 1 })
-      .lean();
+  /**
+   * Lean fields for pickers.
+   * Optional search + limit for typeahead; default limit 300 when limit is set.
+   */
+  async findOptions({ search, limit } = {}) {
+    // Pickers show names — skip legacy rows with blank CutomerName (they sort first).
+    const filter = {
+      ...notDeleted,
+      CutomerName: mongoose.trusted({ $regex: "\\S" }),
+    };
+    const text = String(search || "").trim();
+    if (text) {
+      // sanitizeFilter is on — $regex must be trusted or it is stripped.
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = () =>
+        mongoose.trusted({
+          $regex: escaped,
+          $options: "i",
+        });
+      filter.$and = [
+        {
+          $or: [
+            { CutomerName: regex() },
+            { code: regex() },
+            { SalesFlowRef: regex() },
+          ],
+        },
+      ];
+    }
+
+    let query = Customer.find(filter)
+      .select("CutomerName CustomerName code SalesFlowRef")
+      .sort({ CutomerName: 1 });
+
+    if (limit != null && limit !== "") {
+      const safeLimit = Math.min(500, Math.max(1, Number(limit) || 300));
+      query = query.limit(safeLimit);
+    }
+
+    return query.lean();
   }
 }

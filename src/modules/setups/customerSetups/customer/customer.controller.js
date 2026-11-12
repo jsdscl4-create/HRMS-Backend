@@ -60,8 +60,11 @@ export const customerListController = catchAsync(async (_req, res) => {
   });
 });
 
-export const customerOptionsController = catchAsync(async (_req, res) => {
-  const customers = await customerOptionsService();
+export const customerOptionsController = catchAsync(async (req, res) => {
+  const customers = await customerOptionsService({
+    search: req.query.search ?? req.query.q,
+    limit: req.query.limit,
+  });
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.customerFetchedSuccessfully,
