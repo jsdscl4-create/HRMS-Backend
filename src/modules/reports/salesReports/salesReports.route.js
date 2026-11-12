@@ -2,6 +2,7 @@ import { Router } from "express";
 import dailySalesRoutes from "./dailySales/dailySales.route.js";
 import dailySalesReportRoutes from "./dailySalesReport/dailySalesReport.route.js";
 import invoiceAgingRoutes from "./invoiceAging/invoiceAging.route.js";
+import invoicePaymentAgingRoutes from "./invoicePaymentAging/invoicePaymentAging.route.js";
 import saleInvoiceSummaryRoutes from "./saleInvoiceSummary/saleInvoiceSummary.route.js";
 
 const salesReportsRoutes = Router();
@@ -9,6 +10,7 @@ const salesReportsRoutes = Router();
 salesReportsRoutes.use("/sale-invoice-summary", saleInvoiceSummaryRoutes);
 salesReportsRoutes.use("/daily-sales-report", dailySalesReportRoutes);
 salesReportsRoutes.use("/invoice-aging", invoiceAgingRoutes);
+salesReportsRoutes.use("/invoice-payment-aging", invoicePaymentAgingRoutes);
 salesReportsRoutes.use("/daily-sales", dailySalesRoutes);
 
 export default salesReportsRoutes;

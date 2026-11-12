@@ -6,41 +6,14 @@ import { DistributorOrderBooker } from "../../../setups/distributorSetups/distri
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
-import { toObjectId } from "../../../../utils/objectId.js";
 import { invoiceAgingMinRemaining } from "../../../../constants/InvoiceAging.constants.js";
-
-const asNum = (value) => {
-  const number = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(number) ? number : 0;
-};
-
-const oidCache = () => {
-  const cache = new Map();
-  return (v) => {
-    const key = String(v ?? "").trim();
-    if (!key) return null;
-    if (!cache.has(key)) cache.set(key, toObjectId(key) || null);
-    return cache.get(key);
-  };
-};
-
-const oidList = (ids = []) => {
-  const values = [];
-  for (const id of ids) {
-    const text = String(id || "").trim();
-    if (!text) continue;
-    values.push(text);
-    const objectId = toObjectId(text);
-    if (objectId) values.push(objectId);
-  }
-  return values;
-};
-
-const storeMatch = (stores = []) => {
-  const values = oidList(stores);
-  if (!values.length) return null;
-  return { Store: { $in: values } };
-};
+import {
+  asNum,
+  loadByIds,
+  oidCache,
+  oidList,
+  storeMatch,
+} from "../../../../utils/reportLookups.js";
 
 const clientMatch = (clients = []) => {
   const values = oidList(clients);
@@ -73,20 +46,6 @@ const remarksOk = (remarks, withRemarks) => {
   if (withRemarks == null) return true;
   const text = String(remarks ?? "").trim();
   return withRemarks ? text.length > 0 : text.length === 0;
-};
-
-const loadByIds = async (db, collectionName, ids, projection) => {
-  if (!ids.size) return new Map();
-  let docs = [];
-  try {
-    docs = await db
-      .collection(collectionName)
-      .find({ _id: { $in: [...ids.values()] } }, { projection })
-      .toArray();
-  } catch {
-    docs = [];
-  }
-  return new Map(docs.map((doc) => [String(doc._id), doc]));
 };
 
 const SALES_PROJECTION = {
