@@ -1,12 +1,54 @@
 import mongoose from "mongoose";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
+import { notDeleted } from "../../../utils/notDeleted.js";
 import { normalizeAdministrativeAccounts } from "../../../utils/administrativeAccounts.js";
+import { idOf, objectIdIn, toObjectId } from "../../../utils/objectId.js";
 import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
+import { ChartOfAccount } from "../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { PriceList } from "../../setups/distributorSetups/priceList/priceList.model.js";
+import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
 import { DistrbutorInvoice } from "./saleInvoice.model.js";
+
+const toNum = (value) => {
+  const n = Number(String(value ?? "").replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * Legacy price-list rows use `product` / `TO` / `DisPer` / `NetSale` (strings).
+ * Canonicalise for Sale Order + Distributor Invoice rate pickup (TPSale).
+ */
+const normalizePriceListLine = (row = {}) => {
+  const productId = idOf(row.Product ?? row.product);
+  return {
+    ...row,
+    Product: productId || row.Product || row.product || null,
+    product: productId || row.product || row.Product || null,
+    TPSale: toNum(row.TPSale ?? row.TpSale ?? row.tpSale),
+    T0: toNum(row.T0 ?? row.TO ?? row.To),
+    TO: toNum(row.TO ?? row.T0 ?? row.To),
+    ClaimableScheme: toNum(
+      row.ClaimableScheme ?? row.ClaimableSpecialTO,
+    ),
+    UnclaimableScheme: toNum(
+      row.UnclaimableScheme ?? row.UnClaimableSpecialTO,
+    ),
+    Scheme: toNum(row.Scheme ?? row.SpecialTO),
+    "Discount%": toNum(row["Discount%"] ?? row.DisPer),
+    DisPer: toNum(row.DisPer ?? row["Discount%"]),
+    Net: toNum(row.Net ?? row.NetSale),
+    NetSale: toNum(row.NetSale ?? row.Net),
+    IsSchemeRS: row.IsSchemeRS,
+    isSchemeBox: row.isSchemeBox,
+    schemeBox: toNum(row.schemeBox),
+    onBox: toNum(row.onBox),
+    SchemeStartDate: row.SchemeStartDate ?? "",
+    SchemeEndDate: row.SchemeEndDate ?? "",
+  };
+};
 
 const withDetails = (query) =>
   query
@@ -38,6 +80,13 @@ export class DistributorSaleInvoiceRepository {
     // Raw collection read keeps legacy Client/Vendor fields Mongoose schema strips.
     const raw = await Administrative.collection.findOne({});
     return normalizeAdministrativeAccounts(raw);
+  }
+
+  /** Lean COA rows for admin account name fallbacks (DSL). */
+  async findChartAccountsForAdmin() {
+    return ChartOfAccount.find(notDeleted)
+      .select("_id AccountName Stage softDelete isActive")
+      .lean();
   }
 
   async findLastInvoiceCode(session) {
@@ -202,20 +251,47 @@ export class DistributorSaleInvoiceRepository {
       .lean();
     if (!dist) return { distributor: null, priceList: null };
 
-    if (!dist.PriceList) {
+    // Legacy docs store PriceList as a plain string id.
+    const priceListId = toObjectId(dist.PriceList);
+    if (!priceListId) {
       return { distributor: dist, priceList: null };
     }
 
     const priceList = await PriceList.findOne({
-      _id: dist.PriceList,
+      _id: priceListId,
       softDelete: mongoose.trusted({ $ne: true }),
-    })
-      .populate(
-        "PriceListData.Product",
-        "code ProductCode ProductName OpeningRate RetailPrice",
-      )
-      .lean();
+    }).lean();
 
-    return { distributor: dist, priceList };
+    if (!priceList) {
+      return { distributor: dist, priceList: null };
+    }
+
+    const lines = Array.isArray(priceList.PriceListData)
+      ? priceList.PriceListData.map(normalizePriceListLine)
+      : [];
+
+    // Optional product meta for labels; never required for TPSale match.
+    const productIds = [
+      ...new Set(lines.map((row) => idOf(row.Product)).filter(Boolean)),
+    ];
+    const idFilter = objectIdIn(productIds);
+    if (idFilter) {
+      const products = await Sku.find({ _id: idFilter })
+        .select("code ProductCode ProductName OpeningRate RetailPrice")
+        .lean();
+      const byId = new Map(products.map((doc) => [String(doc._id), doc]));
+      lines.forEach((row) => {
+        const meta = byId.get(String(idOf(row.Product)));
+        if (meta) {
+          row.Product = meta;
+          row.product = meta;
+        }
+      });
+    }
+
+    return {
+      distributor: dist,
+      priceList: { ...priceList, PriceListData: lines },
+    };
   }
 }

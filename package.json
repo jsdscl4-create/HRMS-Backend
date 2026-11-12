@@ -7,6 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "worker": "node src/workers/index.js",
+    "dev:worker": "nodemon src/workers/index.js",
     "seed": "node scripts/seed.js",
     "seed:temp-price-lists": "node scripts/seedTempPriceLists.js"
   },
@@ -16,6 +18,7 @@
   "type": "module",
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "bullmq": "^6.7.4",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.5",
@@ -23,6 +26,7 @@
     "express-rate-limit": "^8.7.0",
     "helmet": "^8.3.0",
     "hpp": "^0.2.3",
+    "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.10.4",
     "morgan": "^1.12.1",

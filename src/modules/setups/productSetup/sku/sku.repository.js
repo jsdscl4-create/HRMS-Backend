@@ -96,13 +96,39 @@ export class SkuRepository {
       .lean();
   }
 
-  /** Lean fields for pickers / scheme forms (no nested MasterSKU tree). */
-  async findOptions() {
-    return await Sku.find(notDeleted)
+  /**
+   * Lean fields for pickers / scheme forms (no nested MasterSKU tree).
+   * Optional search + limit for typeahead (PriceList etc.); omit limit for full list.
+   */
+  async findOptions({ search, limit } = {}) {
+    const filter = { ...notDeleted };
+    const text = String(search || "").trim();
+    if (text) {
+      // sanitizeFilter is on — $regex must be trusted or it is stripped.
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = () =>
+        mongoose.trusted({
+          $regex: escaped,
+          $options: "i",
+        });
+      filter.$or = [
+        { ProductName: regex() },
+        { code: regex() },
+        { CodeRef: regex() },
+      ];
+    }
+
+    let query = Sku.find(filter)
       .select(
         "ProductName code CodeRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer",
       )
-      .sort({ ProductName: 1 })
-      .lean();
+      .sort({ ProductName: 1 });
+
+    if (limit != null && limit !== "") {
+      const safeLimit = Math.min(500, Math.max(1, Number(limit) || 300));
+      query = query.limit(safeLimit);
+    }
+
+    return query.lean();
   }
 }
