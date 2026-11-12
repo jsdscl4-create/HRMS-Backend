@@ -126,6 +126,9 @@ voucherSchema.pre("validate", function balancedVoucharData() {
 voucherSchema.index({ "VoucharData.Client": 1 });
 voucherSchema.index({ "VoucharData.Distrbutor": 1 });
 voucherSchema.index({ "VoucharData.ClientRef2": 1 });
+// Invoice Payment Aging looks vouchers up by invoice ref in all three places.
+voucherSchema.index({ "VoucharData.Ref": 1 });
+voucherSchema.index({ "VoucharData.ChqRef.ref": 1 });
 voucherSchema.index({ VoucherType: 1, VoucherDate: -1 });
 
 export const Voucher = mongoose.model("Voucher", voucherSchema);
