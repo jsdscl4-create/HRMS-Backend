@@ -7,6 +7,7 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { toObjectId } from "../../../../utils/objectId.js";
+import { invoiceAgingMinRemaining } from "../../../../constants/InvoiceAging.constants.js";
 
 const asNum = (value) => {
   const number = typeof value === "number" ? value : Number(value);
@@ -126,7 +127,7 @@ export class InvoiceAgingRepository {
     const match = {
       SalesInvoiceDate: { $gte: String(startDate), $lte: String(endDate) },
       PostStatus: true,
-      RemainingAmount: { $gt: 0 },
+      RemainingAmount: { $gte: invoiceAgingMinRemaining },
       ...storeMatch(stores),
       ...clientMatch(clients),
     };
@@ -172,7 +173,7 @@ export class InvoiceAgingRepository {
       InvoiceDate: { $gte: String(startDate), $lte: String(endDate) },
       // Migrated legacy invoices store PostStatus as "true"; new ones as "Posted".
       PostStatus: { $in: ["Posted", "true", true] },
-      Remaining: { $gt: 0 },
+      Remaining: { $gte: invoiceAgingMinRemaining },
       ...storeMatch(stores),
       ...(distributorValues.length
         ? { Distrbutor: { $in: distributorValues } }
@@ -214,7 +215,10 @@ export class InvoiceAgingRepository {
       (clients || []).map((id) => String(id).trim()).filter(Boolean),
     );
 
-    const openings = await InvoiceOpening.find({ softDelete: { $ne: true } })
+    // sanitizeFilter is on globally — operators must be wrapped in trusted().
+    const openings = await InvoiceOpening.find({
+      softDelete: mongoose.trusted({ $ne: true }),
+    })
       .select("InvoiceData")
       .lean();
 
@@ -239,7 +243,7 @@ export class InvoiceAgingRepository {
             line.RemainingAmount ??
             totalAmount - receivedAmount,
         );
-        if (remainingAmount <= 0) continue;
+        if (remainingAmount < invoiceAgingMinRemaining) continue;
 
         const remarks = line.Remarks || line.remarks || "";
         if (!remarksOk(remarks, withRemarks)) continue;
