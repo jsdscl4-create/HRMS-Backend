@@ -27,7 +27,7 @@ const dayEnd = (day) => {
  * Legacy JS-ERP stores VoucherDate as YYYY-MM-DD string;
  * HRMS schema uses Date. Match both (same idea as old $gte/$lte on strings).
  */
-const voucherDateRange = (fromDay, toDay) => {
+export const voucherDateRange = (fromDay, toDay) => {
   const clauses = [];
   if (fromDay && toDay) {
     clauses.push({

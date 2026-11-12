@@ -690,4 +690,7 @@ export const labels = {
   invoicePaymentAging: "Invoice Payment Aging",
   invoicePaymentAgingFetchedSuccessfully:
     "Invoice payment aging report fetched successfully",
+  clientAgingLedger: "Client Aging Ledger",
+  clientAgingLedgerFetchedSuccessfully:
+    "Client aging ledger fetched successfully",
 }
