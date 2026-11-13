@@ -14,6 +14,8 @@ const brandSchema = new Schema(
     // backend banata hai: category ka mastercode + brand code (0302 + 01 => 030201)
     mastercode: { type: String, required: true, unique: true, trim: true },
     salesFlowRef: { type: String, trim: true },
+    // "Yes" => Sales Dump With Cost charges 2% of gross as marketing expense
+    MarketingExpence: { type: String, trim: true },
     // optional + unique: sparse na ho to doosra khali brand duplicate error dega
     CodeRef: { type: String, trim: true, unique: true, sparse: true },
     softDelete: { type: Boolean, default: false },
