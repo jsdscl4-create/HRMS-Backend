@@ -83,6 +83,8 @@ const purchaseInvoiceSchema = new mongoose.Schema(
 
 purchaseInvoiceSchema.index({ Vendor: 1, invoiceCode: 1 }, { unique: true });
 purchaseInvoiceSchema.index({ PurchaseInvoiceDate: 1, Vendor: 1, Store: 1 });
+// average rate (Sales Dump With Cost): posted purchases of a store up to a date
+purchaseInvoiceSchema.index({ PostStatus: 1, Store: 1, PurchaseInvoiceDate: 1 });
 
 // purane unique+sparse indexes null ko bhi unique samajhte the; partial string-only rakho
 purchaseInvoiceSchema.index(
