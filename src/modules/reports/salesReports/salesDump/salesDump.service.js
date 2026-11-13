@@ -39,7 +39,7 @@ const intersect = (first, second) => {
 };
 
 /** Everything the pipeline needs, or `empty: true` when no line can possibly match. */
-const buildSpec = async (filters, user) => {
+const buildSpec = async (filters, user, variant) => {
   const [masters, rules] = await Promise.all([
     getSalesDumpMasters(),
     repo.findUserRules(user?.userId),
@@ -76,6 +76,8 @@ const buildSpec = async (filters, user) => {
     masters,
     startDate: filters.startDate,
     endDate: filters.endDate,
+    storeIds: storeIds.map(text),
+    withCost: Boolean(variant),
     storeValues: oidList(storeIds),
     productValues: oidList(productIds),
     productFilterActive: Boolean(
@@ -150,7 +152,7 @@ const batchContext = async (lines, masters) => {
   return { masters, clients, orders };
 };
 
-const toRow = (line, { masters, clients, orders }, index) => {
+const toRow = (line, { masters, clients, orders }, index, variant, cost) => {
   const product = masters.products.get(text(line.Product)) || {};
   const mastercode = text(product.mastercode);
   const vendor = masters.vendors.get(mastercode.slice(0, 2));
@@ -160,7 +162,10 @@ const toRow = (line, { masters, clients, orders }, index) => {
   const client = clients.get(text(line.Client));
   const { booker, zone, region, city } = resolveGeo(client, masters);
   const order = orders.get(text(line.DCNumber));
-  const numbers = figures(line, product);
+  const numbers = {
+    ...figures(line, product),
+    ...(variant ? variant.extra({ line, product, brand, cost }) : {}),
+  };
 
   const row = {
     index,
@@ -192,14 +197,19 @@ const toRow = (line, { masters, clients, orders }, index) => {
   return { row, numbers };
 };
 
-const emptyTotals = () => ({
-  ...Object.fromEntries(salesDumpTotalKeys.map((key) => [key, 0])),
+const emptyTotals = (variant) => ({
+  ...Object.fromEntries(
+    [...salesDumpTotalKeys, ...(variant?.totalKeys || [])].map((key) => [
+      key,
+      0,
+    ]),
+  ),
   tts: 0,
 });
 
 /** Sums computed from mongo's grouped figures, per-product quantities included. */
-const toTotals = (sums, byProduct, masters) => {
-  const totals = emptyTotals();
+const toTotals = (sums, byProduct, masters, variant, cost) => {
+  const totals = emptyTotals(variant);
   if (!sums) return totals;
 
   const pick = (key) => asNum(sums[key]);
@@ -215,12 +225,17 @@ const toTotals = (sums, byProduct, masters) => {
   for (const key of direct) totals[key] = pick(key);
 
   for (const entry of byProduct || []) {
-    const product = masters.products.get(text(entry._id)) || {};
+    const product =
+      masters.products.get(text(entry._id?.p ?? entry._id)) || {};
     const carton = asNum(entry.carton);
     const pcsInBox = asNum(product.PcsinBox);
     totals.salesCarton += carton / (asNum(product.BoxinCarton) || 1);
     totals.salesUnit += carton * pcsInBox;
     totals.kg += (pcsInBox * carton * asNum(product.GRAM)) / 1000;
+  }
+
+  if (variant) {
+    Object.assign(totals, variant.totals({ sums, byProduct, masters, cost }));
   }
 
   totals.totalDiscount = salesDumpDiscountKeys.reduce(
@@ -235,11 +250,24 @@ const toTotals = (sums, byProduct, masters) => {
   );
 };
 
-export const salesDumpQueryService = async (filters, user) => {
+/**
+ * Page query. `variant` plugs in extra columns / totals (Sales Dump With Cost);
+ * without it this is the plain Sales Dump.
+ */
+export const runSalesDumpQuery = async (filters, user, variant = null) => {
   const { page, limit } = filters;
-  const spec = await buildSpec(filters, user);
+  const spec = await buildSpec(filters, user, variant);
+  const cost = variant ? await variant.prepare(spec, filters) : null;
+  const meta = variant ? variant.meta(cost) : {};
   if (spec.empty) {
-    return { rows: [], total: 0, totals: emptyTotals(), page, limit };
+    return {
+      rows: [],
+      total: 0,
+      totals: emptyTotals(variant),
+      page,
+      limit,
+      ...meta,
+    };
   }
 
   const withTotals = page === 1 || Boolean(filters.includeTotals);
@@ -252,25 +280,39 @@ export const salesDumpQueryService = async (filters, user) => {
   const context = await batchContext(result.rows, spec.masters);
   const rows = result.rows.map(
     (line, offset) =>
-      toRow(line, context, (page - 1) * limit + offset + 1).row,
+      toRow(line, context, (page - 1) * limit + offset + 1, variant, cost).row,
   );
 
   return {
     rows,
     total: result.total,
     totals: withTotals
-      ? toTotals(result.totals, result.byProduct, spec.masters)
+      ? toTotals(result.totals, result.byProduct, spec.masters, variant, cost)
       : null,
     page,
     limit,
+    ...meta,
   };
 };
 
+export const salesDumpQueryService = (filters, user) =>
+  runSalesDumpQuery(filters, user, null);
+
 /** Streams every filtered line as xlsx / csv / json; memory stays flat whatever the size. */
-export const salesDumpExportService = async (filters, user, res) => {
-  const spec = await buildSpec(filters, user);
-  const writer = createSalesDumpWriter(filters.format, res);
-  const sums = Object.fromEntries(salesDumpTotalKeys.map((key) => [key, 0]));
+export const runSalesDumpExport = async (filters, user, res, variant = null) => {
+  const spec = await buildSpec(filters, user, variant);
+  const cost = variant ? await variant.prepare(spec, filters) : null;
+  const writer = createSalesDumpWriter(
+    filters.format,
+    res,
+    variant?.writer || {},
+  );
+  const sums = Object.fromEntries(
+    [...salesDumpTotalKeys, ...(variant?.totalKeys || [])].map((key) => [
+      key,
+      0,
+    ]),
+  );
   sums.tts = 0;
   let count = 0;
 
@@ -278,7 +320,7 @@ export const salesDumpExportService = async (filters, user, res) => {
     const context = await batchContext(lines, spec.masters);
     const rows = lines.map((line) => {
       count += 1;
-      const { row, numbers } = toRow(line, context, count);
+      const { row, numbers } = toRow(line, context, count, variant, cost);
       for (const key of Object.keys(sums)) sums[key] += numbers[key] || 0;
       return row;
     });
@@ -300,12 +342,18 @@ export const salesDumpExportService = async (filters, user, res) => {
   const totals = Object.fromEntries(
     Object.entries(sums).map(([key, value]) => [key, round2(value)]),
   );
+  const blanks = Object.fromEntries(
+    (variant?.blankTotals || []).map((key) => [key, ""]),
+  );
   await writer.end({
     total: count,
     totals,
-    totalsRow: { productCode: "TOTAL", ...totals, gram: "" },
+    totalsRow: { productCode: "TOTAL", ...totals, gram: "", ...blanks },
   });
 };
+
+export const salesDumpExportService = (filters, user, res) =>
+  runSalesDumpExport(filters, user, res, null);
 
 /** Lightweight dropdown masters for the filter page (one round trip). */
 export const salesDumpLookupsService = async () => {

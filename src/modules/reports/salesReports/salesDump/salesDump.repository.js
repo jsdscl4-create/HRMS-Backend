@@ -10,7 +10,7 @@ import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/sale
 const text = (value) => String(value ?? "").trim();
 
 /** Missing, null, blank, non-numeric and NaN all count as 0 (one NaN would poison a whole $sum). */
-const num = (field) => ({
+export const num = (field) => ({
   $let: {
     vars: {
       value: {
@@ -26,6 +26,22 @@ const num = (field) => ({
 const negative = (field) => ({ $subtract: [0, num(field)] });
 
 const zero = { $literal: 0 };
+
+/** Extra scheme fields of the "with cost" report. Returns carry none. */
+const costFields = {
+  sale: (line) => ({
+    ClaimableSpecialTO: num(`${line}.ClaimableSpecialTO`),
+    UnClaimableSpecialTO: num(`${line}.UnClaimableSpecialTO`),
+  }),
+  distributor: (line) => ({
+    ClaimableSpecialTO: num(`${line}.ClaimableSpecialTO`),
+    UnClaimableSpecialTO: num(`${line}.UnClaimableSpecialTO`),
+  }),
+  returned: () => ({
+    ClaimableSpecialTO: zero,
+    UnClaimableSpecialTO: zero,
+  }),
+};
 
 /** Fields every branch projects, in the order the legacy report used. */
 const shape = ({
@@ -159,6 +175,12 @@ const totalsGroup = {
   tts: { $sum: "$TTS" },
 };
 
+/** "With cost" adds the scheme sums; cost and marketing come from the per product+store groups. */
+const costTotalsGroup = {
+  claimedScheme: { $sum: "$ClaimableSpecialTO" },
+  unclaimedScheme: { $sum: "$UnClaimableSpecialTO" },
+};
+
 export class SalesDumpRepository {
   /**
    * Branch = invoice header match → one document per line → common line shape
@@ -191,7 +213,10 @@ export class SalesDumpRepository {
     const sale = this.branch({
       type: salesDumpType.sale,
       lines: "SalesData",
-      build: saleFields,
+      build: (line) => ({
+        ...saleFields(line),
+        ...(spec.withCost ? costFields.sale(line) : {}),
+      }),
       header: {
         PostStatus: true,
         SalesInvoiceDate: { $gte: startDate, $lte: endDate },
@@ -210,7 +235,10 @@ export class SalesDumpRepository {
     const distributor = this.branch({
       type: salesDumpType.distributor,
       lines: "InvoiceData",
-      build: distributorFields,
+      build: (line) => ({
+        ...distributorFields(line),
+        ...(spec.withCost ? costFields.distributor(line) : {}),
+      }),
       header: { InvoiceDate: { $gte: startDate, $lte: endDate }, ...store },
       filters: {
         clientField: "Distrbutor",
@@ -224,7 +252,10 @@ export class SalesDumpRepository {
     const returned = this.branch({
       type: salesDumpType.returned,
       lines: "SalesReturnData",
-      build: returnFields,
+      build: (line) => ({
+        ...returnFields(line),
+        ...(spec.withCost ? costFields.returned(line) : {}),
+      }),
       header: {
         PostStatus: true,
         SalesInvoiceReturnDate: { $gte: startDate, $lte: endDate },
@@ -295,9 +326,19 @@ export class SalesDumpRepository {
         $facet: {
           rows: page,
           total: [{ $count: "n" }],
-          totals: [{ $group: totalsGroup }],
+          totals: [{ $group: spec.withCost ? { ...totalsGroup, ...costTotalsGroup } : totalsGroup }],
+          // Per product (and store, for cost): quantities are linear, so the
+          // totals of KG / carton / unit / cost are exact without a second scan.
           byProduct: [
-            { $group: { _id: "$Product", carton: { $sum: "$carton" } } },
+            {
+              $group: {
+                _id: spec.withCost
+                  ? { p: "$Product", s: "$Store" }
+                  : "$Product",
+                carton: { $sum: "$carton" },
+                gross: { $sum: "$GrossAmount" },
+              },
+            },
           ],
         },
       },

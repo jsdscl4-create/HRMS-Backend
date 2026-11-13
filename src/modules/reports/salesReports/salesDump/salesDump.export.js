@@ -4,7 +4,8 @@ import {
   salesDumpExportFormat,
 } from "../../../../constants/SalesDump.constants.js";
 
-const FILE_NAME = "Sales_Dump_Data";
+const DEFAULT_FILE_NAME = "Sales_Dump_Data";
+const DEFAULT_SHEET_NAME = "Product Wise Summary";
 
 const MIME = {
   [salesDumpExportFormat.xlsx]:
@@ -46,11 +47,11 @@ const jsonWriter = (res) => {
   };
 };
 
-const csvWriter = (res) => {
+const csvWriter = (res, columns) => {
   res.write("\uFEFF");
-  res.write(`${salesDumpColumns.map((column) => csvCell(column.header)).join(",")}\r\n`);
+  res.write(`${columns.map((column) => csvCell(column.header)).join(",")}\r\n`);
   const line = (row) =>
-    `${salesDumpColumns.map((column) => csvCell(cell(column, row))).join(",")}\r\n`;
+    `${columns.map((column) => csvCell(cell(column, row))).join(",")}\r\n`;
   return {
     async write(rows) {
       if (!rows.length) return;
@@ -63,16 +64,16 @@ const csvWriter = (res) => {
   };
 };
 
-const xlsxWriter = (res) => {
+const xlsxWriter = (res, columns, sheetName) => {
   const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
     stream: res,
     useStyles: true,
     useSharedStrings: false,
   });
-  const sheet = workbook.addWorksheet("Product Wise Summary", {
+  const sheet = workbook.addWorksheet(sheetName, {
     views: [{ state: "frozen", ySplit: 1 }],
   });
-  sheet.columns = salesDumpColumns.map((column) => ({
+  sheet.columns = columns.map((column) => ({
     header: column.header,
     key: column.key,
     width: column.numeric ? 14 : 18,
@@ -85,7 +86,7 @@ const xlsxWriter = (res) => {
   const add = (row) =>
     sheet.addRow(
       Object.fromEntries(
-        salesDumpColumns.map((column) => [column.key, cell(column, row)]),
+        columns.map((column) => [column.key, cell(column, row)]),
       ),
     ).commit();
 
@@ -96,7 +97,7 @@ const xlsxWriter = (res) => {
     async end({ totalsRow }) {
       const total = sheet.addRow(
         Object.fromEntries(
-          salesDumpColumns.map((column) => [column.key, cell(column, totalsRow)]),
+          columns.map((column) => [column.key, cell(column, totalsRow)]),
         ),
       );
       total.font = { bold: true };
@@ -114,15 +115,18 @@ const writers = {
 };
 
 /** Starts the download response and returns { write(rows), end({ total, totals, totalsRow }) }. */
-export const createSalesDumpWriter = (format, res) => {
+export const createSalesDumpWriter = (format, res, options = {}) => {
+  const columns = options.columns || salesDumpColumns;
+  const fileName = options.fileName || DEFAULT_FILE_NAME;
+  const sheetName = options.sheetName || DEFAULT_SHEET_NAME;
   res.status(200);
   res.setHeader("Content-Type", MIME[format]);
   if (format !== salesDumpExportFormat.json) {
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="${FILE_NAME}.${format}"`,
+      `attachment; filename="${fileName}.${format}"`,
     );
   }
   res.setHeader("Cache-Control", "no-store");
-  return writers[format](res);
+  return writers[format](res, columns, sheetName);
 };

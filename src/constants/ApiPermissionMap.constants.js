@@ -478,6 +478,16 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry("/api/reports/sales-reports/sales-dump", ["Sales Dump Data"], null),
+  entry(
+    "/api/reports/sales-reports/sales-dump-with-cost",
+    ["Sales Dump Data With Cost"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/voucher-invoice-ref",
+    ["Voucher Invoice Ref Report"],
+    null,
+  ),
 
   // Reports — gate GET as well
   entry(

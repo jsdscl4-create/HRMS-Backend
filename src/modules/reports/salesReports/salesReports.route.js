@@ -5,6 +5,7 @@ import invoiceAgingRoutes from "./invoiceAging/invoiceAging.route.js";
 import invoicePaymentAgingRoutes from "./invoicePaymentAging/invoicePaymentAging.route.js";
 import saleInvoiceSummaryRoutes from "./saleInvoiceSummary/saleInvoiceSummary.route.js";
 import salesDumpRoutes from "./salesDump/salesDump.route.js";
+import salesDumpWithCostRoutes from "./salesDumpWithCost/salesDumpWithCost.route.js";
 
 const salesReportsRoutes = Router();
 
@@ -14,5 +15,6 @@ salesReportsRoutes.use("/invoice-aging", invoiceAgingRoutes);
 salesReportsRoutes.use("/invoice-payment-aging", invoicePaymentAgingRoutes);
 salesReportsRoutes.use("/daily-sales", dailySalesRoutes);
 salesReportsRoutes.use("/sales-dump", salesDumpRoutes);
+salesReportsRoutes.use("/sales-dump-with-cost", salesDumpWithCostRoutes);
 
 export default salesReportsRoutes;
