@@ -54,6 +54,7 @@ export class DistributorRepository {
     return await Distributor.find(notDeleted)
       .populate("OrderBooker", "code OrderBookerName")
       .populate("Transporter", "code TransporterName")
+      .populate("advanceDiscountPolicy", "value label Status")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

@@ -46,6 +46,7 @@ import distributorOrderBookerRoutes from "./modules/setups/distributorSetups/dis
 import distributorZsmRoutes from "./modules/setups/distributorSetups/distributorZsm/distributorZsm.route.js";
 import transporterRoutes from "./modules/setups/distributorSetups/transporter/transporter.route.js";
 import distributorRoutes from "./modules/setups/distributorSetups/distributor/distributor.route.js";
+import advanceDiscountPolicyRoutes from "./modules/setups/distributorSetups/advanceDiscountPolicy/advanceDiscountPolicy.route.js";
 import priceListRoutes from "./modules/setups/distributorSetups/priceList/priceList.route.js";
 import categoryRoutes from "./modules/setups/productSetup/category/category.route.js";
 import brandRoutes from "./modules/setups/productSetup/brand/brand.route.js";
@@ -150,6 +151,8 @@ app.use("/api/distributor-order-booker", distributorOrderBookerRoutes);
 app.use("/api/distributor-zsm", distributorZsmRoutes);
 app.use("/api/transporter", transporterRoutes);
 app.use("/api/distributor", distributorRoutes);
+app.use("/api/advance-discount-policy", advanceDiscountPolicyRoutes);
+app.use("/api/AdvanceDiscountPolicy", advanceDiscountPolicyRoutes);
 app.use("/api/price-list", priceListRoutes);
 app.use("/api/category", categoryRoutes);
 app.use("/api/brand", brandRoutes);
