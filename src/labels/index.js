@@ -693,4 +693,8 @@ export const labels = {
   clientAgingLedger: "Client Aging Ledger",
   clientAgingLedgerFetchedSuccessfully:
     "Client aging ledger fetched successfully",
+  salesDump: "Sales Dump Data",
+  salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
+  salesDumpLookupsFetchedSuccessfully:
+    "Sales dump filters fetched successfully",
 }

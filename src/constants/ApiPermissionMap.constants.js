@@ -477,6 +477,7 @@ export const apiPermissionMap = [
     ["List Sales"],
     ["GET"],
   ),
+  entry("/api/reports/sales-reports/sales-dump", ["Sales Dump Data"], null),
 
   // Reports — gate GET as well
   entry(
