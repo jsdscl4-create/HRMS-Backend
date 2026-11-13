@@ -69,7 +69,9 @@ const applyInvoiceStock = async (rows, Store, Location, productMap, session) => 
 };
 
 export const createPurchaseInvoiceService = async (data, userId) => {
-  await assertSalesFlowRefUnique(data.SalesFlowRef);
+  await assertSalesFlowRefUnique(data.SalesFlowRef, {
+    linkedRcCode: data.RCNumber,
+  });
   const vendor = await purchaseInvoiceRepository.findVendorById(data.Vendor);
   if (!vendor) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
@@ -164,6 +166,7 @@ export const updatePurchaseInvoiceService = async (data) => {
   ) {
     await assertSalesFlowRefUnique(fields.SalesFlowRef, {
       excludeId: purchaseInvoiceId,
+      linkedRcCode: fields.RCNumber,
     });
   }
 

@@ -1,4 +1,8 @@
 import mongoose from "mongoose";
+import {
+  permissionIdToLabel,
+  permissionLabelSet,
+} from "../constants/permissionLeaves.constants.js";
 import UserModel from "../model/user.model.js";
 import { Role } from "../modules/setups/userSetups/user/userRole.model.js";
 
@@ -9,6 +13,15 @@ const idsOf = (values) =>
     .map((value) => String(value?._id ?? value ?? "").trim())
     .filter(Boolean);
 
+/** Map tree id or label → canonical leaf label used by ApiPermissionMap. */
+const canonicalPermission = (value) => {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  if (permissionLabelSet.has(text)) return text;
+  if (permissionIdToLabel[text]) return permissionIdToLabel[text];
+  return text;
+};
+
 /** Permission labels only. Skips ObjectId refs stored on legacy user.Roles. */
 const permissionNames = (values) => {
   if (!Array.isArray(values)) return [];
@@ -17,9 +30,11 @@ const permissionNames = (values) => {
   for (const value of values) {
     if (value == null || typeof value === "object") continue;
     const text = String(value).trim();
-    if (!text || /^[a-fA-F0-9]{24}$/.test(text) || seen.has(text)) continue;
-    seen.add(text);
-    names.push(text);
+    if (!text || /^[a-fA-F0-9]{24}$/.test(text)) continue;
+    const label = canonicalPermission(text);
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    names.push(label);
   }
   return names;
 };
@@ -82,9 +97,12 @@ export const userHasPermission = (userOrAccess, ...keys) => {
   const wanted = keys.map(String).filter(Boolean);
   if (!wanted.length) return false;
   const held = new Set(
-    (userOrAccess?.permissions ?? userOrAccess?.Roles ?? []).map(String),
+    permissionNames(userOrAccess?.permissions ?? userOrAccess?.Roles ?? []),
   );
-  return wanted.some((key) => held.has(key));
+  return wanted.some((key) => {
+    const label = canonicalPermission(key);
+    return held.has(key) || (label && held.has(label));
+  });
 };
 
 export const filterAccountsByAccess = (accounts, userOrAccess) => {

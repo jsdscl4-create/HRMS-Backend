@@ -60,8 +60,11 @@ export const skuListController = catchAsync(async (_req, res) => {
   });
 });
 
-export const skuOptionsController = catchAsync(async (_req, res) => {
-  const skus = await skuOptionsService();
+export const skuOptionsController = catchAsync(async (req, res) => {
+  const skus = await skuOptionsService({
+    search: req.query.search ?? req.query.q,
+    limit: req.query.limit,
+  });
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.skuFetchedSuccessfully,

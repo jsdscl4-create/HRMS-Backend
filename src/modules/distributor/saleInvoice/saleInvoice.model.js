@@ -118,6 +118,7 @@ const DistrbutorInvoiceSchema = new Schema(
 );
 
 DistrbutorInvoiceSchema.index({ Distrbutor: 1, PostStatus: 1, Remaining: 1 });
+DistrbutorInvoiceSchema.index({ Store: 1, InvoiceDate: 1 });
 
 export const DistrbutorInvoice = mongoose.model(
   REFS.distributorInvoice,

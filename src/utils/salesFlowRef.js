@@ -23,10 +23,19 @@ const SOURCES = [
   { model: StockReplacement, name: "Stock Replacement" },
 ];
 
+/** Same padding the purchase-invoice form uses for RcCode / RCNumber. */
+const rcCodeKey = (code) => {
+  const text = String(code ?? "").trim();
+  const digits = text.replace(/\D/g, "");
+  if (!digits) return text;
+  return digits.padStart(6, "0");
+};
+
 /**
- * SalesFlowRef app-wide unique (saari transactions me)
+ * SalesFlowRef app-wide unique (saari transactions me).
+ * A purchase invoice raised from an RC may keep that RC's SalesFlowRef.
  * @param {string} salesFlowRef
- * @param {{ excludeId?: string, session?: import("mongoose").ClientSession, allowEmpty?: boolean }} [options]
+ * @param {{ excludeId?: string, session?: import("mongoose").ClientSession, allowEmpty?: boolean, linkedRcCode?: string }} [options]
  */
 export const assertSalesFlowRefUnique = async (salesFlowRef, options = {}) => {
   const ref = String(salesFlowRef || "").trim();
@@ -42,6 +51,7 @@ export const assertSalesFlowRefUnique = async (salesFlowRef, options = {}) => {
     ? String(options.excludeId)
     : null;
   const session = options.session ?? null;
+  const linkedRcCode = rcCodeKey(options.linkedRcCode);
 
   for (const { model, name } of SOURCES) {
     const filter = { SalesFlowRef: ref };
@@ -51,16 +61,24 @@ export const assertSalesFlowRefUnique = async (salesFlowRef, options = {}) => {
 
     const existing = await model
       .findOne(filter)
-      .select("_id")
+      .select(name === "RC" ? "_id RcCode" : "_id")
       .session(session)
       .lean();
 
-    if (existing) {
-      throw new AppError(
-        HTTP_STATUS.CONFLICT,
-        `${labels.salesFlowRefAlreadyExists} (${name})`,
-      );
+    if (!existing) continue;
+
+    if (
+      name === "RC" &&
+      linkedRcCode &&
+      rcCodeKey(existing.RcCode) === linkedRcCode
+    ) {
+      continue;
     }
+
+    throw new AppError(
+      HTTP_STATUS.CONFLICT,
+      `${labels.salesFlowRefAlreadyExists} (${name})`,
+    );
   }
 };
 

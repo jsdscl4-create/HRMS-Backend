@@ -175,6 +175,6 @@ export const skuListService = async () => {
   return records;
 };
 
-export const skuOptionsService = async () => {
-  return await skuRepository.findOptions();
+export const skuOptionsService = async (params = {}) => {
+  return await skuRepository.findOptions(params);
 };

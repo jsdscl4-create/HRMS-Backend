@@ -658,7 +658,7 @@ export const labels = {
   distributorSaleInvoiceAdminNotFound:
     "Administrative accounts not configured",
   distributorSaleInvoiceAdminAccountsMissing:
-    "Required administrative accounts missing for DSL voucher",
+    "Required administrative accounts missing for DSL voucher — set them in Administrative (e.g. Customers / Sales Revenue)",
   distributorSaleInvoiceDcCancelled:
     "Cannot invoice a Cancelled delivery challan",
   distributorSaleInvoiceDcAlreadyInvoiced:
@@ -677,7 +677,11 @@ export const labels = {
 
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
-  purchaseReport: "Purchase Report",
-  purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
-  purchaseReport: "Purchase Report"
+  salesInvoiceSummary: "Sales Invoice Summary",
+  salesInvoiceSummaryReport: "Sales Invoice Summary Report",
+  salesInvoiceSummaryFetchedSuccessfully:
+    "Sales invoice summary fetched successfully",
+  dailySalesReport: "Daily Sales Report",
+  dailySalesReportFetchedSuccessfully:
+    "Daily sales report fetched successfully",
 }
