@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../../utils/notDeleted.js";
+import { looseSearchPattern } from "../../../../utils/searchRegex.js";
 import { Customer } from "./customer.model.js";
 
 export class CustomerRepository {
@@ -72,7 +73,7 @@ export class CustomerRepository {
     const text = String(search || "").trim();
     if (text) {
       // sanitizeFilter is on — $regex must be trusted or it is stripped.
-      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const escaped = looseSearchPattern(text);
       const regex = () =>
         mongoose.trusted({
           $regex: escaped,

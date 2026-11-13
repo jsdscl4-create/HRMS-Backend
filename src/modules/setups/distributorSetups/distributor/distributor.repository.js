@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../../utils/notDeleted.js";
+import { looseSearchPattern } from "../../../../utils/searchRegex.js";
 import { Distributor } from "./distributor.model.js";
 
 export class DistributorRepository {
@@ -63,11 +64,15 @@ export class DistributorRepository {
    * Optional search + limit for typeahead; omit limit for the full list.
    */
   async findOptions({ search, limit } = {}) {
-    const filter = { ...notDeleted };
+    // Pickers show names — skip legacy rows with blank DistrbutorName (they sort first).
+    const filter = {
+      ...notDeleted,
+      DistrbutorName: mongoose.trusted({ $regex: "\\S" }),
+    };
     const text = String(search || "").trim();
     if (text) {
       // sanitizeFilter is on — $regex must be trusted or it is stripped.
-      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const escaped = looseSearchPattern(text);
       const regex = () =>
         mongoose.trusted({
           $regex: escaped,
