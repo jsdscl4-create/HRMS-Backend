@@ -687,4 +687,13 @@ export const labels = {
   dailySalesReport: "Daily Sales Report",
   dailySalesReportFetchedSuccessfully:
     "Daily sales report fetched successfully",
+  invoiceAging: "Invoice Aging",
+  invoiceAgingFetchedSuccessfully:
+    "Invoice aging report fetched successfully",
+  invoicePaymentAging: "Invoice Payment Aging",
+  invoicePaymentAgingFetchedSuccessfully:
+    "Invoice payment aging report fetched successfully",
+  clientAgingLedger: "Client Aging Ledger",
+  clientAgingLedgerFetchedSuccessfully:
+    "Client aging ledger fetched successfully",
 }

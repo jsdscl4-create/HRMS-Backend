@@ -463,6 +463,16 @@ export const apiPermissionMap = [
     ["POST"],
   ),
   entry(
+    "/api/reports/sales-reports/invoice-aging",
+    ["Invoice Aging"],
+    ["POST"],
+  ),
+  entry(
+    "/api/reports/sales-reports/invoice-payment-aging",
+    ["Invoice Payment Aging"],
+    ["POST"],
+  ),
+  entry(
     "/api/reports/sales-reports/daily-sales",
     ["List Sales"],
     ["GET"],
