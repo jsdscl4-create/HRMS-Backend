@@ -15,9 +15,11 @@ const AMOUNT_KEYS = ["aging", "pendingPayment", "ledger", "knockoff", "differenc
 
 const emptyTotals = () => Object.fromEntries(AMOUNT_KEYS.map((key) => [key, 0]));
 
+const text = (value) => String(value ?? "").trim();
+
 /** "" / "0" / null all mean the line has no department. */
 const normalizeStore = (storeId) => {
-  const id = String(storeId ?? "").trim();
+  const id = text(storeId);
   return clientAgingLedgerNoStoreValues.includes(id) ? "" : id;
 };
 
@@ -27,7 +29,7 @@ const normalizeStore = (storeId) => {
  */
 const differenceOf = ({ aging, pendingPayment, knockoff, ledger }) => {
   const base = aging + pendingPayment + knockoff;
-  return money(ledger < 0 ? base + ledger : base - ledger);
+  return ledger < 0 ? base + ledger : base - ledger;
 };
 
 const sumRefs = (refs, cheques) => {
@@ -47,8 +49,6 @@ export const clientAgingLedgerService = async (body = {}) => {
   const stores = body.stores || [];
   const selectedClients = body.clients || [];
   const storeSet = new Set(stores);
-  const inScope = (storeId) =>
-    !storeSet.size || !storeId || storeSet.has(storeId);
 
   const meta = {
     companyName: "Pearl Dynamics",
@@ -66,47 +66,71 @@ export const clientAgingLedgerService = async (body = {}) => {
     return { hasData: false, meta, rows: [], totals: emptyTotals(), summary: { clients: 0 } };
   }
 
-  const [distributorInvoices, openingInvoices, opening, pending, knockoff] =
-    await Promise.all([
-      repo.findDistributorInvoices({
-        endDate,
-        stores,
-        clients: selectedClients,
-      }),
-      repo.findOpeningInvoices({ endDate, stores }),
-      repo.findOpening(startDate),
-      repo.sumPendingReceipts({ startDate, endDate, clientValues }),
-      repo.sumKnockoff({ endDate, clientValues }),
-    ]);
-  const ledgerVouchers = await repo.sumVoucherLedger({
-    from: opening.openingStart || startDate,
-    to: endDate,
-    clientValues,
-  });
+  const [
+    distributorInvoices,
+    openingInvoices,
+    opening,
+    scanOpening,
+    pending,
+    pool,
+    credit,
+  ] = await Promise.all([
+    repo.findDistributorInvoices({ endDate, stores, clients: selectedClients }),
+    repo.findOpeningInvoices({ endDate, stores }),
+    repo.findOpening(startDate),
+    repo.findOpening(clientAgingLedgerAgingStart),
+    repo.sumPendingReceipts({ startDate, endDate, clientValues }),
+    repo.findKnockoffPool([...distributors.keys()]),
+    repo.sumCreditBalance({ endDate, clientValues }),
+  ]);
+  const [ledgerVouchers, scanVouchers] = await Promise.all([
+    repo.sumVoucherLedger({
+      from: opening.openingStart || startDate,
+      to: endDate,
+      clientValues,
+    }),
+    repo.sumVoucherLedger({
+      from: scanOpening.openingStart || clientAgingLedgerAgingStart,
+      to: endDate,
+      clientValues,
+    }),
+  ]);
 
-  const accounts = new Map();
-  const account = (clientId) => {
-    let entry = accounts.get(clientId);
+  // Figures shown on the report, per client.
+  const figures = new Map();
+  const figure = (clientId) => {
+    let entry = figures.get(clientId);
     if (!entry) {
-      entry = {
-        aging: 0,
-        pendingPayment: 0,
-        ledger: 0,
-        knockoff: 0,
-        storeIds: new Set(),
-      };
-      accounts.set(clientId, entry);
+      entry = { aging: 0, pendingPayment: 0, ledger: 0, knockoff: 0, storeIds: new Set() };
+      figures.set(clientId, entry);
     }
     return entry;
   };
-  /** Only clients being reported (distributors) take part. */
   const accountFor = (clientId) =>
-    distributors.has(clientId) ? account(clientId) : null;
-  const mark = (entry, storeId) => entry.storeIds.add(storeId);
+    distributors.has(clientId) ? figure(clientId) : null;
+
+  // Which clients get a row: the old report listed every client that had an
+  // aging, ledger (from the aging start) or credit figure per department.
+  const scan = new Map();
+  const scanFigure = (clientId, storeId, field, amount) => {
+    if (!distributors.has(clientId)) return;
+    let perStore = scan.get(clientId);
+    if (!perStore) {
+      perStore = new Map();
+      scan.set(clientId, perStore);
+    }
+    let entry = perStore.get(storeId);
+    if (!entry) {
+      entry = { aging: 0, ledger: 0, knockoff: 0 };
+      perStore.set(storeId, entry);
+    }
+    entry[field] += amount;
+  };
+  const scanScope = (storeId) => !storeSet.size || !storeId || storeSet.has(storeId);
 
   // Aging — open invoices, cheques not yet realised are added back.
-  const invoices = [...distributorInvoices, ...openingInvoices].filter(
-    (invoice) => distributors.has(invoice.clientId),
+  const invoices = [...distributorInvoices, ...openingInvoices].filter((invoice) =>
+    distributors.has(invoice.clientId),
   );
   const cheques = await repo.findUnusedCheques([
     ...new Set(invoices.flatMap((invoice) => invoice.refs)),
@@ -114,9 +138,9 @@ export const clientAgingLedgerService = async (body = {}) => {
   for (const invoice of invoices) {
     const aging = invoice.remaining + sumRefs(invoice.refs, cheques);
     if (aging <= clientAgingLedgerMinInvoiceAging) continue;
-    const entry = account(invoice.clientId);
-    entry.aging += aging;
-    mark(entry, normalizeStore(invoice.storeId));
+    const storeId = normalizeStore(invoice.storeId);
+    figure(invoice.clientId).aging += aging;
+    scanFigure(invoice.clientId, storeId, "aging", aging);
   }
 
   // Pending payment — receipts waiting to be realised, limited to the departments.
@@ -126,66 +150,106 @@ export const clientAgingLedgerService = async (body = {}) => {
     const entry = accountFor(row.clientId);
     if (!entry || !row.credit) continue;
     entry.pendingPayment += row.credit;
-    mark(entry, storeId);
   }
 
   // Ledger — opening balance + vouchers, always across every department.
   for (const line of opening.lines) {
-    const entry = accountFor(String(line.Client ?? ""));
+    const entry = accountFor(text(line.Client));
     if (!entry) continue;
-    const storeId = normalizeStore(line.store ?? line.Store);
     entry.ledger += Number(line.Debit || 0) - Number(line.Credit || 0);
-    if (inScope(storeId)) mark(entry, storeId);
   }
   for (const row of ledgerVouchers) {
     const entry = accountFor(row.clientId);
     if (!entry) continue;
-    const storeId = normalizeStore(row.storeId);
     entry.ledger += row.debit - row.credit;
-    if (inScope(storeId)) mark(entry, storeId);
   }
 
-  // Knockoff — open credit, limited to the departments like pending payment.
-  for (const row of knockoff) {
-    const storeId = normalizeStore(row.storeId);
-    if (storeSet.size && !storeSet.has(storeId)) continue;
+  // Row scan — ledger from the aging start, per department.
+  for (const line of scanOpening.lines) {
+    const storeId = text(line.Store);
+    if (!scanScope(storeId)) continue;
+    scanFigure(
+      text(line.Client),
+      storeId,
+      "ledger",
+      Number(line.Debit || 0) - Number(line.Credit || 0),
+    );
+  }
+  for (const row of scanVouchers) {
+    const storeId = text(row.storeId);
+    if (!scanScope(storeId)) continue;
+    scanFigure(row.clientId, storeId, "ledger", row.debit - row.credit);
+  }
+  for (const row of credit) {
+    const storeId = text(row.storeId);
+    if (!scanScope(storeId)) continue;
+    scanFigure(row.clientId, storeId, "knockoff", row.open);
+  }
+
+  // Knockoff — the pool's open credit. A line from a department that was not
+  // picked is dropped; a line with no department stays.
+  for (const row of pool) {
+    if (storeSet.size && row.storeId && !storeSet.has(row.storeId)) continue;
     const entry = accountFor(row.clientId);
-    if (!entry || !row.open) continue;
-    entry.knockoff += row.open;
-    mark(entry, storeId);
+    if (entry) entry.knockoff += row.open;
+  }
+
+  // Build the list of clients that get a row.
+  const rowStores = new Map();
+  for (const [clientId, perStore] of scan) {
+    for (const [storeId, entry] of perStore) {
+      const diff = entry.aging + entry.knockoff - entry.ledger;
+      const shown = [entry.aging, entry.ledger, entry.knockoff, diff].some(
+        (value) => Math.abs(value) > clientAgingLedgerMinAmount,
+      );
+      if (!shown) continue;
+      if (!rowStores.has(clientId)) rowStores.set(clientId, new Set());
+      rowStores.get(clientId).add(normalizeStore(storeId));
+    }
+  }
+  for (const [clientId, entry] of figures) {
+    // A pending receipt alone is enough to list the client.
+    if (entry.pendingPayment && !rowStores.has(clientId)) {
+      rowStores.set(clientId, new Set());
+    }
   }
 
   const storeNames = await repo.findStoreNames(
-    [...accounts.values()].flatMap((entry) =>
-      [...entry.storeIds].filter(Boolean),
-    ),
+    [...rowStores.values()].flatMap((ids) => [...ids].filter(Boolean)),
   );
 
-  const rows = [...accounts]
-    .map(([clientId, entry]) => {
+  // Totals add the exact figures (rounding each row first drifts by a few paisa).
+  const exact = emptyTotals();
+  const rows = [...rowStores]
+    .map(([clientId, storeIds]) => {
       const client = distributors.get(clientId);
-      const figures = {
-        aging: money(entry.aging),
-        pendingPayment: money(entry.pendingPayment),
-        ledger: money(entry.ledger),
-        knockoff: money(entry.knockoff),
+      const entry = figure(clientId);
+      const amounts = {
+        aging: entry.aging,
+        pendingPayment: entry.pendingPayment,
+        ledger: entry.ledger,
+        knockoff: entry.knockoff,
       };
+      const difference = differenceOf(amounts);
+      for (const key of AMOUNT_KEYS) {
+        exact[key] += key === "difference" ? difference : amounts[key];
+      }
       return {
         clientId,
         clientCode: client.code,
         clientName: client.name,
-        storeNames: [...entry.storeIds]
+        storeNames: [...storeIds]
           .filter(Boolean)
           .map((id) => storeNames.get(id) || id)
           .sort((a, b) => a.localeCompare(b)),
-        noStore: entry.storeIds.has(""),
-        ...figures,
-        difference: differenceOf(figures),
+        noStore: storeIds.has(""),
+        aging: money(amounts.aging),
+        pendingPayment: money(amounts.pendingPayment),
+        ledger: money(amounts.ledger),
+        knockoff: money(amounts.knockoff),
+        difference: money(difference),
       };
     })
-    .filter((row) =>
-      AMOUNT_KEYS.some((key) => Math.abs(row[key]) > clientAgingLedgerMinAmount),
-    )
     .sort(
       (a, b) =>
         Math.abs(b.difference) - Math.abs(a.difference) ||
@@ -193,10 +257,9 @@ export const clientAgingLedgerService = async (body = {}) => {
     )
     .map((row, index) => ({ index: index + 1, ...row }));
 
-  const totals = emptyTotals();
-  for (const row of rows) {
-    for (const key of AMOUNT_KEYS) totals[key] = money(totals[key] + row[key]);
-  }
+  const totals = Object.fromEntries(
+    AMOUNT_KEYS.map((key) => [key, money(exact[key])]),
+  );
 
   return {
     hasData: rows.length > 0,

@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 import {
-  clientAgingLedgerAdvanceRef,
   clientAgingLedgerAgingStart,
   clientAgingLedgerPostedStatuses,
 } from "../../../../constants/ClientAgingLedger.constants.js";
@@ -17,6 +16,7 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { PaymentReceived } from "../../../transactions/paymentReceived/paymentReceived.model.js";
 import { InvoicePaymentAgingRepository } from "../../salesReports/invoicePaymentAging/invoicePaymentAging.repository.js";
+import { loadKnockoffPool } from "./clientAgingLedger.knockoffPool.js";
 import {
   ClientLedgerRepository,
   voucherDateRange,
@@ -33,16 +33,29 @@ const num = (field) => ({
   },
 });
 
-/** Voucher line store: `store` first, `Store` when that is blank or "0". */
+/**
+ * Voucher line store, exactly as the old report read it: `store` first, `Store`
+ * when `store` is null, blank or "0". A line with no `store` field at all has
+ * no department (its `Store` is ignored).
+ */
 const voucherLineStore = {
   $let: {
     vars: {
-      lower: { $ifNull: ["$VoucharData.store", ""] },
+      lower: "$VoucharData.store",
       upper: { $ifNull: ["$VoucharData.Store", ""] },
     },
     in: {
       $toString: {
-        $cond: [{ $in: ["$$lower", ["", "0"]] }, "$$upper", "$$lower"],
+        $switch: {
+          branches: [
+            { case: { $eq: [{ $type: "$$lower" }, "missing"] }, then: "" },
+            {
+              case: { $in: [{ $ifNull: ["$$lower", ""] }, ["", "0"]] },
+              then: "$$upper",
+            },
+          ],
+          default: "$$lower",
+        },
       },
     },
   },
@@ -226,11 +239,17 @@ export class ClientAgingLedgerRepository {
     }));
   }
 
+  /** Knockoff pool lines (see knockoffPool.js): [{ clientId, storeId, open }]. */
+  findKnockoffPool(partyIds) {
+    return loadKnockoffPool(partyIds);
+  }
+
   /**
-   * Unused advance credit (Credit − Remain) per client + store, on voucher
-   * lines tagged "Advance". Remain is the part already knocked off.
+   * Credit − Remain over EVERY credit line up to `endDate`, per client + store.
+   * Only decides which clients get a row (the old report listed any client with
+   * a figure here); the Knockoff column itself comes from the pool.
    */
-  async sumKnockoff({ endDate, clientValues }) {
+  async sumCreditBalance({ endDate, clientValues }) {
     const rows = await Voucher.collection
       .aggregate([
         {
@@ -247,19 +266,13 @@ export class ClientAgingLedgerRepository {
             store: voucherLineStore,
             credit: num("$VoucharData.Credit"),
             remain: num("$VoucharData.Remain"),
-            ref: { $ifNull: ["$VoucharData.ClientRef2", ""] },
           },
         },
-        {
-          $match: {
-            credit: { $gt: 0 },
-            ref: { $regex: clientAgingLedgerAdvanceRef },
-          },
-        },
+        { $match: { credit: { $gt: 0 } } },
         {
           $group: {
             _id: { client: "$client", store: "$store" },
-            open: { $sum: { $max: [0, { $subtract: ["$credit", "$remain"] }] } },
+            open: { $sum: { $subtract: ["$credit", "$remain"] } },
           },
         },
       ])

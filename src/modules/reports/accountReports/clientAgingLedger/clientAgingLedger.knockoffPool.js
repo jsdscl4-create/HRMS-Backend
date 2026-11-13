@@ -1,0 +1,359 @@
+import { Voucher } from "../../../../model/voucher.model.js";
+import { asNum, oidList } from "../../../../utils/reportLookups.js";
+import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.model.js";
+import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
+import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
+import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
+
+/**
+ * Knockoff pool — the same credit lines the old "Knockoff Remaining" screen
+ * lists (`getKnockoffPoolVouchers`). A voucher credit line is in the pool when
+ * more than 1 of it is still unused (Credit − Remain) and either
+ *   - it is tagged Advance / UnRealized / blank, or the voucher is a sales return, or
+ *   - it is tagged to ONE invoice, but the payments against that invoice are
+ *     more than the invoice needed (so the extra is still free).
+ */
+
+const SKIP_REFS = new Set(["", "Advance", "UnRealized", "undefined", "null"]);
+const BATCH = 500;
+
+const text = (value) => String(value ?? "").trim();
+
+const toAmount = (value) => {
+  const number = Number(String(value ?? 0).replace(/,/g, ""));
+  return Number.isFinite(number) ? number : 0;
+};
+
+const round2 = (value) => Number(toAmount(value).toFixed(2));
+
+const leftoverOf = (line) =>
+  Math.max(0, Number((toAmount(line?.Credit) - toAmount(line?.Remain)).toFixed(2)));
+
+const isSkippedRef = (ref) => SKIP_REFS.has(text(ref));
+
+const isAdvanceRef = (ref) => {
+  const key = text(ref);
+  return isSkippedRef(key) || /^(advance|unrealized)\b/i.test(key);
+};
+
+const isSalesReturn = (voucher) =>
+  text(voucher?.VoucherType).toUpperCase() === "SR";
+
+const salesReturnNumberOf = (voucherNumber) =>
+  String(voucherNumber || "").replace(/^SR/i, "");
+
+/** The one invoice a line is tagged to ("" when none, many, or a mixed tag). */
+const strictRefOf = (line) => {
+  const chq = Array.isArray(line?.ChqRef)
+    ? line.ChqRef
+    : line?.ChqRef
+      ? [line.ChqRef]
+      : [];
+  if (chq.length > 1) return "";
+  if (chq.length === 1) {
+    const ref = text(chq[0]?.ref);
+    return isSkippedRef(ref) || ref.includes(",") ? "" : ref;
+  }
+  const ref = text(line?.ClientRef2 || line?.Ref || line?.InvoiceRef);
+  return isSkippedRef(ref) || ref.includes(",") ? "" : ref;
+};
+
+const unused = (as) => ({
+  $subtract: [
+    { $convert: { input: { $ifNull: [`${as}.Credit`, 0] }, to: "double", onError: 0, onNull: 0 } },
+    { $convert: { input: { $ifNull: [`${as}.Remain`, 0] }, to: "double", onError: 0, onNull: 0 } },
+  ],
+});
+
+const chunk = (items, size = BATCH) => {
+  const out = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+};
+
+/** Credit lines with more than 1 unused, for the given parties or any sales return. */
+const loadLeftoverVouchers = (ids, values) =>
+  Voucher.collection
+    .aggregate([
+      {
+        $match: {
+          $or: [{ "VoucharData.Client": { $in: values } }, { VoucherType: "SR" }],
+        },
+      },
+      { $project: { VoucherNumber: 1, VoucherType: 1, VoucharData: 1 } },
+      {
+        $addFields: {
+          VoucharData: {
+            $filter: {
+              input: "$VoucharData",
+              as: "vd",
+              cond: {
+                $and: [
+                  { $gt: [unused("$$vd"), 1] },
+                  {
+                    $or: [
+                      { $in: [{ $toString: { $ifNull: ["$$vd.Client", ""] } }, ids] },
+                      { $eq: [{ $toUpper: { $ifNull: ["$VoucherType", ""] } }, "SR"] },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      { $match: { "VoucharData.0": { $exists: true } } },
+    ], { allowDiskUse: true })
+    .toArray();
+
+/** Sales-return vouchers with no client on the credit line borrow the return's client. */
+const attachReturnClients = async (vouchers) => {
+  const numbers = [
+    ...new Set(
+      vouchers
+        .filter(isSalesReturn)
+        .map((voucher) => salesReturnNumberOf(voucher.VoucherNumber))
+        .filter(Boolean),
+    ),
+  ];
+  if (!numbers.length) return vouchers;
+
+  const returns = new Map();
+  for (const batch of chunk(numbers)) {
+    const docs = await SalesInvoiceReturn.collection
+      .find({ SalesReturnNumber: { $in: batch } })
+      .project({ SalesReturnNumber: 1, Client: 1 })
+      .toArray();
+    for (const doc of docs) {
+      returns.set(text(doc.SalesReturnNumber), doc);
+      returns.set(`SR${text(doc.SalesReturnNumber)}`, doc);
+    }
+  }
+
+  return vouchers.map((voucher) => {
+    if (!isSalesReturn(voucher)) return voucher;
+    const sr =
+      returns.get(voucher.VoucherNumber) ||
+      returns.get(salesReturnNumberOf(voucher.VoucherNumber));
+    if (!sr || !text(sr.Client)) return voucher;
+    const lines = voucher.VoucharData || [];
+    let target = lines.findIndex(
+      (line) => toAmount(line?.Credit) > 0 && text(line?.Client),
+    );
+    if (target < 0) {
+      let max = 0;
+      lines.forEach((line, index) => {
+        const credit = toAmount(line?.Credit);
+        if (credit > max) {
+          max = credit;
+          target = index;
+        }
+      });
+    }
+    if (target < 0) return voucher;
+    return {
+      ...voucher,
+      VoucharData: lines.map((line, index) =>
+        index !== target || text(line?.Client) ? line : { ...line, Client: sr.Client },
+      ),
+    };
+  });
+};
+
+/** Credit / Remain paid against each client + invoice, across all vouchers. */
+const loadTaggedTotals = async (refs, allowed, values) => {
+  const totals = {};
+  for (const batch of chunk(refs)) {
+    const batchSet = new Set(batch);
+    const lineMatch = {
+      $or: [
+        { "VoucharData.ClientRef2": { $in: batch } },
+        { "VoucharData.Ref": { $in: batch } },
+        { "VoucharData.InvoiceRef": { $in: batch } },
+      ],
+    };
+    const lines = await Voucher.collection
+      .aggregate([
+        { $match: { "VoucharData.Client": { $in: values }, ...lineMatch } },
+        { $project: { VoucharData: 1 } },
+        { $unwind: "$VoucharData" },
+        { $match: lineMatch },
+        { $replaceRoot: { newRoot: "$VoucharData" } },
+        { $project: { Client: 1, ClientRef2: 1, Ref: 1, InvoiceRef: 1, Credit: 1, Remain: 1, ChqRef: 1 } },
+      ], { allowDiskUse: true })
+      .toArray();
+    for (const line of lines) {
+      if (!allowed.has(text(line.Client))) continue;
+      if (toAmount(line.Credit) <= 0) continue;
+      const ref = strictRefOf(line);
+      if (!ref || !batchSet.has(ref)) continue;
+      const key = `${text(line.Client)}::${ref}`;
+      if (!totals[key]) totals[key] = { credit: 0, remain: 0 };
+      totals[key].credit = round2(totals[key].credit + toAmount(line.Credit));
+      totals[key].remain = round2(totals[key].remain + toAmount(line.Remain));
+    }
+  }
+  return totals;
+};
+
+const remainOf = (invoice) => {
+  const remaining = toAmount(
+    invoice?.RemainingAmount ?? invoice?.RemaingAmount ?? invoice?.Remaining,
+  );
+  if (remaining > 0) return remaining;
+  const total = toAmount(invoice?.TotalAmount ?? invoice?.Amount);
+  return Math.max(0, total - toAmount(invoice?.RecivedAmount));
+};
+
+/** Which invoice a ref points to for this client — distributor invoices first. */
+const loadInvoiceStates = async (refs, clientsByRef) => {
+  if (!refs.length) return {};
+  const sales = [];
+  const distributors = [];
+  for (const batch of chunk(refs)) {
+    sales.push(
+      ...(await SalesInvoice.collection
+        .find({ $or: [{ SalesInvoice: { $in: batch } }, { SalesFlowRef: { $in: batch } }] })
+        .project({ SalesInvoice: 1, SalesFlowRef: 1, RemainingAmount: 1, RecivedAmount: 1, TotalAmount: 1, Client: 1 })
+        .toArray()),
+    );
+    distributors.push(
+      ...(await DistrbutorInvoice.collection
+        .find({ DitributorInvoiceCode: { $in: batch } })
+        .project({ DitributorInvoiceCode: 1, Remaining: 1, RecivedAmount: 1, TotalAmount: 1, Distrbutor: 1 })
+        .toArray()),
+    );
+  }
+  const opening = await InvoiceOpening.collection.findOne({}, { projection: { InvoiceData: 1 } });
+
+  const salesByRef = new Map();
+  for (const row of sales) {
+    if (text(row.SalesInvoice)) salesByRef.set(text(row.SalesInvoice), row);
+    if (text(row.SalesFlowRef)) salesByRef.set(text(row.SalesFlowRef), row);
+  }
+  const distributorByRef = new Map(
+    distributors.map((row) => [text(row.DitributorInvoiceCode), row]),
+  );
+  const openingByRef = new Map();
+  for (const row of opening?.InvoiceData || []) {
+    for (const key of [row?.Invoice, row?.SalesInvoice, row?.SalesFlowRef, row?.DitributorInvoiceCode]) {
+      const ref = text(key);
+      if (ref && !openingByRef.has(ref)) openingByRef.set(ref, row);
+    }
+  }
+
+  const states = {};
+  for (const ref of refs) {
+    const client = text(clientsByRef[ref]);
+    const match = (row, owner) => Boolean(row) && (!client || text(owner) === client);
+    const dist = distributorByRef.get(ref);
+    const open = openingByRef.get(ref);
+    const sale = salesByRef.get(ref);
+    if (match(dist, dist?.Distrbutor)) {
+      states[ref] = {
+        remaining: remainOf(dist),
+        received: toAmount(dist.RecivedAmount),
+        total: toAmount(dist.TotalAmount),
+      };
+    } else if (match(open, open?.Client)) {
+      states[ref] = {
+        remaining: remainOf(open),
+        received: toAmount(open.RecivedAmount),
+        total: toAmount(open.TotalAmount ?? open.Amount),
+      };
+    } else if (match(sale, sale?.Client)) {
+      states[ref] = {
+        remaining: remainOf(sale),
+        received: toAmount(sale.RecivedAmount),
+        total: toAmount(sale.TotalAmount),
+      };
+    }
+  }
+  return states;
+};
+
+/** True when the payments tagged to an invoice paid more than the invoice needed. */
+const hasFreeLeftover = ({ total, remaining, received, credit, remain }) => {
+  const cap = round2(total) > 0 ? round2(total) : round2(round2(remaining) + round2(received));
+  const paid = round2(credit);
+  const applied = round2(Math.min(cap > 0 ? cap : paid, paid));
+  if (round2(Math.max(0, paid - applied)) <= 0.0001) return false;
+  return round2(remain) + 0.0001 >= applied;
+};
+
+/**
+ * Pool lines for the given parties: [{ clientId, storeId, open }].
+ * `storeId` is the raw voucher line store (`store` then `Store`).
+ */
+export const loadKnockoffPool = async (partyIds) => {
+  const ids = partyIds.map(text).filter(Boolean);
+  if (!ids.length) return [];
+  const allowed = new Set(ids);
+
+  const values = oidList(ids);
+  const raw = await loadLeftoverVouchers(ids, values);
+  const vouchers = await attachReturnClients(raw);
+
+  const credits = [];
+  vouchers.forEach((voucher, vIndex) => {
+    (voucher.VoucharData || []).forEach((line, index) => {
+      if (!allowed.has(text(line?.Client))) return;
+      if (toAmount(line?.Credit) <= 0) return;
+      credits.push({ voucher, line, key: `${vIndex}:${index}` });
+    });
+  });
+
+  const keep = new Set();
+  for (const row of credits) {
+    if (leftoverOf(row.line) <= 1) continue;
+    if (isAdvanceRef(row.line?.ClientRef2) || isSalesReturn(row.voucher)) {
+      keep.add(row.key);
+    }
+  }
+
+  const tagged = {};
+  for (const row of credits) {
+    if (leftoverOf(row.line) <= 1) continue;
+    const ref = strictRefOf(row.line);
+    if (!ref) continue;
+    const key = `${text(row.line.Client)}::${ref}`;
+    (tagged[key] ||= []).push(row);
+  }
+
+  const refs = [...new Set(Object.values(tagged).map((rows) => strictRefOf(rows[0].line)))];
+  const clientsByRef = {};
+  for (const rows of Object.values(tagged)) {
+    const ref = strictRefOf(rows[0].line);
+    if (!clientsByRef[ref]) clientsByRef[ref] = rows[0].line.Client;
+  }
+  const [totals, states] = await Promise.all([
+    loadTaggedTotals(refs, allowed, values),
+    loadInvoiceStates(refs, clientsByRef),
+  ]);
+
+  for (const [key, rows] of Object.entries(tagged)) {
+    const state = states[strictRefOf(rows[0].line)];
+    if (!state) continue;
+    const paid =
+      totals[key] ||
+      rows.reduce(
+        (sum, row) => ({
+          credit: sum.credit + toAmount(row.line.Credit),
+          remain: sum.remain + toAmount(row.line.Remain),
+        }),
+        { credit: 0, remain: 0 },
+      );
+    if (hasFreeLeftover({ ...state, ...paid })) {
+      for (const row of rows) keep.add(row.key);
+    }
+  }
+
+  return credits
+    .filter((row) => keep.has(row.key))
+    .map((row) => ({
+      clientId: text(row.line.Client),
+      storeId: text(row.line.store || row.line.Store),
+      open: asNum(leftoverOf(row.line)),
+    }))
+    .filter((row) => row.open > 0);
+};
