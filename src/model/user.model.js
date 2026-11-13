@@ -29,6 +29,7 @@ export const REFS = {
   distributorOrderBooker: "Ditributor-OrderBooker",
   distributorZsm: "Ditributor-Zsm",
   distributor: "Distrbutor",
+  advanceDiscountPolicy: "AdvanceDiscountPolicy",
   priceList: "PriceList", // abhi PriceList model nahi bana, bante hi populate kar sakte hain
   slab: "Slab",
   purchaseInvoice: "PurchaseInvoice",

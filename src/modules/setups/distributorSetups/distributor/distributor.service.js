@@ -3,6 +3,10 @@ import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { addCodes, getNextCode } from "../../../../utils/nextCode.js";
 import { withHashedPassword } from "../../../../utils/password.js";
+import {
+  backfillDistributorsAdvanceDiscountPolicy,
+  ensureZeroPercentPolicyId,
+} from "../advanceDiscountPolicy/advanceDiscountPolicy.service.js";
 import { DistributorRepository } from "./distributor.repository.js";
 
 const distributorRepository = new DistributorRepository();
@@ -15,12 +19,20 @@ const withSystemCode = ({ code, ...rest }) => ({
   DistrbutorSystemCode: code,
 });
 
+const withDefaultAdvanceDiscountPolicy = async (data) => {
+  if (data?.advanceDiscountPolicy) return data;
+  const zeroPolicyId = await ensureZeroPercentPolicyId();
+  if (!zeroPolicyId) return data;
+  return { ...data, advanceDiscountPolicy: zeroPolicyId };
+};
+
 export const createDistributorService = async (data, userId) => {
   // model se aakhri code uthao, us se agla banao (01, 02 ...)
   const lastCode = await distributorRepository.findLastCode();
   const DistrbutorSystemCode = getNextCode(lastCode);
+  const withPolicy = await withDefaultAdvanceDiscountPolicy(data);
   const doc = await withHashedPassword(
-    { ...data, DistrbutorSystemCode },
+    { ...withPolicy, DistrbutorSystemCode },
     PASSWORD_FIELD,
   );
   return await distributorRepository.create(doc, userId);
@@ -35,10 +47,20 @@ export const bulkCreateDistributorService = async (data, userId) => {
       `${labels.alreadyExists}: ${existing.map((e) => e.DistrbutorName).join(", ")}`,
     );
   const lastCode = await distributorRepository.findLastCode();
+  const zeroPolicyId = await ensureZeroPercentPolicyId();
   const docs = await Promise.all(
     addCodes(data.entries, lastCode)
       .map(withSystemCode)
-      .map((d) => withHashedPassword(d, PASSWORD_FIELD)),
+      .map((entry) =>
+        withHashedPassword(
+          {
+            ...entry,
+            advanceDiscountPolicy:
+              entry.advanceDiscountPolicy || zeroPolicyId || undefined,
+          },
+          PASSWORD_FIELD,
+        ),
+      ),
   );
   return await distributorRepository.createMany(docs, userId);
 };
@@ -61,6 +83,8 @@ export const deleteDistributorService = async (data, userId) => {
 };
 
 export const distributorListService = async () => {
+  const zeroPolicyId = await ensureZeroPercentPolicyId();
+  await backfillDistributorsAdvanceDiscountPolicy(zeroPolicyId);
   return await distributorRepository.findAll();
 };
 

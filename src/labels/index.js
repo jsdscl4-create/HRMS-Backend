@@ -213,6 +213,9 @@ export const labels = {
   religionNotFound: "Religion not found",
   religionFetchedSuccessfully: "Religion fetched successfully",
 
+  advanceDiscountPolicyFetchedSuccessfully:
+    "Advance discount policy fetched successfully",
+
   holidayCalendarCreatedSuccessfully: "Holiday Calendar created successfully",
   holidayCalendarUpdatedSuccessfully: "Holiday Calendar updated successfully",
   holidayCalendarDeletedSuccessfully: "Holiday Calendar deleted successfully",

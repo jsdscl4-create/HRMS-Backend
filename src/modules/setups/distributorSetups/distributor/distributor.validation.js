@@ -88,6 +88,7 @@ const distributorShape = {
   checkCredit: z.coerce.boolean().optional(),
   CompanyType: optStr("Company type"),
   Channel: optStr("Channel"),
+  advanceDiscountPolicy: optObjectId("Advance discount policy"),
   BankName: optStr("Bank name"),
   BranchName: optStr("Branch name"),
   BranchCode: optStr("Branch code"),

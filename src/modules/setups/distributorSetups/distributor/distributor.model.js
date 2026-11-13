@@ -59,6 +59,7 @@ const distributorSchema = new mongoose.Schema(
     checkCredit: { type: Boolean, default: false },
     CompanyType: text,
     Channel: text,
+    advanceDiscountPolicy: ref(REFS.advanceDiscountPolicy),
 
     // ---------- Tab 3: Banking Information ----------
     BankName: text,
