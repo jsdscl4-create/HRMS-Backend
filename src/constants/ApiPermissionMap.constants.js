@@ -460,7 +460,7 @@ export const apiPermissionMap = [
   entry(
     "/api/reports/sales-reports/daily-sales-report",
     ["Daily Sales Report"],
-    ["POST"],
+    null,
   ),
   entry(
     "/api/reports/sales-reports/invoice-aging",
