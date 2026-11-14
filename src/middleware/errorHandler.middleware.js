@@ -38,6 +38,7 @@ export const errorHandler = (err, req, res, _next) => {
         success: false,
         message,
         ...(Array.isArray(err.reasons) ? { reasons: err.reasons } : {}),
+        ...(Array.isArray(err.details) ? { details: err.details } : {}),
         ...(err.pending !== undefined ? { pending: err.pending } : {}),
         ...(err.daysUsed !== undefined ? { daysUsed: err.daysUsed } : {}),
         ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
