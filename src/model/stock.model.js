@@ -26,7 +26,7 @@ const stockSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// one stock doc per product + store + location (needed for upsert)
+// business key: Product (+ ProductName id) + Store + Location
 stockSchema.index({ Product: 1, Store: 1, Location: 1 }, { unique: true });
 
 const StockModal = mongoose.model(REFS.totalProduct, stockSchema);

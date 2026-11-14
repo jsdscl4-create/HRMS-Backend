@@ -490,6 +490,9 @@ export const apiPermissionMap = [
   ),
 
   // Reports — gate GET as well
+  entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
+  entry("/api/total-product", ["All Stock"], null),
+  entry("/api/TotalProduct", ["All Stock"], null),
   entry(
     "/api/reports",
     [

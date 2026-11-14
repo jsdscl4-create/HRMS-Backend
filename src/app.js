@@ -23,6 +23,7 @@ import chartOfAccountRoutes from "./modules/setups/accountSetups/chartOfAccount/
 import administrativeRoutes from "./modules/setups/accountSetups/administrative/administrative.route.js";
 import chqBookRoutes from "./modules/setups/accountSetups/chqBook/chqBook.route.js";
 import openingInventoryRoutes from "./modules/setups/openings/openingInventory/openingInventory.route.js";
+import totalProductRoutes from "./modules/setups/inventory/totalProduct/totalProduct.route.js";
 import accountOpeningRoutes from "./modules/setups/openings/accountOpening/accountOpening.route.js";
 import vendorOpeningRoutes from "./modules/setups/openings/vendorOpening/vendorOpening.route.js";
 import clientOpeningRoutes from "./modules/setups/openings/clientOpening/clientOpening.route.js";
@@ -173,6 +174,8 @@ app.use("/api/chart-of-account", chartOfAccountRoutes);
 app.use("/api/administrative", administrativeRoutes);
 app.use("/api/chq-book", chqBookRoutes);
 app.use("/api/opening-inventory", openingInventoryRoutes);
+app.use("/api/total-product", totalProductRoutes);
+app.use("/api/TotalProduct", totalProductRoutes);
 app.use("/api/account-opening", accountOpeningRoutes);
 app.use("/api/vendor-opening", vendorOpeningRoutes);
 app.use("/api/client-opening", clientOpeningRoutes);
