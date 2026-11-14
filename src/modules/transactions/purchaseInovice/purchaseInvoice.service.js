@@ -4,12 +4,8 @@ import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { buildPurchaseInvoiceCodes } from "../../../utils/purchaseInvoiceCode.js";
-import {
-  buildStockUpsert,
-  calcTotalBoxes,
-  hasValidPacking,
-  isRcPosted,
-} from "../../../utils/stock.js";
+import { isRcPosted } from "../../../utils/stock.js";
+import { addStockForLines } from "../../../utils/stockApply.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
@@ -26,46 +22,11 @@ const loadProductMap = async (rows) => {
   return new Map(products.map((p) => [String(p._id), p]));
 };
 
-const applyStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
-
-  // PurchaseData: carton/box → stock boxes
-  const calc = calcTotalBoxes(row, product);
-  if (calc.totalBoxes <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
-    );
-  }
-
-  const existing = await purchaseInvoiceRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
-    session,
-  );
-  const result = buildStockUpsert({ row, product, Store, Location, existing });
-
-  if (result.create) {
-    await purchaseInvoiceRepository.createStock(result.data, session);
-    return;
-  }
-
-  await purchaseInvoiceRepository.updateStockById(
-    result._id,
-    result.data,
-    session,
-  );
-};
-
 const applyInvoiceStock = async (rows, Store, Location, productMap, session) => {
-  for (const row of rows) {
-    const product = productMap.get(productIdOf(row));
-    await applyStockLine({ row, product, Store, Location }, session);
-  }
+  await addStockForLines(rows, productMap, { Store, Location }, {
+    session,
+    productIdFromRow: productIdOf,
+  });
 };
 
 export const createPurchaseInvoiceService = async (data, userId) => {

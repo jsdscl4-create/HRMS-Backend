@@ -296,6 +296,13 @@ export const labels = {
   openingInventoryStatusUpdatedSuccessfully:
     "Opening inventory status updated successfully",
   openingInventoryNotFound: "Opening inventory not found",
+
+  totalProductFetchedSuccessfully: "Inventory balances fetched successfully",
+  totalProductRateUpdatedSuccessfully: "Inventory average rate updated",
+  totalProductNotFound: "Inventory balance not found",
+  totalProductIdRequired: "Total product id is required",
+  totalProductRateInvalid: "Average rate must be a non-negative number",
+  insufficientStock: "Insufficient stock",
   openingInventoryFetchedSuccessfully: "Opening inventory fetched successfully",
   openingInventoryYearsFetchedSuccessfully:
     "Opening inventory years fetched successfully",

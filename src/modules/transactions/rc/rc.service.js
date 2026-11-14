@@ -3,13 +3,11 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { getNextCode } from "../../../utils/nextCode.js";
+import { isRcPosted } from "../../../utils/stock.js";
 import {
-  buildStockDecrement,
-  buildStockUpsert,
-  calcTotalBoxes,
-  hasValidPacking,
-  isRcPosted,
-} from "../../../utils/stock.js";
+  addStockForLines,
+  reduceStockForLines,
+} from "../../../utils/stockApply.js";
 import { productIdFromRow } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { RcRepository } from "./rc.repository.js";
@@ -38,72 +36,18 @@ const loadProductMap = async (rows) => {
   return new Map(products.map((p) => [String(p._id), p]));
 };
 
-const applyStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
-
-  const calc = calcTotalBoxes(row, product);
-  if (calc.totalBoxes <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
-    );
-  }
-
-  const existing = await rcRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
-    session,
-  );
-  const result = buildStockUpsert({ row, product, Store, Location, existing });
-
-  if (result.create) {
-    await rcRepository.createStock(result.data, session);
-    return;
-  }
-
-  await rcRepository.updateStockById(result._id, result.data, session);
-};
-
-const reverseStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
-
-  const existing = await rcRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
-    session,
-  );
-  const result = buildStockDecrement({ row, product, existing });
-
-  if (!result.ok) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcStockNotAvailable}: ${product.ProductName}`,
-    );
-  }
-
-  await rcRepository.updateStockById(result._id, result.data, session);
-};
-
 const applyRcStock = async (rows, Store, Location, productMap, session) => {
-  for (const row of rows) {
-    const product = productMap.get(productIdOf(row));
-    await applyStockLine({ row, product, Store, Location }, session);
-  }
+  await addStockForLines(rows, productMap, { Store, Location }, {
+    session,
+    productIdFromRow: productIdOf,
+  });
 };
 
 const reverseRcStock = async (rows, Store, Location, productMap, session) => {
-  for (const row of rows) {
-    const product = productMap.get(productIdOf(row));
-    await reverseStockLine({ row, product, Store, Location }, session);
-  }
+  await reduceStockForLines(rows, productMap, { Store, Location }, {
+    session,
+    productIdFromRow: productIdOf,
+  });
 };
 
 export const createRcService = async (data, userId) => {

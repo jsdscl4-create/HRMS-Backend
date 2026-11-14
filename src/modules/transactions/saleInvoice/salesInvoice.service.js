@@ -4,13 +4,11 @@ import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { getNextCode } from "../../../utils/nextCode.js";
+import { isRcPosted } from "../../../utils/stock.js";
 import {
-  buildStockDecrement,
-  buildStockUpsert,
-  calcTotalBoxes,
-  hasValidPacking,
-  isRcPosted,
-} from "../../../utils/stock.js";
+  addStockForLines,
+  reduceStockForLines,
+} from "../../../utils/stockApply.js";
 import {
   assertSalesFlowRefUnique,
   assertSalesFlowRefsUniqueInList,
@@ -30,97 +28,18 @@ const loadProductMap = async (rows) => {
   return new Map(products.map((p) => [String(p._id), p]));
 };
 
-// SalesData: stock qty = totalBox
-const minusStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
-
-  const calc = calcTotalBoxes(row, product);
-  if (calc.totalBoxes <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
-    );
-  }
-
-  const existing = await salesInvoiceRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
-    session,
-  );
-  const available = Number(existing?.TotalQuantity) || 0;
-
-  if (!existing || available < calc.totalBoxes) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcStockNotAvailable}: ${product.ProductName}. Required: ${calc.totalBoxes} boxes, Available: ${available}`,
-    );
-  }
-
-  const result = buildStockDecrement({ row, product, existing });
-  if (!result.ok) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcStockNotAvailable}: ${product.ProductName}`,
-    );
-  }
-
-  await salesInvoiceRepository.updateStockById(
-    result._id,
-    result.data,
-    session,
-  );
-};
-
-const addStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
-
-  const calc = calcTotalBoxes(row, product);
-  if (calc.totalBoxes <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
-    );
-  }
-
-  const existing = await salesInvoiceRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
-    session,
-  );
-  const result = buildStockUpsert({ row, product, Store, Location, existing });
-
-  if (result.create) {
-    await salesInvoiceRepository.createStock(result.data, session);
-    return;
-  }
-
-  await salesInvoiceRepository.updateStockById(
-    result._id,
-    result.data,
-    session,
-  );
-};
-
 const minusSalesStock = async (rows, Store, Location, productMap, session) => {
-  for (const row of rows) {
-    const product = productMap.get(productIdOf(row));
-    await minusStockLine({ row, product, Store, Location }, session);
-  }
+  await reduceStockForLines(rows, productMap, { Store, Location }, {
+    session,
+    productIdFromRow: productIdOf,
+  });
 };
 
 const restoreSalesStock = async (rows, Store, Location, productMap, session) => {
-  for (const row of rows) {
-    const product = productMap.get(productIdOf(row));
-    await addStockLine({ row, product, Store, Location }, session);
-  }
+  await addStockForLines(rows, productMap, { Store, Location }, {
+    session,
+    productIdFromRow: productIdOf,
+  });
 };
 
 const assertClientAndOrderBooker = async (data) => {
