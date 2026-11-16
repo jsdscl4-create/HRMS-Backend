@@ -2,229 +2,149 @@ import mongoose from "mongoose";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { OrderBooker } from "../../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
-import { toObjectId } from "../../../../utils/objectId.js";
+import { oidList } from "../../../../utils/reportLookups.js";
+import { getPaymentDetail } from "./dailySalesReport.payments.js";
 
-const asNum = (value) => {
-  const number = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(number) ? number : 0;
-};
+const text = (value) => String(value ?? "").trim();
 
-
-const oidCache = () => {
-  const cache = new Map();
-  return (v) => {
-    const key = String(v ?? "").trim();
-    if (!key) return null;
-    if (!cache.has(key)) cache.set(key, toObjectId(key) || null);
-    return cache.get(key);
-  };
-};
-
-const loadByIds = async (db, collectionName, ids, projection) => {
-  if (!ids.size) return new Map();
-  let docs = [];
-  try {
-    docs = await db
-      .collection(collectionName)
-      .find({ _id: { $in: [...ids.values()] } }, { projection })
-      .toArray();
-  } catch {
-    docs = [];
-  }
-  return new Map(docs.map((doc) => [String(doc._id), doc]));
-};
-
-const storeMatch = (stores = []) => {
-  const values = [];
-  for (const store of stores) {
-    const text = String(store || "").trim();
-    if (!text) continue;
-    values.push(text);
-    const objectId = toObjectId(text);
-    if (objectId) values.push(objectId);
-  }
-  if (!values.length) return null;
-  return { Store: { $in: values } };
-};
-
-const bookerMatch = (orderBooker) => {
-  const text = String(orderBooker || "").trim();
-  if (!text) return null;
-  const objectId = toObjectId(text);
-  return { OrderBooker: objectId ? { $in: [text, objectId] } : text };
-};
-
-const PROJECTION = {
+const SALES_PROJECTION = {
   SalesInvoice: 1,
-  SalesFlowRef: 1,
   SalesInvoiceDate: 1,
+  SalesFlowRef: 1,
   Client: 1,
-  OrderBooker: 1,
   Store: 1,
+  OrderBooker: 1,
+  OrderBookerTo: 1,
+  OrderBookerFrom: 1,
   TotalAmount: 1,
   RecivedAmount: 1,
   RemainingAmount: 1,
-  Shortage: 1,
   PaymentDetail: 1,
+  Shortage: 1,
+  PostStatus: 1,
 };
 
-/** Legacy rows nest cheque lines as `[ { Type: "Chq", Amount, ChqNumber } ]`. */
-const flattenPaymentDetails = (details = []) => {
-  const out = [];
-  for (let i = 0; i < details.length; i++) {
-    const item = details[i];
-    if (item == null) continue;
-    if (Array.isArray(item)) {
-      for (let j = 0; j < item.length; j++) {
-        const nested = item[j];
-        if (nested && typeof nested === "object" && !Array.isArray(nested)) {
-          out.push(nested);
-        }
-      }
-      continue;
-    }
-    if (typeof item === "object") out.push(item);
-  }
-  return out;
+/** Keep sales row when any of OrderBooker / To / From is in the selected list. */
+const bookerOr = (bookerIds = []) => {
+  const values = oidList(bookerIds);
+  if (!values.length) return null;
+  return {
+    $or: [
+      { OrderBooker: { $in: values } },
+      { OrderBookerTo: { $in: values } },
+      { OrderBookerFrom: { $in: values } },
+    ],
+  };
 };
 
-const paymentTypeOf = (item = {}) => {
-  const raw = item.type ?? item.Type ?? item.VoucherType ?? "";
-  if (Array.isArray(raw)) return String(raw[0] ?? "").trim().toLowerCase();
-  return String(raw ?? "").trim().toLowerCase();
+const normalizeSales = (doc) => {
+  const payment = getPaymentDetail(doc);
+  return {
+    salesInvoice: text(doc.SalesInvoice),
+    salesFlowRef: text(doc.SalesFlowRef),
+    salesInvoiceDate: text(doc.SalesInvoiceDate),
+    clientId: text(doc.Client),
+    storeId: text(doc.Store),
+    orderBookerId: text(doc.OrderBooker),
+    totalAmount: payment.totalAmount,
+    chequeNumber: payment.chequeNumber,
+    chequeAmount: payment.chequeAmount,
+    cashAmount: payment.cashAmount,
+    cashAfterShortage: payment.cashAfterShortage,
+    shortage: payment.shortage,
+    creditAmount: payment.creditAmount,
+  };
 };
-
-const paymentAmountOf = (item = {}) => {
-  const raw = item.Amount ?? item.amount ?? item.ChqAmount ?? item.chqAmount;
-  if (Array.isArray(raw)) return asNum(raw[0]);
-  return asNum(raw);
-};
-
-const paymentChequeNoOf = (item = {}) => {
-  const raw =
-    item.ChqNumber ?? item.chqNumber ?? item.chq ?? item.VoucherNumber ?? "";
-  if (Array.isArray(raw)) return String(raw[0] ?? "").trim();
-  return String(raw ?? "").trim();
-};
-
-/**
- * Split invoice PaymentDetail into cash / cheque.
- * Cash lines often include shortage knock-off — caller subtracts Shortage.
- */
-const paymentSplit = (details = []) => {
-  let cashAmount = 0;
-  let chequeAmount = 0;
-  let chequeNo = "";
-  const items = flattenPaymentDetails(details);
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const type = paymentTypeOf(item);
-    const amount = paymentAmountOf(item);
-    if (type === "chq" || type === "cheque") {
-      // Legacy daily sales keeps the last cheque on the invoice, not the sum.
-      chequeAmount = amount;
-      const number = paymentChequeNoOf(item);
-      if (number) chequeNo = number;
-    } else if (type === "cash" || type === "cr") {
-      cashAmount += amount;
-    }
-  }
-  return { cashAmount, chequeAmount, chequeNo };
-};
-
 
 export class DailySalesReportRepository {
-  async findRows({ startDate, endDate, stores, orderBooker }) {
+  /**
+   * Posted SalesInvoice only — never DistrbutorInvoice.
+   * Empty orderBookerIds = all sales bookers. Empty storeIds = all stores.
+   */
+  async findRawRows({ startDate, endDate, storeIds, orderBookerIds }) {
     const match = {
       SalesInvoiceDate: { $gte: String(startDate), $lte: String(endDate) },
       PostStatus: true,
     };
-    Object.assign(match, storeMatch(stores), bookerMatch(orderBooker));
+    const bookerFilter = bookerOr(orderBookerIds);
+    if (bookerFilter) Object.assign(match, bookerFilter);
+    // Empty storeIds = all stores. Never use $in: [] (matches nothing).
+    const storeValues = oidList(storeIds);
+    if (storeValues.length) match.Store = { $in: storeValues };
 
     const docs = await SalesInvoice.collection
-      .find(match)
-      .project(PROJECTION)
+      .find(match, { projection: SALES_PROJECTION })
       .toArray();
 
-    return docs.map((doc) => {
-      const billAmount = asNum(doc.TotalAmount);
-      const shortage = asNum(doc.Shortage);
-      const payments = paymentSplit(doc.PaymentDetail || []);
-      // Cash PaymentDetail amount includes shortage; report cash excludes it.
-      const cashAmount = Math.max(0, payments.cashAmount - shortage);
-      const chequeAmount = payments.chequeAmount;
-      // Match legacy daily sales: Credit = Bill - Cash - Cheque - Shortage
-      // (not RemainingAmount, which reflects later knock-offs outside cash/chq).
-      const credit = Math.max(
-        0,
-        billAmount - cashAmount - chequeAmount - shortage,
-      );
-      return {
-        invoice: doc.SalesInvoice || "",
-        salesFlowRef: doc.SalesFlowRef || "",
-        date: doc.SalesInvoiceDate || "",
-        clientId: doc.Client,
-        orderBookerId: doc.OrderBooker,
-        storeId: doc.Store,
-        billAmount,
-        receivedAmount: asNum(doc.RecivedAmount),
-        credit,
-        shortage,
-        chequeNo: payments.chequeNo,
-        chequeAmount,
-        cashAmount,
-      };
-    });
+    return docs.map(normalizeSales);
   }
 
-  async attachLookups(rows) {
-    if (!rows.length) return rows;
-    const db = mongoose.connection.db;
-    const oid = oidCache();
-    const clientIds = new Map();
-    const bookerIds = new Map();
-    const storeIds = new Map();
-
+  async loadLookups(rows) {
+    const customerIds = new Set();
+    const storeIds = new Set();
+    const bookerIds = new Set();
     for (const row of rows) {
-      row.clientId = oid(row.clientId);
-      row.orderBookerId = oid(row.orderBookerId);
-      row.storeId = oid(row.storeId);
-      if (row.clientId) clientIds.set(String(row.clientId), row.clientId);
-      if (row.orderBookerId) {
-        bookerIds.set(String(row.orderBookerId), row.orderBookerId);
-      }
-      if (row.storeId) storeIds.set(String(row.storeId), row.storeId);
+      if (row.clientId) customerIds.add(row.clientId);
+      if (row.storeId) storeIds.add(row.storeId);
+      if (row.orderBookerId) bookerIds.add(row.orderBookerId);
     }
 
-    const [clients, bookers, stores] = await Promise.all([
-      loadByIds(db, Customer.collection.name, clientIds, {
-        code: 1,
-        CutomerName: 1,
-        SalesFlowRef: 1,
-      }),
-      loadByIds(db, OrderBooker.collection.name, bookerIds, {
-        code: 1,
-        OrderBookerName: 1,
-        OrderBookerCode: 1,
-        name: 1,
-      }),
-      loadByIds(db, "stores", storeIds, { code: 1, StoreName: 1 }),
+    const [customers, stores, bookers] = await Promise.all([
+      customerIds.size
+        ? Customer.collection
+            .find(
+              { _id: { $in: oidList([...customerIds]) } },
+              {
+                projection: {
+                  CutomerName: 1,
+                  SalesFlowRef: 1,
+                  code: 1,
+                },
+              },
+            )
+            .toArray()
+        : [],
+      storeIds.size
+        ? mongoose.connection.db
+            .collection("stores")
+            .find(
+              { _id: { $in: oidList([...storeIds]) } },
+              { projection: { StoreName: 1, code: 1 } },
+            )
+            .toArray()
+        : [],
+      bookerIds.size
+        ? OrderBooker.collection
+            .find(
+              { _id: { $in: oidList([...bookerIds]) } },
+              { projection: { OrderBookerName: 1 } },
+            )
+            .toArray()
+        : [],
     ]);
 
-    for (const row of rows) {
-      const client = row.clientId ? clients.get(String(row.clientId)) : null;
-      const booker = row.orderBookerId
-        ? bookers.get(String(row.orderBookerId))
-        : null;
-      const store = row.storeId ? stores.get(String(row.storeId)) : null;
-      row.customerCode = client?.SalesFlowRef || client?.code || "";
-      row.customerName = client?.CutomerName || "";
-      row.orderBookerName =
-        booker?.OrderBookerName || booker?.name || "";
-      row.orderBookerCode = booker?.code || booker?.OrderBookerCode || "";
-      row.department = store?.StoreName || store?.code || "";
-      row.storeCode = store?.code || "";
-    }
-    return rows;
+    const customerById = new Map(
+      customers.map((doc) => [
+        String(doc._id),
+        {
+          name: text(doc.CutomerName) || "N/A",
+          code: text(doc.SalesFlowRef) || text(doc.code) || "N/A",
+        },
+      ]),
+    );
+    const storeById = new Map(
+      stores.map((doc) => [
+        String(doc._id),
+        text(doc.StoreName) || text(doc.code) || "N/A",
+      ]),
+    );
+    const bookerById = new Map(
+      bookers.map((doc) => [
+        String(doc._id),
+        text(doc.OrderBookerName) || "N/A",
+      ]),
+    );
+
+    return { customerById, storeById, bookerById };
   }
 }
