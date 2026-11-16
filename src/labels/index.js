@@ -713,4 +713,13 @@ export const labels = {
     "Voucher invoice ref report fetched successfully",
   salesDumpLookupsFetchedSuccessfully:
     "Sales dump filters fetched successfully",
+
+  dashboardBankBalancesFetchedSuccessfully:
+    "Bank balances fetched successfully",
+  dashboardSummaryFetchedSuccessfully: "Dashboard summary fetched successfully",
+  investmentReportFetchedSuccessfully:
+    "Investment report fetched successfully",
+  investmentReportGeneratedSuccessfully:
+    "Investment report generated successfully",
+  investmentReportNotFound: "No investment report saved for today",
 }
