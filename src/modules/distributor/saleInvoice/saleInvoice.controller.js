@@ -61,7 +61,11 @@ export const distributorSaleInvoiceDetailController = catchAsync(
 );
 
 export const distributorLedgerController = catchAsync(async (req, res) => {
-  const data = await distributorLedgerService(req.params.distributorId);
+  const asOf = req.query?.asOf || req.query?.date || req.query?.InvoiceDate;
+  const data = await distributorLedgerService(
+    req.params.distributorId,
+    asOf,
+  );
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.distributorLedgerFetchedSuccessfully,

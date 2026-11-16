@@ -6,6 +6,7 @@ import { normalizeAdministrativeAccounts } from "../../../utils/administrativeAc
 import { idOf, objectIdIn, toObjectId } from "../../../utils/objectId.js";
 import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
 import { ChartOfAccount } from "../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
+import { ClientOpening } from "../../setups/openings/clientOpening/clientOpening.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { PriceList } from "../../setups/distributorSetups/priceList/priceList.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
@@ -186,20 +187,33 @@ export class DistributorSaleInvoiceRepository {
   }
 
   async findLedgerByDistributor(distributorId) {
-    const distId = String(distributorId);
-    const vouchers = await Voucher.find({
-      status: true,
-      $or: [
-        { "VoucharData.Client": distributorId },
-        { "VoucharData.Distrbutor": distributorId },
-        { "VoucharData.distributor": distributorId },
-      ],
-    })
-      .select(
-        "VoucherType VoucherNumber VoucherDate Ref Remarks VoucharData status",
-      )
-      .sort({ VoucherDate: 1, createdAt: 1 })
-      .lean();
+    const distId = String(distributorId || "").trim();
+    const oid = toObjectId(distId);
+    const partyRefs = [];
+    if (oid) partyRefs.push(oid);
+    if (distId) partyRefs.push(distId);
+
+    // Match Client Ledger: party on VoucharData.Client (ObjectId or string).
+    // Also include Distrbutor/distributor for DSL invoice vouchers.
+    const partyFilter = partyRefs.length
+      ? {
+          $or: [
+            { "VoucharData.Client": { $in: partyRefs } },
+            { "VoucharData.Distrbutor": { $in: partyRefs } },
+            { "VoucharData.distributor": { $in: partyRefs } },
+          ],
+        }
+      : null;
+
+    // Client Ledger report does not filter status — legacy vouchers may omit it.
+    const vouchers = partyFilter
+      ? await Voucher.find(partyFilter)
+          .select(
+            "VoucherType VoucherNumber VoucherDate Ref Remarks VoucharData status",
+          )
+          .sort({ VoucherDate: 1, createdAt: 1 })
+          .lean()
+      : [];
 
     const entries = [];
     let totalDebit = 0;
@@ -208,12 +222,17 @@ export class DistributorSaleInvoiceRepository {
     for (const voucher of vouchers) {
       for (const line of voucher.VoucharData || []) {
         const partyId = String(
-          line?.Client || line?.Distrbutor || line?.distributor || "",
+          idOf(line?.Client) ||
+            idOf(line?.Distrbutor) ||
+            idOf(line?.distributor) ||
+            "",
         );
-        if (partyId !== distId) continue;
+        if (!partyId || partyId !== distId) continue;
 
         const debit = Number(line.Debit) || 0;
         const credit = Number(line.Credit) || 0;
+        if (!debit && !credit) continue;
+
         totalDebit += debit;
         totalCredit += credit;
 
@@ -227,19 +246,55 @@ export class DistributorSaleInvoiceRepository {
           Account: line.Account,
           Debit: debit,
           Credit: credit,
-          // line balance: Debit - Credit (negative allowed)
           balance: debit - credit,
         });
       }
     }
 
-    // totalBalance = sum(Debit) - sum(Credit); minus me bhi ho sakta hai
-    const totalBalance = totalDebit - totalCredit;
+    // Include Client Opening (same source as Client Ledger report).
+    // Without this, parties with only opening (e.g. -990) show balance 0.
+    let openingDebit = 0;
+    let openingCredit = 0;
+    const today = new Date();
+    const todayStr = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+
+    const openingDoc =
+      (await ClientOpening.findOne({
+        ...notDeleted,
+        DateStart: mongoose.trusted({ $lte: todayStr }),
+        DateEnd: mongoose.trusted({ $gte: todayStr }),
+      })
+        .sort({ DateStart: -1 })
+        .lean()) ||
+      (await ClientOpening.findOne({
+        ...notDeleted,
+        DateStart: mongoose.trusted({ $lte: todayStr }),
+      })
+        .sort({ DateStart: -1 })
+        .lean());
+
+    if (openingDoc?.ClientData?.length) {
+      for (const line of openingDoc.ClientData) {
+        const lineClient = String(idOf(line?.Client) || "");
+        if (lineClient !== distId) continue;
+        openingDebit += Number(line.Debit) || 0;
+        openingCredit += Number(line.Credit) || 0;
+      }
+    }
+
+    const totalBalance =
+      openingDebit - openingCredit + totalDebit - totalCredit;
 
     return {
       entries,
-      totalDebit,
-      totalCredit,
+      totalDebit: openingDebit + totalDebit,
+      totalCredit: openingCredit + totalCredit,
+      openingDebit,
+      openingCredit,
       totalBalance,
       entryCount: entries.length,
     };
