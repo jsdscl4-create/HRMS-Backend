@@ -254,6 +254,7 @@ export const apiPermissionMap = [
     ],
     null,
   ),
+  entry("/api/Sms", ["Sales Invoice Realize"], ["POST"]),
   entry(
     "/api/sales-invoice-return",
     [
