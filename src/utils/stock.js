@@ -85,7 +85,20 @@ export const weightedAvgRate = (oldQty, oldRate, qty, rate) => {
   return (prevQty * prevRate + addQty * addRate) / newQty;
 };
 
-export const isRcPosted = (status) => status === true || status === "true";
+/** Posted RC statuses across legacy + new app (bool, "true", "invoice", Posted, …). */
+export const isRcPosted = (status) => {
+  if (status === true || status === 1) return true;
+  const text = String(status ?? "")
+    .trim()
+    .toLowerCase();
+  return (
+    text === "true" ||
+    text === "1" ||
+    text === "post" ||
+    text === "posted" ||
+    text === "invoice"
+  );
+};
 
 /**
  * Total stock (totalproducts):

@@ -1503,6 +1503,10 @@ export const permissionLeaves = [
     "label": "Store Ledger"
   },
   {
+    "id": "RCReport",
+    "label": "RC Report"
+  },
+  {
     "id": "chqTransictionReport",
     "label": "Cheque Transaction Report"
   },
