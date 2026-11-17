@@ -5,13 +5,13 @@ import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import { money } from "../../../utils/number.js";
-import { idHex as idOf } from "../../../utils/objectId.js";
+import { idHex as idOf, toObjectId } from "../../../utils/objectId.js";
 import {
   resolveAdminAccountId,
   withCoaAccountFallbacks,
 } from "../../../utils/administrativeAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
-import { enqueueDistributorInvoiceAgingSms } from "../../../jobs/enqueueDistributorInvoiceAgingSms.js";
+import { loadClientLedger } from "../../../utils/knockoff.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 
 const repository = new DistributorSaleInvoiceRepository();
@@ -283,7 +283,6 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
   const session = await mongoose.startSession();
   try {
     let createdId;
-    let invoiceCode;
     await session.withTransaction(async () => {
       const dc = await repository.findDcByCode(data.DcNumber, session);
       if (!dc) {
@@ -355,25 +354,9 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
       await repository.updateDcStatusByCode(data.DcNumber, "Invoiced", session);
 
       createdId = created._id;
-      invoiceCode = DitributorInvoiceCode;
     });
 
-    const detail = await repository.findDetailedById(createdId);
-
-    // Fire-and-forget: never block or fail invoice create on Redis/SMS
-    console.log(
-      `[sms] sale invoice created code=${detail?.DitributorInvoiceCode || invoiceCode} id=${createdId}`,
-    );
-    void enqueueDistributorInvoiceAgingSms({
-      invoiceId: createdId,
-      distributorId: data.Distrbutor,
-      invoiceCode: detail?.DitributorInvoiceCode || invoiceCode,
-      invoiceDate: detail?.InvoiceDate || data.InvoiceDate,
-    }).catch((err) => {
-      console.warn("[sms] enqueue promise rejected:", err?.message || err);
-    });
-
-    return detail;
+    return await repository.findDetailedById(createdId);
   } catch (error) {
     if (error instanceof AppError) throw error;
     if (error.code === 11000) {
@@ -422,13 +405,20 @@ export const distributorSaleInvoiceDetailService = async (invoiceId) => {
   return doc;
 };
 
-export const distributorLedgerService = async (distributorId) => {
-  const dist = await repository.findDistributorById(distributorId);
+export const distributorLedgerService = async (distributorId, asOfDate) => {
+  const oid = toObjectId(distributorId);
+  if (!oid) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.distributorNotFound);
+  }
+
+  const dist = await repository.findDistributorById(oid);
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
 
-  const ledger = await repository.findLedgerByDistributor(distributorId);
+  // Invoice form only needs balance — skip full entry dump (was the slow path).
+  const loaded = Number(await loadClientLedger(String(oid), asOfDate));
+  const totalBalance = Number.isFinite(loaded) ? loaded : 0;
   return {
     distributor: {
       _id: dist._id,
@@ -437,17 +427,23 @@ export const distributorLedgerService = async (distributorId) => {
       CreditLimit: Number(dist.CreditLimit) || 0,
       CreditDays: Number(dist.CreditDays) || 0,
     },
-    entries: ledger.entries,
-    totalDebit: ledger.totalDebit,
-    totalCredit: ledger.totalCredit,
-    // Debit - Credit (negative allowed)
-    totalBalance: ledger.totalBalance,
-    entryCount: ledger.entryCount,
+    entries: [],
+    totalDebit: 0,
+    totalCredit: 0,
+    // Debit - Credit: +lena, -advance (negative allowed)
+    totalBalance,
+    remainingBalance: totalBalance,
+    asOf: asOfDate || null,
+    entryCount: 0,
   };
 };
 
 export const distributorPriceListService = async (distributorId) => {
-  const result = await repository.findPriceListByDistributor(distributorId);
+  const oid = toObjectId(distributorId);
+  if (!oid) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.distributorNotFound);
+  }
+  const result = await repository.findPriceListByDistributor(oid);
   if (!result.distributor) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }

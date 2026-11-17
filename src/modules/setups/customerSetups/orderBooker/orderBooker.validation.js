@@ -30,6 +30,12 @@ const orderBookerShape = {
   salesFlowRef: reqStr("Sales flow ref"),
   Status: optStr("Status"),
   PhoneNumber: optStr("Phone number"),
+  isMessage: z.preprocess((value) => {
+    if (value === "" || value === null || value === undefined) return undefined;
+    if (value === "true" || value === 1 || value === "1") return true;
+    if (value === "false" || value === 0 || value === "0") return false;
+    return value;
+  }, z.boolean({ message: "Enable Credit SMS must be true or false" }).optional()),
   Cnic: optStr("Cnic"),
   Address: optStr("Address"),
 };

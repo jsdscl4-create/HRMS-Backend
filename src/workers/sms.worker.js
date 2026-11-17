@@ -1,98 +1,89 @@
 import { UnrecoverableError, Worker } from "bullmq";
-import { Distributor } from "../modules/setups/distributorSetups/distributor/distributor.model.js";
+import { Customer } from "../modules/setups/customerSetups/customer/customer.model.js";
+import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
 import { createRedisConnection } from "../queues/redis.connection.js";
 import {
-  DISTRIBUTOR_INVOICE_AGING_SMS_JOB,
+  SALES_INVOICE_REALIZE_CREDIT_SMS_JOB,
   SMS_QUEUE_NAME,
 } from "../queues/sms.queue.js";
 import { sendSms } from "../services/sms/textbee.client.js";
-import { checkCreditLimit } from "../utils/distributorCredit.js";
 import { formatSmsPhone } from "../utils/formatSmsPhone.js";
 
-const formatAmount = (n) => {
-  const num = Number(n) || 0;
-  return num.toLocaleString("en-PK", {
-    minimumFractionDigits: 0,
+const formatAmount = (value) =>
+  (Number(value) || 0).toLocaleString("en-US", {
     maximumFractionDigits: 2,
   });
-};
 
-const resolvePhone = (dist) => {
-  const raw = dist?.MobilePhoneNo || dist?.MobileNo1 || "";
-  return formatSmsPhone(raw);
-};
-
-const buildAgingMessage = ({ dist, invoiceCode, credit }) => {
-  const name = dist?.DistrbutorName || "Distributor";
-  const pending = formatAmount(credit?.pending);
-  const agingRemaining = credit?.agingRemaining ?? 0;
-  const creditDays = credit?.creditDays ?? 0;
-  const codePart = invoiceCode ? ` Invoice ${invoiceCode}.` : "";
+const buildMessage = ({
+  customerName,
+  salesInvoiceNumber,
+  invoiceAmount,
+  creditAmount,
+}) => {
+  const company =
+    process.env.SMS_COMPANY_NAME?.trim() || "Pearl Dynamic (Pvt)";
   return (
-    `Dear ${name},${codePart} Your outstanding pending amount is Rs ${pending}.` +
-    ` Aging remaining: ${agingRemaining}/${creditDays} days.`
+    `${company}: Dear ${customerName}, your Invoice ${salesInvoiceNumber} amount is Rs ${formatAmount(invoiceAmount)}. ` +
+    `Your remaining credit after this payment is Rs ${formatAmount(creditAmount)}.`
   );
 };
 
-const processDistributorInvoiceAgingSms = async (job) => {
-  const { distributorId, invoiceCode, invoiceDate } = job.data || {};
-  if (!distributorId) {
-    throw new UnrecoverableError("Missing distributorId in SMS job payload");
+const processRealizeCreditSms = async (job) => {
+  const data = job.data || {};
+  if (!data.clientId) {
+    throw new UnrecoverableError("Missing customer id in SMS job payload");
   }
 
-  const dist = await Distributor.findById(distributorId).lean();
-  if (!dist) {
-    throw new UnrecoverableError(
-      `Distributor not found: ${distributorId}`,
-    );
+  const client = await Customer.findById(data.clientId)
+    .select("phone CutomerName")
+    .lean();
+  if (!client) {
+    throw new UnrecoverableError(`Customer not found: ${data.clientId}`);
   }
 
-  // Same gate as Sale Order credit UI: only distributors with credit + aging days
-  const creditDays = Number(dist.CreditDays) || 0;
-  if (dist.checkCredit !== true || creditDays <= 0) {
-    console.log(
-      `[sms] job=${job.id} skip: checkCredit=${dist.checkCredit} creditDays=${creditDays} distributor=${distributorId}`,
-    );
-    return {
-      skipped: true,
-      reason: "distributor_has_no_credit_or_aging",
-      checkCredit: dist.checkCredit === true,
-      creditDays,
-    };
-  }
-
-  const phone = resolvePhone(dist);
+  const phone = formatSmsPhone(client.phone);
   if (!phone) {
     throw new UnrecoverableError(
-      `No valid mobile for distributor ${distributorId}`,
+      `No valid customer phone for ${data.clientId}`,
     );
   }
 
-  const asOf = invoiceDate ? new Date(invoiceDate) : new Date();
-  const credit = await checkCreditLimit(dist, 0, asOf);
-  const message = buildAgingMessage({ dist, invoiceCode, credit });
+  const invoiceLookup = [
+    ...(data.SalesInvoice ? [{ SalesInvoice: data.SalesInvoice }] : []),
+    ...(data.SalesFlowRef ? [{ SalesFlowRef: data.SalesFlowRef }] : []),
+  ];
+  const invoice = invoiceLookup.length
+    ? await SalesInvoice.findOne({ $or: invoiceLookup })
+        .select("SalesInvoice SalesFlowRef TotalAmount")
+        .lean()
+    : null;
+
+  const message = buildMessage({
+    customerName: client.CutomerName || data.customerName || "Customer",
+    salesInvoiceNumber:
+      invoice?.SalesInvoice || data.SalesInvoice || data.SalesFlowRef || "",
+    invoiceAmount: Number(invoice?.TotalAmount) || Number(data.invoiceAmount) || 0,
+    creditAmount: data.creditAmount,
+  });
 
   console.log(
-    `[sms] job=${job.id} sending to ${phone} pending=${credit.pending} agingRemaining=${credit.agingRemaining}/${credit.creditDays} invoice=${invoiceCode || "-"}`,
+    `[sms] job=${job.id} sending to customer ${phone} invoice=${data.SalesFlowRef || "-"} credit=${data.creditAmount}`,
   );
 
   try {
     const result = await sendSms({ recipients: [phone], message });
-    console.log(
-      `[sms] job=${job.id} sent ok pending=${credit.pending}`,
-      result,
-    );
     return {
+      sent: true,
+      recipientType: "customer",
       phone,
-      pending: credit.pending,
-      agingRemaining: credit.agingRemaining,
       result,
     };
   } catch (err) {
     if (
       err?.code === "TEXTBEE_CONFIG_MISSING" ||
       err?.code === "TEXTBEE_NO_RECIPIENT" ||
-      err?.code === "TEXTBEE_EMPTY_MESSAGE"
+      err?.code === "TEXTBEE_EMPTY_MESSAGE" ||
+      err?.code === "TEXTBEE_UNRECOVERABLE"
     ) {
       throw new UnrecoverableError(err.message);
     }
@@ -104,13 +95,14 @@ export const startSmsWorker = () => {
   const worker = new Worker(
     SMS_QUEUE_NAME,
     async (job) => {
-      if (job.name === DISTRIBUTOR_INVOICE_AGING_SMS_JOB) {
-        return processDistributorInvoiceAgingSms(job);
+      if (job.name === SALES_INVOICE_REALIZE_CREDIT_SMS_JOB) {
+        return processRealizeCreditSms(job);
       }
-      throw new UnrecoverableError(`Unknown SMS job name: ${job.name}`);
+      console.log(`[sms] job=${job.id} skip unknown name=${job.name}`);
+      return { skipped: true, reason: "unknown_job" };
     },
     {
-      connection: createRedisConnection(),
+      connection: createRedisConnection({ blocking: true }),
       concurrency: 5,
     },
   );

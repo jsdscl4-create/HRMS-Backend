@@ -21,6 +21,8 @@ const orderBookerSchema = new mongoose.Schema(
     Status: { ...text, default: "Active" },
     salesFlowRef: { ...text, required: true },
     PhoneNumber: text,
+    // Gate only: when true, realize-credit SMS may go to the customer. Never a recipient.
+    isMessage: { type: Boolean, default: false },
     Cnic: text,
     Address: text,
     softDelete: { type: Boolean, default: false },

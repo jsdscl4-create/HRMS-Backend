@@ -560,59 +560,178 @@ const findOpening = async (today) => {
   return latest || null;
 };
 
-// Opening: DB mein hi is client ki rows sum
+// Opening: filter party lines in-place (no full 15k unwind)
 const openingNet = async (openingId, ids) => {
   const [row] = await ClientOpening.aggregate([
     { $match: { _id: openingId } },
-    { $unwind: "$ClientData" },
-    { $match: { "ClientData.Client": { $in: ids } } },
-    sumDebitCredit("ClientData"),
+    {
+      $project: {
+        lines: {
+          $filter: {
+            input: { $ifNull: ["$ClientData", []] },
+            as: "line",
+            cond: { $in: ["$$line.Client", ids] },
+          },
+        },
+      },
+    },
+    {
+      $project: {
+        debit: {
+          $sum: {
+            $map: {
+              input: "$lines",
+              as: "line",
+              in: {
+                $convert: {
+                  input: "$$line.Debit",
+                  to: "double",
+                  onError: 0,
+                  onNull: 0,
+                },
+              },
+            },
+          },
+        },
+        credit: {
+          $sum: {
+            $map: {
+              input: "$lines",
+              as: "line",
+              in: {
+                $convert: {
+                  input: "$$line.Credit",
+                  to: "double",
+                  onError: 0,
+                  onNull: 0,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   ]);
   return netOf(row);
 };
 
-// Vouchers: client / distributor party lines (legacy stores id on either field)
-const vouchersNet = async (start, today, ids) => {
-  const partyMatch = {
-    $or: [
-      { "VoucharData.Client": { $in: ids } },
-      { "VoucharData.Distrbutor": { $in: ids } },
-      { "VoucharData.distributor": { $in: ids } },
-    ],
-  };
-  const [row] = await Voucher.aggregate([
+const dayStartUtc = (day) => {
+  const [y, m, d] = String(day).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
+};
+
+const dayEndUtc = (day) => {
+  const [y, m, d] = String(day).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
+};
+
+/** Legacy string dates + HRMS Date dates. */
+const voucherDateRangeMatch = (fromDay, toDay) => ({
+  $or: [
+    { VoucherDate: { $gte: String(fromDay), $lte: String(toDay) } },
     {
-      $match: {
-        VoucherDate: { $gte: start, $lte: today },
-        ...partyMatch,
+      VoucherDate: {
+        $gte: dayStartUtc(fromDay),
+        $lte: dayEndUtc(toDay),
       },
     },
-    { $unwind: "$VoucharData" },
-    { $match: partyMatch },
-    sumDebitCredit("VoucharData"),
-  ]);
+  ],
+});
+
+/**
+ * Fast path: Client/Distrbutor indexes (avoid $or date COLLSCAN on 500k+ vouchers).
+ * Use collection driver so Mongoose does not cast legacy string VoucherDate -> Date.
+ */
+const vouchersNet = async (start, asOf, ids) => {
+  const vouchers = Voucher.collection;
+  const stringDate = {
+    VoucherDate: { $gte: String(start), $lte: String(asOf) },
+  };
+  const objectDate = {
+    VoucherDate: {
+      $gte: dayStartUtc(start),
+      $lte: dayEndUtc(asOf),
+    },
+  };
+  // Only indexed party fields (lowercase distributor has no index → COLLSCAN).
+  const partyFields = ["VoucharData.Client", "VoucharData.Distrbutor"];
+
+  const idLists = await Promise.all(
+    partyFields.flatMap((field) => [
+      vouchers.distinct("_id", { [field]: { $in: ids }, ...stringDate }),
+      vouchers.distinct("_id", { [field]: { $in: ids }, ...objectDate }),
+    ]),
+  );
+
+  const uniqueIds = [
+    ...new Set(idLists.flat().map((value) => String(value))),
+  ]
+    .filter((value) => mongoose.Types.ObjectId.isValid(value))
+    .map((value) => new mongoose.Types.ObjectId(value));
+
+  if (!uniqueIds.length) return 0;
+
+  const [row] = await vouchers
+    .aggregate([
+      { $match: { _id: { $in: uniqueIds } } },
+      {
+        $project: {
+          lines: {
+            $filter: {
+              input: { $ifNull: ["$VoucharData", []] },
+              as: "line",
+              cond: {
+                $or: [
+                  { $in: ["$$line.Client", ids] },
+                  { $in: ["$$line.Distrbutor", ids] },
+                  { $in: ["$$line.distributor", ids] },
+                ],
+              },
+            },
+          },
+        },
+      },
+      { $match: { "lines.0": { $exists: true } } },
+      { $unwind: "$lines" },
+      sumDebitCredit("lines"),
+    ])
+    .toArray();
   return netOf(row);
+};
+
+const asOfDay = (value) => {
+  if (!value) return todayStr();
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return todayStr();
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 };
 
 /**
- * Net ledger = opening (Debit - Credit) + vouchers (opening DateStart -> today)
+ * Net ledger = opening (Debit - Credit) + vouchers (opening DateStart -> asOf)
  *   plus  (+) => distributor se lena hai
  *   minus (-) => advance
+ * @param {string|object} clientId
+ * @param {string|Date} [asOfDate] delivery / invoice date (defaults today)
  */
-export const loadClientLedger = async (clientId) => {
+export const loadClientLedger = async (clientId, asOfDate) => {
   const id = String(clientId?._id ?? clientId ?? "").trim();
   if (!mongoose.Types.ObjectId.isValid(id)) return 0;
 
   // id kahin ObjectId aur kahin String store ho sakti hai — dono match
   const ids = [new mongoose.Types.ObjectId(id), id];
 
-  const today = todayStr();
-  const opening = await findOpening(today);
+  const asOf = asOfDay(asOfDate);
+  const opening = await findOpening(asOf);
   const start = opening?.DateStart || "2000-01-01";
 
   const [openingBal, voucherBal] = await Promise.all([
     opening ? openingNet(opening._id, ids) : 0,
-    vouchersNet(start, today, ids),
+    vouchersNet(start, asOf, ids),
   ]);
 
   return Number((openingBal + voucherBal).toFixed(2));
