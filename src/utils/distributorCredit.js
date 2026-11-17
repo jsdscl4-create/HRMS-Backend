@@ -7,6 +7,12 @@ const amountOf = (doc) => Number(doc?.Remaining) || 0;
 
 const invoiceDateOf = (doc) => doc?.InvoiceDate || null;
 
+// CreditLimit = "advance" → advance-only customer (no credit, only unused advance)
+const isAdvanceOnly = (dist) =>
+  String(dist?.CreditLimit ?? "")
+    .trim()
+    .toLowerCase() === "advance";
+
 /**
  * Pending exposure = distributor sale invoices Remaining (Posted)
  * Remaining $gt cast avoid (mongoose 9) — filter in memory
@@ -41,14 +47,30 @@ export const checkCreditLimit = async (
   orderDate = new Date(),
 ) => {
   newAmount = Number(newAmount) || 0;
-  const creditLimit = Number(dist?.CreditLimit) || 0;
-  const creditDays = Number(dist?.CreditDays) || 0;
+
+  if (!dist) {
+    return {
+      allowed: true,
+      reasons: [],
+      pending: 0,
+      daysUsed: 0,
+      creditLimit: 0,
+      creditDays: 0,
+      remainingLimit: 0,
+      agingRemaining: 0,
+      advance: 0,
+    };
+  }
+
+  const advanceOnly = isAdvanceOnly(dist);
+  const creditLimit = advanceOnly ? 0 : Number(dist.CreditLimit) || 0;
+  const creditDays = advanceOnly ? 0 : Number(dist.CreditDays) || 0;
 
   // Unused Advance voucher balance (ClientRef2 Advance) — not net ledger.
   // Net ledger stays +ve when pending invoices > advance, so ledger < 0 is wrong here.
-  const advance = Number(await loadPartyAdvanceBalance(dist?._id)) || 0;
+  const advance = Number(await loadPartyAdvanceBalance(dist._id)) || 0;
 
-  if (!dist || (!creditLimit && !creditDays && advance <= 0)) {
+  if (!advanceOnly && !creditLimit && !creditDays && advance <= 0) {
     return {
       allowed: true,
       reasons: [],
@@ -64,6 +86,28 @@ export const checkCreditLimit = async (
 
   const pendingDocs = await findPendingDocs(dist._id);
   const pending = pendingDocs.reduce((sum, doc) => sum + amountOf(doc), 0);
+
+  // Advance-only customer: no credit, order must be covered by unused advance
+  // (advance minus pending invoices). No days check.
+  if (advanceOnly) {
+    const available = Math.max(0, advance - pending);
+    const allowed = newAmount <= available;
+    return {
+      allowed,
+      reasons: allowed
+        ? []
+        : [
+          `Advance customer: order (${newAmount}) exceeds available advance (${available}) = advance (${advance}) - pending (${pending})`,
+        ],
+      pending,
+      daysUsed: 0,
+      creditLimit: 0,
+      creditDays: 0,
+      remainingLimit: available,
+      agingRemaining: 0,
+      advance,
+    };
+  }
 
   let daysUsed = 0;
   let oldest = null;

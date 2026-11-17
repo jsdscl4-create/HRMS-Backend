@@ -24,5 +24,8 @@ export const formatSmsPhone = (raw, countryCode) => {
     digits = `${cc}${digits}`;
   }
 
+  // E.164 is 11–15 digits. Shorter values are not a usable mobile.
+  if (digits.length < 11 || digits.length > 15) return "";
+
   return `+${digits}`;
 };

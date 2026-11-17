@@ -5,12 +5,14 @@ import Voucher from "../../../model/voucher.model.js";
 const accountSelect = "AccountCode AccountName Stage Type";
 const storeSelect = "code StoreName";
 const clientSelect = "code CutomerName";
+const distributorSelect = "DistrbutorSystemCode DistrbutorName";
 const vendorSelect = "code VendorName";
 
 const withDetails = (query) =>
   query
     .populate("VoucharData.Account", accountSelect)
     .populate("VoucharData.Client", clientSelect)
+    .populate("VoucharData.Distrbutor", distributorSelect)
     .populate("VoucharData.vendor", vendorSelect)
     .populate("VoucharData.store", storeSelect)
     .populate("createdBy", "firstname");
