@@ -154,6 +154,12 @@ export const postTransferInSchema = z
   })
   .strict();
 
+export const receiveTransferInSchema = z
+  .object({
+    transferInId: objectId("Transfer in id"),
+  })
+  .strict();
+
 export const updateTransferInSchema = z
   .object({
     transferInId: objectId("Transfer in id"),

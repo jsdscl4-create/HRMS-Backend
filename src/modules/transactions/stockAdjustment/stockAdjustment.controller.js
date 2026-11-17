@@ -3,6 +3,8 @@ import { labels } from "../../../labels/index.js";
 import { catchAsync } from "../../../utils/catchAsync.js";
 import { sendResponse } from "../../../utils/sendResponse.js";
 import {
+  bulkPostStockAdjustmentService,
+  bulkUnpostStockAdjustmentService,
   createStockAdjustmentService,
   deleteStockAdjustmentService,
   stockAdjustmentDetailService,
@@ -56,3 +58,25 @@ export const stockAdjustmentDetailController = catchAsync(async (req, res) => {
     data,
   });
 });
+
+export const bulkPostStockAdjustmentController = catchAsync(
+  async (req, res) => {
+    const data = await bulkPostStockAdjustmentService(req.body);
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.stockAdjustmentPostedSuccessfully,
+      data,
+    });
+  },
+);
+
+export const bulkUnpostStockAdjustmentController = catchAsync(
+  async (req, res) => {
+    const data = await bulkUnpostStockAdjustmentService(req.body);
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.stockAdjustmentUnpostedSuccessfully,
+      data,
+    });
+  },
+);

@@ -6,6 +6,7 @@ import {
   createTransferInController,
   deleteTransferInController,
   postTransferInController,
+  receiveTransferInController,
   transferInDetailController,
   transferInListController,
   updateTransferInController,
@@ -15,6 +16,7 @@ import {
   createTransferInSchema,
   deleteTransferInSchema,
   postTransferInSchema,
+  receiveTransferInSchema,
   updateTransferInSchema,
 } from "./transferIn.validation.js";
 
@@ -39,6 +41,13 @@ transferInRoutes.patch(
   authMiddleware,
   validationPipe(postTransferInSchema),
   postTransferInController,
+);
+
+transferInRoutes.patch(
+  "/receive",
+  authMiddleware,
+  validationPipe(receiveTransferInSchema),
+  receiveTransferInController,
 );
 
 transferInRoutes.patch(

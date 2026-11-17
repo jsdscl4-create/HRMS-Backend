@@ -243,6 +243,20 @@ export const bulkCreateTransferInService = async (data, userId) => {
   }
 };
 
+/** Mark Received — PostStatus true only (no voucher, no stock change). */
+export const receiveTransferInService = async (data) => {
+  const transfer = await transferInRepository.findById(data.transferInId);
+  if (!transfer) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferInNotFound);
+  }
+  if (isRcPosted(transfer.PostStatus)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.transferInAlreadyPosted);
+  }
+
+  await transferInRepository.updateById(transfer._id, { PostStatus: true });
+  return await transferInRepository.findDetailedById(transfer._id);
+};
+
 export const postTransferInService = async (data, userId) => {
   const transfer = await transferInRepository.findById(data.transferInId);
   if (!transfer) {

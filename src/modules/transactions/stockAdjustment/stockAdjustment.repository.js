@@ -53,6 +53,14 @@ export class StockAdjustmentRepository {
     return await withDetails(StockAdjustment.findById(_id)).lean();
   }
 
+  async findDetailedByIds(ids) {
+    const objectIds = toObjectIds(ids);
+    if (!objectIds?.length) return [];
+    return await withDetails(
+      StockAdjustment.find({ _id: { $in: objectIds } }).sort({ createdAt: -1 }),
+    ).lean();
+  }
+
   async findAll() {
     return await withDetails(
       StockAdjustment.find({}).sort({ createdAt: -1 }),
