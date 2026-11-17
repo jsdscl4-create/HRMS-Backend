@@ -254,6 +254,7 @@ export const apiPermissionMap = [
     ],
     null,
   ),
+  entry("/api/Sms", ["Sales Invoice Realize"], ["POST"]),
   entry(
     "/api/sales-invoice-return",
     [
@@ -489,7 +490,11 @@ export const apiPermissionMap = [
     null,
   ),
 
+  // Dashboard: no permission gate for now (auth still required).
+  // Re-enable leaf permissions later when Boss/Admin tree is finalized.
+
   // Reports — gate GET as well
+  entry("/api/reports/rc-report", ["RC Report"], null),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
