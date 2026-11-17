@@ -40,9 +40,67 @@ const purchaseReturnBoxExpr = lineBoxExpr(
   "$PurchaseReturnData.box",
 );
 const salesReturnBoxExpr = lineBoxExpr(
-  "$SalesReturnData.totalBox",
-  "$SalesReturnData.box",
+  "$_returnLines.totalBox",
+  "$_returnLines.box",
 );
+/** Old RC lines use product/totalBox. New lines use productId/box. */
+const rcProductExpr = { $ifNull: ["$RcData.product", "$RcData.productId"] };
+const rcBoxExpr = lineBoxExpr("$RcData.totalBox", "$RcData.box");
+
+/**
+ * YYYY-MM-DD, Date, or DD/MM/YYYY → YYYY-MM-DD.
+ * Transfer out 29 is stored as "17/11/2026", which sorts before every ISO date.
+ */
+const ymdFlexible = (path) => ({
+  $let: {
+    vars: {
+      raw: {
+        $trim: {
+          input: { $toString: { $ifNull: [path, ""] } },
+        },
+      },
+    },
+    in: {
+      $switch: {
+        branches: [
+          {
+            case: { $eq: [{ $type: path }, "date"] },
+            then: { $dateToString: { format: "%Y-%m-%d", date: path } },
+          },
+          {
+            case: {
+              $regexMatch: { input: "$$raw", regex: /^\d{4}-\d{2}-\d{2}/ },
+            },
+            then: { $substrCP: ["$$raw", 0, 10] },
+          },
+          {
+            case: {
+              $regexMatch: {
+                input: "$$raw",
+                regex: /^\d{1,2}\/\d{1,2}\/\d{4}/,
+              },
+            },
+            then: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: {
+                  $dateFromString: {
+                    dateString: "$$raw",
+                    format: "%d/%m/%Y",
+                    onError: null,
+                    onNull: null,
+                  },
+                },
+                onNull: "",
+              },
+            },
+          },
+        ],
+        default: { $substrCP: ["$$raw", 0, 10] },
+      },
+    },
+  },
+});
 
 /** Normalize date / ISO string → YYYY-MM-DD (old StockFlowReportControllar). */
 const ymd = (path) => ({
@@ -85,7 +143,7 @@ const storeMatch = (storeIds, field = "Store") => {
 };
 
 const isPostedOrTruthy = {
-  PostStatus: { $nin: [false, "false", "False", "FALSE"] },
+  PostStatus: { $in: [true, "true"] },
 };
 
 const emptyBuckets = () => ({
@@ -176,306 +234,282 @@ export const StockFlowRepository = {
     ] = await Promise.all([
       // Purchase — no PostStatus (same as old)
       agg(PurchaseInvoice, [
-          {
-            $match: {
-              PurchaseInvoiceDate: { $gte: preFrom, $lte: rangeEnd },
-              ...storeMatch(storeIds),
-            },
+        {
+          $match: {
+            PurchaseInvoiceDate: { $gte: preFrom, $lte: rangeEnd },
+            ...storeMatch(storeIds),
+            PostStatus: { $in: ["true", true,] },
           },
-          { $unwind: "$PurchaseData" },
-          {
-            $group: {
-              _id: "$PurchaseData.product",
-              pre: bucketSum(
-                "$PurchaseInvoiceDate",
-                toDouble("$PurchaseData.totalBox"),
-                preFrom,
-                preTo,
-              ),
-              open: bucketSum(
-                "$PurchaseInvoiceDate",
-                toDouble("$PurchaseData.totalBox"),
-                openFrom,
-                openTo,
-              ),
-              period: bucketSum(
-                "$PurchaseInvoiceDate",
-                toDouble("$PurchaseData.totalBox"),
-                periodFrom,
-                periodTo,
-              ),
-            },
+        },
+        { $unwind: "$PurchaseData" },
+        {
+          $group: {
+            _id: "$PurchaseData.product",
+            pre: bucketSum(
+              "$PurchaseInvoiceDate",
+              toDouble("$PurchaseData.totalBox"),
+              preFrom,
+              preTo,
+            ),
+            open: bucketSum(
+              "$PurchaseInvoiceDate",
+              toDouble("$PurchaseData.totalBox"),
+              openFrom,
+              openTo,
+            ),
+            period: bucketSum(
+              "$PurchaseInvoiceDate",
+              toDouble("$PurchaseData.totalBox"),
+              periodFrom,
+              periodTo,
+            ),
           },
-        ]),
+        },
+      ]),
 
       // RC — posted true only; date via $toDate then normalized
       agg(Rc, [
-          {
-            $match: {
-              $expr: {
-                $and: [
-                  { $gte: [{ $toDate: "$RcDate" }, new Date(preFrom)] },
-                  { $lte: [{ $toDate: "$RcDate" }, new Date(rangeEnd)] },
-                ],
-              },
-              PostStatus: { $in: ["true", true] },
-              ...storeMatch(storeIds),
+        {
+          $match: {
+            $expr: {
+              $and: [
+                { $gte: [{ $toDate: "$RcDate" }, new Date(preFrom)] },
+                { $lte: [{ $toDate: "$RcDate" }, new Date(rangeEnd)] },
+              ],
             },
+            PostStatus: { $in: ["true", true] },
+            ...storeMatch(storeIds),
           },
-          { $unwind: "$RcData" },
-          {
-            $addFields: {
-              _rcDate: {
-                $cond: [
-                  { $eq: [{ $type: "$RcDate" }, "string"] },
-                  "$RcDate",
-                  {
-                    $dateToString: {
-                      format: "%Y-%m-%d",
-                      date: { $toDate: "$RcDate" },
-                    },
+        },
+        { $unwind: "$RcData" },
+        {
+          $addFields: {
+            _rcDate: {
+              $cond: [
+                { $eq: [{ $type: "$RcDate" }, "string"] },
+                "$RcDate",
+                {
+                  $dateToString: {
+                    format: "%Y-%m-%d",
+                    date: { $toDate: "$RcDate" },
                   },
-                ],
-              },
+                },
+              ],
             },
           },
-          {
-            $group: {
-              _id: "$RcData.product",
-              pre: bucketSum(
-                "$_rcDate",
-                toDouble("$RcData.totalBox"),
-                preFrom,
-                preTo,
-              ),
-              open: bucketSum(
-                "$_rcDate",
-                toDouble("$RcData.totalBox"),
-                openFrom,
-                openTo,
-              ),
-              period: bucketSum(
-                "$_rcDate",
-                toDouble("$RcData.totalBox"),
-                periodFrom,
-                periodTo,
-              ),
-            },
+        },
+        {
+          $group: {
+            _id: rcProductExpr,
+            pre: bucketSum("$_rcDate", rcBoxExpr, preFrom, preTo),
+            open: bucketSum("$_rcDate", rcBoxExpr, openFrom, openTo),
+            period: bucketSum("$_rcDate", rcBoxExpr, periodFrom, periodTo),
           },
-        ]),
+        },
+      ]),
 
       // Sales — PostStatus true
       agg(SalesInvoice, [
-          {
-            $match: {
-              SalesInvoiceDate: { $gte: preFrom, $lte: rangeEnd },
-              ...storeMatch(storeIds),
-              PostStatus: true,
-            },
+        {
+          $match: {
+            SalesInvoiceDate: { $gte: preFrom, $lte: rangeEnd },
+            ...storeMatch(storeIds),
+            PostStatus: { $in: ["true", true,] },
           },
-          { $unwind: "$SalesData" },
-          {
-            $group: {
-              _id: "$SalesData.product",
-              pre: bucketSum(
-                "$SalesInvoiceDate",
-                toDouble("$SalesData.totalBox"),
-                preFrom,
-                preTo,
-              ),
-              open: bucketSum(
-                "$SalesInvoiceDate",
-                toDouble("$SalesData.totalBox"),
-                openFrom,
-                openTo,
-              ),
-              period: bucketSum(
-                "$SalesInvoiceDate",
-                toDouble("$SalesData.totalBox"),
-                periodFrom,
-                periodTo,
-              ),
-            },
+        },
+        { $unwind: "$SalesData" },
+        {
+          $group: {
+            _id: "$SalesData.product",
+            pre: bucketSum(
+              "$SalesInvoiceDate",
+              toDouble("$SalesData.totalBox"),
+              preFrom,
+              preTo,
+            ),
+            open: bucketSum(
+              "$SalesInvoiceDate",
+              toDouble("$SalesData.totalBox"),
+              openFrom,
+              openTo,
+            ),
+            period: bucketSum(
+              "$SalesInvoiceDate",
+              toDouble("$SalesData.totalBox"),
+              periodFrom,
+              periodTo,
+            ),
           },
-        ]),
+        },
+      ]),
 
       // DC — PostStatus !== "False"; DeliveredBox
       agg(OrderDc, [
-          {
-            $match: {
-              DCDate: { $gte: preFrom, $lte: rangeEnd },
-              ...storeMatch(storeIds),
-              PostStatus: { $ne: "False" },
-            },
+        {
+          $match: {
+            DCDate: { $gte: preFrom, $lte: rangeEnd },
+            ...storeMatch(storeIds),
+            PostStatus: { $ne: "False" },
           },
-          { $unwind: "$DCData" },
-          {
-            $group: {
-              _id: "$DCData.product",
-              pre: bucketSum(
-                "$DCDate",
-                toDouble("$DCData.DeliveredBox"),
-                preFrom,
-                preTo,
-              ),
-              open: bucketSum(
-                "$DCDate",
-                toDouble("$DCData.DeliveredBox"),
-                openFrom,
-                openTo,
-              ),
-              period: bucketSum(
-                "$DCDate",
-                toDouble("$DCData.DeliveredBox"),
-                periodFrom,
-                periodTo,
-              ),
-            },
+        },
+        { $unwind: "$DCData" },
+        {
+          $group: {
+            _id: "$DCData.product",
+            pre: bucketSum(
+              "$DCDate",
+              toDouble("$DCData.DeliveredBox"),
+              preFrom,
+              preTo,
+            ),
+            open: bucketSum(
+              "$DCDate",
+              toDouble("$DCData.DeliveredBox"),
+              openFrom,
+              openTo,
+            ),
+            period: bucketSum(
+              "$DCDate",
+              toDouble("$DCData.DeliveredBox"),
+              periodFrom,
+              periodTo,
+            ),
           },
-        ]),
+        },
+      ]),
 
-      // Sales Return — Fresh (Condition !== Damage); totalBox else box; ymd date
+      // Sales Return — Fresh; new lines are SalesData, old lines SalesReturnData
       agg(SalesInvoiceReturn, [
-          {
-            $match: {
-              ...storeMatch(storeIds),
-              ...isPostedOrTruthy,
-              Condition: { $ne: "Damage" },
+        {
+          $match: {
+            ...storeMatch(storeIds),
+            ...isPostedOrTruthy,
+            Condition: { $in: ["Fresh", "fresh"] },
+          },
+        },
+        {
+          $addFields: {
+            _srd: ymd("$SalesInvoiceReturnDate"),
+            _returnLines: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ["$SalesData", []] } }, 0] },
+                "$SalesData",
+                { $ifNull: ["$SalesReturnData", []] },
+              ],
             },
           },
-          { $addFields: { _srd: ymd("$SalesInvoiceReturnDate") } },
-          { $match: { _srd: { $gte: preFrom, $lte: rangeEnd } } },
-          { $unwind: "$SalesReturnData" },
-          {
-            $group: {
-              _id: "$SalesReturnData.product",
-              pre: bucketSum("$_srd", salesReturnBoxExpr, preFrom, preTo),
-              open: bucketSum("$_srd", salesReturnBoxExpr, openFrom, openTo),
-              period: bucketSum(
-                "$_srd",
-                salesReturnBoxExpr,
-                periodFrom,
-                periodTo,
-              ),
-            },
+        },
+        { $match: { _srd: { $gte: preFrom, $lte: rangeEnd } } },
+        { $unwind: "$_returnLines" },
+        {
+          $group: {
+            _id: "$_returnLines.product",
+            pre: bucketSum("$_srd", salesReturnBoxExpr, preFrom, preTo),
+            open: bucketSum("$_srd", salesReturnBoxExpr, openFrom, openTo),
+            period: bucketSum(
+              "$_srd",
+              salesReturnBoxExpr,
+              periodFrom,
+              periodTo,
+            ),
           },
-        ]),
+        },
+      ]),
 
       // Purchase Return — Fresh only; totalBox else box; ymd date
       agg(PurchaseReturn, [
-          {
-            $match: {
-              ...storeMatch(storeIds),
-              PostStatus: { $in: [true, "true", "True"] },
-            },
+        {
+          $match: {
+            ...storeMatch(storeIds),
+            PostStatus: { $in: [true, "true", "True"] },
           },
-          { $addFields: { _prd: ymd("$PurchaseReturnDate") } },
-          { $match: { _prd: { $gte: preFrom, $lte: rangeEnd } } },
-          { $unwind: "$PurchaseReturnData" },
-          { $match: { "PurchaseReturnData.Condition": "Fresh" } },
-          {
-            $group: {
-              _id: "$PurchaseReturnData.product",
-              pre: bucketSum("$_prd", purchaseReturnBoxExpr, preFrom, preTo),
-              open: bucketSum("$_prd", purchaseReturnBoxExpr, openFrom, openTo),
-              period: bucketSum(
-                "$_prd",
-                purchaseReturnBoxExpr,
-                periodFrom,
-                periodTo,
-              ),
-            },
+        },
+        { $addFields: { _prd: ymd("$PurchaseReturnDate") } },
+        { $match: { _prd: { $gte: preFrom, $lte: rangeEnd } } },
+        { $unwind: "$PurchaseReturnData" },
+        { $match: { "PurchaseReturnData.Condition": "Fresh" } },
+        {
+          $group: {
+            _id: "$PurchaseReturnData.product",
+            pre: bucketSum("$_prd", purchaseReturnBoxExpr, preFrom, preTo),
+            open: bucketSum("$_prd", purchaseReturnBoxExpr, openFrom, openTo),
+            period: bucketSum(
+              "$_prd",
+              purchaseReturnBoxExpr,
+              periodFrom,
+              periodTo,
+            ),
           },
-        ]),
+        },
+      ]),
 
-      // Transfer Out — StoreFrom
+      // Transfer Out — StoreFrom. Date may be YYYY-MM-DD or DD/MM/YYYY.
       agg(InventoryTransferOut, [
-          {
-            $match: {
-              TransferOutDate: { $gte: preFrom, $lte: rangeEnd },
-              ...storeMatch(storeIds, "StoreFrom"),
-              ...isPostedOrTruthy,
-            },
+        { $match: storeMatch(storeIds, "StoreFrom") },
+        { $addFields: { _toutDate: ymdFlexible("$TransferOutDate") } },
+        { $match: { _toutDate: { $gte: preFrom, $lte: rangeEnd } } },
+        { $unwind: "$TransferData" },
+        {
+          $group: {
+            _id: "$TransferData.product",
+            pre: bucketSum(
+              "$_toutDate",
+              toDouble("$TransferData.totalBox"),
+              preFrom,
+              preTo,
+            ),
+            open: bucketSum(
+              "$_toutDate",
+              toDouble("$TransferData.totalBox"),
+              openFrom,
+              openTo,
+            ),
+            period: bucketSum(
+              "$_toutDate",
+              toDouble("$TransferData.totalBox"),
+              periodFrom,
+              periodTo,
+            ),
           },
-          { $unwind: "$TransferData" },
-          {
-            $group: {
-              _id: "$TransferData.product",
-              pre: bucketSum(
-                "$TransferOutDate",
-                toDouble("$TransferData.totalBox"),
-                preFrom,
-                preTo,
-              ),
-              open: bucketSum(
-                "$TransferOutDate",
-                toDouble("$TransferData.totalBox"),
-                openFrom,
-                openTo,
-              ),
-              period: bucketSum(
-                "$TransferOutDate",
-                toDouble("$TransferData.totalBox"),
-                periodFrom,
-                periodTo,
-              ),
-            },
-          },
-        ]),
+        },
+      ]),
 
       // Transfer In — pre=Received; open/period=not-false; StoreTo
       agg(InventoryTransferIn, [
-          {
-            $match: {
-              TransferInDate: { $gte: preFrom, $lte: rangeEnd },
-              ...storeMatch(storeIds, "StoreTo"),
-            },
+        {
+          $match: {
+            TransferInDate: { $gte: preFrom, $lte: rangeEnd },
+            ...storeMatch(storeIds, "StoreTo"),
+            PostStatus: { $in: [true, "Received"] },
           },
-          { $unwind: "$TransferData" },
-          {
-            $group: {
-              _id: "$TransferData.product",
-              pre: {
-                $sum: {
-                  $cond: [
-                    {
-                      $and: [
-                        { $gte: ["$TransferInDate", preFrom] },
-                        { $lte: ["$TransferInDate", preTo] },
-                        { $eq: ["$PostStatus", "Received"] },
-                      ],
-                    },
-                    toDouble("$TransferData.totalBox"),
-                    0,
-                  ],
-                },
+        },
+        { $unwind: "$TransferData" },
+        {
+          $group: {
+            _id: "$TransferData.product",
+            pre: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $gte: ["$TransferInDate", preFrom] },
+                      { $lte: ["$TransferInDate", preTo] },
+                      { $eq: ["$PostStatus", "Received"] },
+                    ],
+                  },
+                  toDouble("$TransferData.totalBox"),
+                  0,
+                ],
               },
-              open: transferInOpenOk
-                ? {
-                    $sum: {
-                      $cond: [
-                        {
-                          $and: [
-                            { $gte: ["$TransferInDate", openFrom] },
-                            { $lte: ["$TransferInDate", openTo] },
-                            { $ne: ["$PostStatus", false] },
-                            { $ne: ["$PostStatus", "false"] },
-                            { $ne: ["$PostStatus", "False"] },
-                          ],
-                        },
-                        toDouble("$TransferData.totalBox"),
-                        0,
-                      ],
-                    },
-                  }
-                : { $sum: 0 },
-              period: {
+            },
+            open: transferInOpenOk
+              ? {
                 $sum: {
                   $cond: [
                     {
                       $and: [
-                        { $gte: ["$TransferInDate", periodFrom] },
-                        { $lte: ["$TransferInDate", periodTo] },
+                        { $gte: ["$TransferInDate", openFrom] },
+                        { $lte: ["$TransferInDate", openTo] },
                         { $ne: ["$PostStatus", false] },
                         { $ne: ["$PostStatus", "false"] },
                         { $ne: ["$PostStatus", "False"] },
@@ -485,106 +519,129 @@ export const StockFlowRepository = {
                     0,
                   ],
                 },
+              }
+              : { $sum: 0 },
+            period: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $gte: ["$TransferInDate", periodFrom] },
+                      { $lte: ["$TransferInDate", periodTo] },
+                      { $ne: ["$PostStatus", false] },
+                      { $ne: ["$PostStatus", "false"] },
+                      { $ne: ["$PostStatus", "False"] },
+                    ],
+                  },
+                  toDouble("$TransferData.totalBox"),
+                  0,
+                ],
               },
             },
           },
-        ]),
+        },
+      ]),
 
       // Replacement open/period — totalBoxesFrom / productFrom
       agg(StockReplacement, [
-          {
-            $match: {
-              ReplacementDate: { $gte: openFrom || periodFrom, $lte: rangeEnd },
-              ...storeMatch(storeIds),
-              PostStatus: true,
-            },
+        {
+          $match: {
+            ReplacementDate: { $gte: openFrom || periodFrom, $lte: rangeEnd },
+            ...storeMatch(storeIds),
+            PostStatus: true,
           },
-          { $unwind: "$ReplacementData" },
-          {
-            $group: {
-              _id: "$ReplacementData.productFrom",
-              open: bucketSum(
-                "$ReplacementDate",
-                toDouble("$ReplacementData.totalBoxesFrom"),
-                openFrom,
-                openTo,
-              ),
-              period: bucketSum(
-                "$ReplacementDate",
-                toDouble("$ReplacementData.totalBoxesFrom"),
-                periodFrom,
-                periodTo,
-              ),
-            },
+        },
+        { $unwind: "$ReplacementData" },
+        {
+          $group: {
+            _id: "$ReplacementData.productFrom",
+            open: bucketSum(
+              "$ReplacementDate",
+              toDouble("$ReplacementData.totalBoxesFrom"),
+              openFrom,
+              openTo,
+            ),
+            period: bucketSum(
+              "$ReplacementDate",
+              toDouble("$ReplacementData.totalBoxesFrom"),
+              periodFrom,
+              periodTo,
+            ),
           },
-        ]),
+        },
+      ]),
 
       // Replacement pre — totalBoxesTo
       agg(StockReplacement, [
-          {
-            $match: {
-              ReplacementDate: {
-                $gte: preFrom,
-                $lte: preTo || preFrom,
-              },
-              ...storeMatch(storeIds),
-              PostStatus: true,
+        {
+          $match: {
+            ReplacementDate: {
+              $gte: preFrom,
+              $lte: preTo || preFrom,
             },
+            ...storeMatch(storeIds),
+            PostStatus: true,
           },
-          { $unwind: "$ReplacementData" },
-          {
-            $group: {
-              _id: "$ReplacementData.productFrom",
-              pre: { $sum: toDouble("$ReplacementData.totalBoxesTo") },
-            },
+        },
+        { $unwind: "$ReplacementData" },
+        {
+          $group: {
+            _id: "$ReplacementData.productFrom",
+            pre: { $sum: toDouble("$ReplacementData.totalBoxesTo") },
           },
-        ]),
+        },
+      ]),
 
       // Adjustments — productName key; ymd; open+period less/add
       agg(StockAdjustment, [
-          {
-            $match: {
-              PostStatus: true,
-              ...storeMatch(storeIds),
-            },
+        {
+          $match: {
+            PostStatus: true,
+            ...storeMatch(storeIds),
           },
-          { $addFields: { _adjDate: ymd("$AdjustmentDate") } },
-          {
-            $match: {
-              _adjDate: { $gte: fyStart, $lte: rangeEnd },
-            },
+        },
+        { $addFields: { _adjDate: ymd("$AdjustmentDate") } },
+        {
+          $match: {
+            _adjDate: { $gte: fyStart, $lte: rangeEnd },
           },
-          { $unwind: "$AdjustmentData" },
-          {
-            $group: {
-              _id: "$AdjustmentData.productName",
-              openLess: bucketSum(
-                "$_adjDate",
-                toDouble("$AdjustmentData.lessBox"),
-                openFrom,
-                openTo,
-              ),
-              openAdd: bucketSum(
-                "$_adjDate",
-                toDouble("$AdjustmentData.addBox"),
-                openFrom,
-                openTo,
-              ),
-              periodLess: bucketSum(
-                "$_adjDate",
-                toDouble("$AdjustmentData.lessBox"),
-                periodFrom,
-                periodTo,
-              ),
-              periodAdd: bucketSum(
-                "$_adjDate",
-                toDouble("$AdjustmentData.addBox"),
-                periodFrom,
-                periodTo,
-              ),
+        },
+        { $unwind: "$AdjustmentData" },
+        {
+          $group: {
+            _id: {
+              $ifNull: [
+                "$AdjustmentData.product",
+                "$AdjustmentData.productName",
+              ],
             },
+            openLess: bucketSum(
+              "$_adjDate",
+              toDouble("$AdjustmentData.lessBox"),
+              openFrom,
+              openTo,
+            ),
+            openAdd: bucketSum(
+              "$_adjDate",
+              toDouble("$AdjustmentData.addBox"),
+              openFrom,
+              openTo,
+            ),
+            periodLess: bucketSum(
+              "$_adjDate",
+              toDouble("$AdjustmentData.lessBox"),
+              periodFrom,
+              periodTo,
+            ),
+            periodAdd: bucketSum(
+              "$_adjDate",
+              toDouble("$AdjustmentData.addBox"),
+              periodFrom,
+              periodTo,
+            ),
           },
-        ]),
+        },
+      ]),
     ]);
 
     return {

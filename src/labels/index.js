@@ -443,6 +443,7 @@ export const labels = {
   transferInUpdatedSuccessfully: "Transfer in updated successfully",
   transferInDeletedSuccessfully: "Transfer in deleted successfully",
   transferInPostedSuccessfully: "Transfer in posted successfully",
+  transferInReceivedSuccessfully: "Transfer in marked as received",
   transferInFetchedSuccessfully: "Transfer in fetched successfully",
   transferInAlreadyExists: "Transfer in already exists",
   transferInNotFound: "Transfer in not found",
@@ -478,6 +479,10 @@ export const labels = {
   stockAdjustmentNotFound: "Stock adjustment not found",
   stockAdjustmentCannotUpdatePosted: "Posted stock adjustment cannot be updated",
   stockAdjustmentCannotDeletePosted: "Posted stock adjustment cannot be deleted",
+  stockAdjustmentAlreadyPosted: "Stock adjustment is already posted",
+  stockAdjustmentNotPosted: "Stock adjustment is not posted",
+  stockAdjustmentPostedSuccessfully: "Stock adjustment posted successfully",
+  stockAdjustmentUnpostedSuccessfully: "Stock adjustment unposted successfully",
   stockAdjustmentStockNotFound:
     "Stock not found for this product at the given store and location",
 

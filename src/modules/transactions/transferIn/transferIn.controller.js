@@ -7,6 +7,7 @@ import {
   createTransferInService,
   deleteTransferInService,
   postTransferInService,
+  receiveTransferInService,
   transferInDetailService,
   transferInListService,
   updateTransferInService,
@@ -35,6 +36,15 @@ export const postTransferInController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.transferInPostedSuccessfully,
+    data,
+  });
+});
+
+export const receiveTransferInController = catchAsync(async (req, res) => {
+  const data = await receiveTransferInService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.transferInReceivedSuccessfully,
     data,
   });
 });

@@ -2,6 +2,8 @@ import { Router } from "express";
 import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
+  bulkPostStockAdjustmentController,
+  bulkUnpostStockAdjustmentController,
   createStockAdjustmentController,
   deleteStockAdjustmentController,
   stockAdjustmentDetailController,
@@ -9,6 +11,8 @@ import {
   updateStockAdjustmentController,
 } from "./stockAdjustment.controller.js";
 import {
+  bulkPostStockAdjustmentSchema,
+  bulkUnpostStockAdjustmentSchema,
   createStockAdjustmentSchema,
   deleteStockAdjustmentSchema,
   updateStockAdjustmentSchema,
@@ -28,6 +32,20 @@ stockAdjustmentRoutes.patch(
   authMiddleware,
   validationPipe(updateStockAdjustmentSchema),
   updateStockAdjustmentController,
+);
+
+stockAdjustmentRoutes.patch(
+  "/bulk-post",
+  authMiddleware,
+  validationPipe(bulkPostStockAdjustmentSchema),
+  bulkPostStockAdjustmentController,
+);
+
+stockAdjustmentRoutes.patch(
+  "/bulk-unpost",
+  authMiddleware,
+  validationPipe(bulkUnpostStockAdjustmentSchema),
+  bulkUnpostStockAdjustmentController,
 );
 
 stockAdjustmentRoutes.delete(

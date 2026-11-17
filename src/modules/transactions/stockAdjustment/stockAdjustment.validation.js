@@ -76,3 +76,23 @@ export const deleteStockAdjustmentSchema = z
     stockAdjustmentId: objectId("Stock adjustment id"),
   })
   .strict();
+
+export const bulkPostStockAdjustmentSchema = z
+  .object({
+    stockAdjustmentIds: z
+      .array(objectId("Stock adjustment id"), {
+        message: "stockAdjustmentIds is required!",
+      })
+      .min(1, "stockAdjustmentIds is required!"),
+  })
+  .strict();
+
+export const bulkUnpostStockAdjustmentSchema = z
+  .object({
+    stockAdjustmentIds: z
+      .array(objectId("Stock adjustment id"), {
+        message: "stockAdjustmentIds is required!",
+      })
+      .min(1, "stockAdjustmentIds is required!"),
+  })
+  .strict();
