@@ -56,9 +56,11 @@ export const sendSms = async ({ recipients, message }) => {
     const err = new Error(
       `TextBee SMS failed (${response.status}): ${text || response.statusText}`,
     );
-    err.code = "TEXTBEE_HTTP_ERROR";
     err.status = response.status;
     err.body = data;
+    err.code = [400, 401, 403, 404, 422].includes(response.status)
+      ? "TEXTBEE_UNRECOVERABLE"
+      : "TEXTBEE_HTTP_ERROR";
     throw err;
   }
 
