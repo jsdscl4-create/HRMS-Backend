@@ -3,11 +3,13 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { getNextCode } from "../../../utils/nextCode.js";
-import { isRcPosted } from "../../../utils/stock.js";
 import {
-  addStockForLines,
-  reduceStockForLines,
-} from "../../../utils/stockApply.js";
+  calcTotalBoxes,
+  hasValidPacking,
+  isRcPosted,
+  productRate,
+  weightedAvgRate,
+} from "../../../utils/stock.js";
 import { productIdFromRow } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { RcRepository } from "./rc.repository.js";
@@ -36,18 +38,114 @@ const loadProductMap = async (rows) => {
   return new Map(products.map((p) => [String(p._id), p]));
 };
 
-const applyRcStock = async (rows, Store, Location, productMap, session) => {
-  await addStockForLines(rows, productMap, { Store, Location }, {
+/** New lines are productId/ctn/box. Old lines are product/carton/totalBox with box 0. */
+const normalizeRcLine = (row) => {
+  const productId = productIdOf(row);
+  const ctn = Number(row?.ctn ?? row?.carton) || 0;
+  let box = Number(row?.box) || 0;
+  const totalBox = Number(row?.totalBox) || 0;
+  if (ctn === 0 && box === 0 && totalBox > 0) box = totalBox;
+  return { productId, product: productId, ctn, carton: ctn, box, totalBox };
+};
+
+const lineProduct = (row, productMap) => {
+  const line = normalizeRcLine(row);
+  const product = productMap.get(String(line.productId));
+  if (!product) {
+    throw new AppError(
+      HTTP_STATUS.NOT_FOUND,
+      `${labels.rcProductNotFound}: ${line.productId || "missing"}`,
+    );
+  }
+  if (!hasValidPacking(product)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
+    );
+  }
+  const { totalBoxes } = calcTotalBoxes(line, product);
+  if (totalBoxes <= 0) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `Invalid quantity for product ${product.ProductName}`,
+    );
+  }
+  return { product, totalBoxes };
+};
+
+const findRcStock = (product, Store, Location, session) =>
+  rcRepository.findStock(
+    {
+      Product: product._id,
+      ProductName: product.ProductName,
+      Store,
+      Location,
+    },
     session,
-    productIdFromRow: productIdOf,
-  });
+  );
+
+const applyRcStock = async (rows, Store, Location, productMap, session) => {
+  for (const row of rows) {
+    const { product, totalBoxes } = lineProduct(row, productMap);
+    const existing = await findRcStock(product, Store, Location, session);
+    const rate = productRate(product);
+
+    if (!existing) {
+      await rcRepository.createStock(
+        {
+          ProductName: String(product._id),
+          Product: product._id,
+          Store,
+          Location,
+          TotalQuantity: totalBoxes,
+          AvgRate: rate,
+          Amount: totalBoxes * rate,
+        },
+        session,
+      );
+      continue;
+    }
+
+    const oldQty = Number(existing.TotalQuantity) || 0;
+    const newQty = oldQty + totalBoxes;
+    const newAvg = weightedAvgRate(oldQty, existing.AvgRate, totalBoxes, rate);
+    await rcRepository.updateStockById(
+      existing._id,
+      {
+        TotalQuantity: newQty,
+        AvgRate: newAvg,
+        Amount: newQty * newAvg,
+        ProductName: existing.ProductName || String(product._id),
+      },
+      session,
+    );
+  }
 };
 
 const reverseRcStock = async (rows, Store, Location, productMap, session) => {
-  await reduceStockForLines(rows, productMap, { Store, Location }, {
-    session,
-    productIdFromRow: productIdOf,
-  });
+  for (const row of rows) {
+    const { product, totalBoxes } = lineProduct(row, productMap);
+    const existing = await findRcStock(product, Store, Location, session);
+    const available = Number(existing?.TotalQuantity) || 0;
+    if (!existing || available < totalBoxes) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.rcStockNotAvailable}: ${product.ProductName}. Required: ${totalBoxes} boxes, Available: ${available}`,
+      );
+    }
+    const newQty = available - totalBoxes;
+    const avgRate = Number(existing.AvgRate) || 0;
+    await rcRepository.updateStockById(
+      existing._id,
+      {
+        TotalQuantity: newQty,
+        AvgRate: newQty > 0 ? avgRate : 0,
+        Amount: newQty > 0 ? newQty * avgRate : 0,
+        ProductName: existing.ProductName || String(product._id),
+      },
+      session,
+    );
+  }
 };
 
 export const createRcService = async (data, userId) => {

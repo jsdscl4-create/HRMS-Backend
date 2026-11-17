@@ -44,12 +44,12 @@ const rcCodeVariants = (code) => {
   return [...variants];
 };
 
-const markRcAsInvoice = async (rcNumber, session) => {
+const setRcPostStatus = async (rcNumber, status, session) => {
   const codes = rcCodeVariants(rcNumber);
   if (!codes.length) return;
   const result = await Rc.collection.updateOne(
     { RcCode: { $in: codes } },
-    { $set: { PostStatus: "Invoice" } },
+    { $set: { PostStatus: status } },
     { session },
   );
   if (!result.matchedCount) {
@@ -108,10 +108,6 @@ export const createPurchaseInvoiceService = async (data, userId) => {
         session,
       );
 
-      if (rcNumber) {
-        await markRcAsInvoice(rcNumber, session);
-      }
-
       if (data.Type === "Invoice") {
         await applyInvoiceStock(
           data.PurchaseData,
@@ -155,7 +151,7 @@ export const updatePurchaseInvoiceService = async (data) => {
   if (
     fields.SalesFlowRef !== undefined &&
     String(fields.SalesFlowRef).trim() !==
-      String(existing.SalesFlowRef || "").trim()
+    String(existing.SalesFlowRef || "").trim()
   ) {
     await assertSalesFlowRefUnique(fields.SalesFlowRef, {
       excludeId: purchaseInvoiceId,
@@ -278,6 +274,11 @@ export const postPurchaseInvoiceService = async (data, userId) => {
         session,
       );
 
+      const rcNumber = String(invoice.RCNumber ?? "").trim();
+      if (rcNumber) {
+        await setRcPostStatus(rcNumber, "Invoice", session);
+      }
+
       await purchaseInvoiceRepository.updateById(
         invoice._id,
         {
@@ -350,6 +351,11 @@ export const unpostPurchaseInvoiceService = async (data) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      const rcNumber = String(invoice.RCNumber ?? "").trim();
+      if (rcNumber) {
+        await setRcPostStatus(rcNumber, true, session);
+      }
+
       await purchaseInvoiceRepository.deleteVoucherByNumber(
         VoucherNumber,
         session,
