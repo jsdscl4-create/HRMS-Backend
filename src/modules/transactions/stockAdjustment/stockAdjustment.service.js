@@ -313,3 +313,49 @@ export const stockAdjustmentDetailService = async (stockAdjustmentId) => {
   }
   return doc;
 };
+
+/** Post — PostStatus true only (add/less both; no voucher). */
+export const bulkPostStockAdjustmentService = async (data) => {
+  const ids = [];
+  for (const stockAdjustmentId of data.stockAdjustmentIds) {
+    const existing =
+      await stockAdjustmentRepository.findById(stockAdjustmentId);
+    if (!existing) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.stockAdjustmentNotFound);
+    }
+    if (isRcPosted(existing.PostStatus)) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.stockAdjustmentAlreadyPosted,
+      );
+    }
+    await stockAdjustmentRepository.updateById(stockAdjustmentId, {
+      PostStatus: true,
+    });
+    ids.push(stockAdjustmentId);
+  }
+  return await stockAdjustmentRepository.findDetailedByIds(ids);
+};
+
+/** Unpost — PostStatus false only (no voucher). */
+export const bulkUnpostStockAdjustmentService = async (data) => {
+  const ids = [];
+  for (const stockAdjustmentId of data.stockAdjustmentIds) {
+    const existing =
+      await stockAdjustmentRepository.findById(stockAdjustmentId);
+    if (!existing) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.stockAdjustmentNotFound);
+    }
+    if (!isRcPosted(existing.PostStatus)) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.stockAdjustmentNotPosted,
+      );
+    }
+    await stockAdjustmentRepository.updateById(stockAdjustmentId, {
+      PostStatus: false,
+    });
+    ids.push(stockAdjustmentId);
+  }
+  return await stockAdjustmentRepository.findDetailedByIds(ids);
+};

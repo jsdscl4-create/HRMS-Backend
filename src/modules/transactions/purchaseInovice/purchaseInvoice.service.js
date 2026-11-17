@@ -9,6 +9,7 @@ import { addStockForLines } from "../../../utils/stockApply.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
+import { Rc } from "../rc/rc.model.js";
 import { PurchaseInvoiceRepository } from "./purchaseInvoice.repository.js";
 
 const purchaseInvoiceRepository = new PurchaseInvoiceRepository();
@@ -27,6 +28,33 @@ const applyInvoiceStock = async (rows, Store, Location, productMap, session) => 
     session,
     productIdFromRow: productIdOf,
   });
+};
+
+/** Dropdown sends 000123; some RC docs store 123. */
+const rcCodeVariants = (code) => {
+  const text = String(code ?? "").trim();
+  if (!text) return [];
+  const digits = text.replace(/\D/g, "");
+  const variants = new Set([text]);
+  if (digits) {
+    variants.add(digits);
+    variants.add(digits.replace(/^0+/, "") || "0");
+    variants.add(digits.padStart(6, "0"));
+  }
+  return [...variants];
+};
+
+const setRcPostStatus = async (rcNumber, status, session) => {
+  const codes = rcCodeVariants(rcNumber);
+  if (!codes.length) return;
+  const result = await Rc.collection.updateOne(
+    { RcCode: { $in: codes } },
+    { $set: { PostStatus: status } },
+    { session },
+  );
+  if (!result.matchedCount) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
+  }
 };
 
 export const createPurchaseInvoiceService = async (data, userId) => {
@@ -123,7 +151,7 @@ export const updatePurchaseInvoiceService = async (data) => {
   if (
     fields.SalesFlowRef !== undefined &&
     String(fields.SalesFlowRef).trim() !==
-      String(existing.SalesFlowRef || "").trim()
+    String(existing.SalesFlowRef || "").trim()
   ) {
     await assertSalesFlowRefUnique(fields.SalesFlowRef, {
       excludeId: purchaseInvoiceId,
@@ -246,6 +274,11 @@ export const postPurchaseInvoiceService = async (data, userId) => {
         session,
       );
 
+      const rcNumber = String(invoice.RCNumber ?? "").trim();
+      if (rcNumber) {
+        await setRcPostStatus(rcNumber, "Invoice", session);
+      }
+
       await purchaseInvoiceRepository.updateById(
         invoice._id,
         {
@@ -318,6 +351,11 @@ export const unpostPurchaseInvoiceService = async (data) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      const rcNumber = String(invoice.RCNumber ?? "").trim();
+      if (rcNumber) {
+        await setRcPostStatus(rcNumber, true, session);
+      }
+
       await purchaseInvoiceRepository.deleteVoucherByNumber(
         VoucherNumber,
         session,
