@@ -710,6 +710,14 @@ export const labels = {
   clientAgingLedger: "Client Aging Ledger",
   clientAgingLedgerFetchedSuccessfully:
     "Client aging ledger fetched successfully",
+  sundryDebtorBalance: "Sundry Debtor Balance",
+  sundryDebtorBalanceFetchedSuccessfully:
+    "Sundry debtor balance fetched successfully",
+  orderBookerAchievement: "Order Booker Achievement",
+  orderBookerAchievementReportTitle:
+    "Order Booker Achievement Report (With Order & DC)",
+  orderBookerAchievementFetchedSuccessfully:
+    "Order booker achievement fetched successfully",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:

@@ -4,6 +4,7 @@ import dailySalesReportRoutes from "./dailySalesReport/dailySalesReport.route.js
 import invoiceAgingRoutes from "./invoiceAging/invoiceAging.route.js";
 import invoicePaymentAgingRoutes from "./invoicePaymentAging/invoicePaymentAging.route.js";
 import saleInvoiceSummaryRoutes from "./saleInvoiceSummary/saleInvoiceSummary.route.js";
+import orderBookerAchievementRoutes from "./orderBookerAchievement/orderBookerAchievement.route.js";
 import salesDumpRoutes from "./salesDump/salesDump.route.js";
 import salesDumpWithCostRoutes from "./salesDumpWithCost/salesDumpWithCost.route.js";
 
@@ -16,5 +17,6 @@ salesReportsRoutes.use("/invoice-payment-aging", invoicePaymentAgingRoutes);
 salesReportsRoutes.use("/daily-sales", dailySalesRoutes);
 salesReportsRoutes.use("/sales-dump", salesDumpRoutes);
 salesReportsRoutes.use("/sales-dump-with-cost", salesDumpWithCostRoutes);
+salesReportsRoutes.use("/order-booker-achievement", orderBookerAchievementRoutes);
 
 export default salesReportsRoutes;

@@ -491,6 +491,26 @@ export const apiPermissionMap = [
 
   // Reports — gate GET as well
   entry("/api/reports/rc-report", ["RC Report"], null),
+  entry(
+    "/api/reports/sundry-debtor-balance",
+    ["Sundry Debtor Balance"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/sundry-debtor-balance",
+    ["Sundry Debtor Balance"],
+    null,
+  ),
+  entry(
+    "/api/reports/order-booker-achievement",
+    ["Order Booker Achievement"],
+    null,
+  ),
+  entry(
+    "/api/reports/sales-reports/order-booker-achievement",
+    ["Order Booker Achievement"],
+    null,
+  ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
@@ -524,7 +544,7 @@ export const apiPermissionMap = [
       "Booker Wise Ledger",
       "Booker Attendance",
       "Booker Wise AttendanceReport",
-      "Booker Wise Invoice",
+      "Order Booker Wise Invoice",
       "Payment Realize Report",
       "Transporter Ledger",
       "Period Activity Report",
