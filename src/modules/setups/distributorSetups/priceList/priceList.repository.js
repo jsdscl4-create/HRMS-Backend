@@ -7,6 +7,30 @@ const objectIdHex = /^[a-fA-F0-9]{24}$/;
 
 const lineProductId = (row) => idOf(row?.Product ?? row?.product);
 
+const isPopulatedProduct = (product) =>
+  Boolean(
+    product &&
+      typeof product === "object" &&
+      (product.ProductName != null ||
+        product.code != null ||
+        product.CodeRef != null),
+  );
+
+const rowNeedsProductHydrate = (row) => {
+  const product = row?.Product ?? row?.product;
+  if (!product) return false;
+  return !isPopulatedProduct(product);
+};
+
+const numExpr = (field) => ({
+  $convert: {
+    input: `$$line.${field}`,
+    to: "double",
+    onError: 0,
+    onNull: 0,
+  },
+});
+
 const hydrateProducts = async (records) => {
   const list = (Array.isArray(records) ? records : [records]).filter(Boolean);
   const ids = [
@@ -22,7 +46,9 @@ const hydrateProducts = async (records) => {
 
   const products = await Sku.find({
     _id: objectIdIn(ids) ?? undefined,
-  }).lean();
+  })
+    .select("ProductName code CodeRef")
+    .lean();
   const productMap = new Map(products.map((doc) => [String(doc._id), doc]));
 
   const attach = (record) => ({
@@ -65,7 +91,9 @@ export class PriceListRepository {
     const record = await withCreator(
       PriceList.findOne({ _id: id, ...notDeleted }),
     ).lean();
-    return await hydrateProducts(record);
+    if (!record) return null;
+    const needsHydrate = (record.PriceListData || []).some(rowNeedsProductHydrate);
+    return needsHydrate ? await hydrateProducts(record) : record;
   }
 
   async findDetailedByIds(ids) {
@@ -74,7 +102,10 @@ export class PriceListRepository {
     const records = await withCreator(
       PriceList.find({ _id: objectIds, ...notDeleted }).sort({ createdAt: -1 }),
     ).lean();
-    return await hydrateProducts(records);
+    const needsHydrate = records.some((record) =>
+      (record.PriceListData || []).some(rowNeedsProductHydrate),
+    );
+    return needsHydrate ? await hydrateProducts(records) : records;
   }
 
   async findLastNumber() {
@@ -106,12 +137,95 @@ export class PriceListRepository {
   }
 
   /**
-   * Full lists without hydrating every SKU document.
-   * Product populate keeps ProductName only (idOf still works).
+   * List/scheme table summary — never ships PriceListData lines.
    */
   async findAll() {
-    return await withCreator(
-      PriceList.find(notDeleted).sort({ createdAt: -1 }),
-    ).lean();
+    return await PriceList.aggregate([
+      { $match: { softDelete: { $ne: true } } },
+      { $sort: { createdAt: -1 } },
+      {
+        $project: {
+          PriceListNumber: 1,
+          PriceListDate: 1,
+          PriceListName: 1,
+          PriceListStatus: 1,
+          SchemeDateFrom: 1,
+          SchemeDateTo: 1,
+          createdAt: 1,
+          NoOfProducts: { $size: { $ifNull: ["$PriceListData", []] } },
+          ClaimableSchemeTotal: {
+            $sum: {
+              $map: {
+                input: { $ifNull: ["$PriceListData", []] },
+                as: "line",
+                in: numExpr("ClaimableScheme"),
+              },
+            },
+          },
+          UnclaimableSchemeTotal: {
+            $sum: {
+              $map: {
+                input: { $ifNull: ["$PriceListData", []] },
+                as: "line",
+                in: numExpr("UnclaimableScheme"),
+              },
+            },
+          },
+          SchemesCount: {
+            $size: {
+              $filter: {
+                input: { $ifNull: ["$PriceListData", []] },
+                as: "line",
+                cond: {
+                  $or: [
+                    { $gt: [numExpr("ClaimableScheme"), 0] },
+                    { $gt: [numExpr("UnclaimableScheme"), 0] },
+                    { $gt: [numExpr("Scheme"), 0] },
+                    {
+                      $gt: [
+                        {
+                          $strLenCP: {
+                            $trim: {
+                              input: {
+                                $toString: {
+                                  $ifNull: ["$$line.SchemeStartDate", ""],
+                                },
+                              },
+                            },
+                          },
+                        },
+                        0,
+                      ],
+                    },
+                    {
+                      $gt: [
+                        {
+                          $strLenCP: {
+                            $trim: {
+                              input: {
+                                $toString: {
+                                  $ifNull: ["$$line.SchemeEndDate", ""],
+                                },
+                              },
+                            },
+                          },
+                        },
+                        0,
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          FirstSchemeStartDate: {
+            $arrayElemAt: ["$PriceListData.SchemeStartDate", 0],
+          },
+          FirstSchemeEndDate: {
+            $arrayElemAt: ["$PriceListData.SchemeEndDate", 0],
+          },
+        },
+      },
+    ]);
   }
 }
