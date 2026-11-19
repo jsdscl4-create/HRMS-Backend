@@ -1515,7 +1515,7 @@ export const permissionLeaves = [
     "label": "Knockoff Report"
   },
   {
-    "id": "SundryDebtorBalanc",
+    "id": "SundryDebtorBalance",
     "label": "Sundry Debtor Balance"
   },
   {
@@ -1535,8 +1535,8 @@ export const permissionLeaves = [
     "label": "Booker Wise AttendanceReport"
   },
   {
-    "id": "BookerWiseInvoice",
-    "label": "Booker Wise Invoice"
+    "id": "OrderBookerWiseInvoice",
+    "label": "Order Booker Wise Invoice"
   },
   {
     "id": "PaymentRealizeReport",

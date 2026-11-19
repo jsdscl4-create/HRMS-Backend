@@ -52,12 +52,13 @@ export const loadUserAccess = async (userId) => {
       ChartOfAccounts: [],
       permissionsAssigned: false,
       isSuperAdmin: false,
+      isBoss: false,
     };
   }
 
   const [user, role] = await Promise.all([
     UserModel.findById(userId)
-      .select("userType ChartOfAccounts permissionsAssigned softDelete Roles")
+      .select("userType isBoss ChartOfAccounts permissionsAssigned softDelete Roles")
       .lean(),
     Role.findOne({ userId }).select("permissions").lean(),
   ]);
@@ -70,6 +71,7 @@ export const loadUserAccess = async (userId) => {
       ChartOfAccounts: [],
       permissionsAssigned: false,
       isSuperAdmin: false,
+      isBoss: false,
     };
   }
 
@@ -85,6 +87,7 @@ export const loadUserAccess = async (userId) => {
     ChartOfAccounts: idsOf(user.ChartOfAccounts),
     permissionsAssigned: Boolean(user.permissionsAssigned),
     isSuperAdmin: userType === SUPER_ADMIN_USER_TYPE,
+    isBoss: user.isBoss === true || String(userType).toLowerCase() === "boss",
   };
 };
 
