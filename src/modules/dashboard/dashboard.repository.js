@@ -175,3 +175,6 @@ export class DashboardRepository {
     return this.findLatestInvestmentReport(reportDate);
   }
 }
+
+export const dashboardRepository = new DashboardRepository();
+
