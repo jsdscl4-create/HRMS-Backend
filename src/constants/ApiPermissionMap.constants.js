@@ -511,6 +511,26 @@ export const apiPermissionMap = [
     ["Order Booker Achievement"],
     null,
   ),
+  entry(
+    "/api/reports/payment-realize",
+    ["Payment Realize Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/payment-realize",
+    ["Payment Realize Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/booker-wise-ledger",
+    ["Booker Wise Ledger"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/booker-wise-ledger",
+    ["Booker Wise Ledger"],
+    null,
+  ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),

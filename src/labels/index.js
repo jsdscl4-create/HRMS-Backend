@@ -718,6 +718,15 @@ export const labels = {
     "Order Booker Achievement Report (With Order & DC)",
   orderBookerAchievementFetchedSuccessfully:
     "Order booker achievement fetched successfully",
+  paymentRealizeReport: "Payment Realize Report",
+  paymentRealizeFetchedSuccessfully:
+    "Payment realize report fetched successfully",
+  paymentRealizeLookupsFetchedSuccessfully:
+    "Payment realize lookups fetched successfully",
+  bookerWiseLedger: "Booker Wise Ledger",
+  bookerWiseLedgerFetchedSuccessfully:
+    "Booker wise ledger fetched successfully",
+  orderBookerNotFound: "Order booker not found",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:
