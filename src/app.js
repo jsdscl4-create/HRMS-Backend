@@ -207,6 +207,7 @@ app.use("/api/distributor-sale-invoice", distributorSaleInvoiceRoutes);
 app.use("/api/Sms", smsRoutes);
 app.use("/api/reports", reportsRoutes);
 app.use("/api/Dashboard", dashboardRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

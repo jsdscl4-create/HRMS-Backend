@@ -17,7 +17,6 @@ const dashboardRoutes = Router();
 
 dashboardRoutes.get("/BankBalances", authMiddleware, bankBalancesController);
 dashboardRoutes.get("/Summary", authMiddleware, dashboardSummaryController);
-
 dashboardRoutes.get(
   "/InvestmentReport/latest",
   authMiddleware,
