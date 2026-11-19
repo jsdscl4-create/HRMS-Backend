@@ -1,9 +1,8 @@
 import { AppError } from "../../../../errors/AppError.js";
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { labels } from "../../../../labels/index.js";
-import { addDays, fyJuly1FromDay } from "../../../../utils/date.js";
 import { asNum, round2 } from "../../../../utils/number.js";
-import { idOf, productIdOf } from "../../../../utils/objectId.js";
+import { idOf } from "../../../../utils/objectId.js";
 import { sumStockFlowTotals } from "../../../../utils/stockFlow.js";
 import { StockFlowRepository as repo } from "./stockFlow.repository.js";
 
@@ -23,393 +22,414 @@ const pack = (value) => {
   return Number.isFinite(n) && n > 0 ? n : 1;
 };
 
-const normalizeStores = (body) => {
-  if (Array.isArray(body.stores) && body.stores.length) {
-    return [...new Set(body.stores.map(String))];
-  }
-  if (body.store) return [String(body.store)];
-  return [];
+const fyStartFromDate = (dateStr) => {
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return null;
+  const year = d.getFullYear();
+  const month = d.getMonth() + 1;
+  return month >= 7 ? `${year}-07-01` : `${year - 1}-07-01`;
 };
 
-/** Old opening lines: filter by Store only when Store is set. */
-const openingLinesForStores = (openingDoc, stores) => {
-  const lines = openingDoc?.InvoetoryData || [];
-  const storeSet = new Set((stores || []).map(String).filter(Boolean));
-  if (!storeSet.size) return lines;
-  return lines.filter((line) => {
-    const lineStore = idOf(line?.Store);
-    if (!lineStore) return true;
-    return storeSet.has(lineStore);
-  });
+const dayBefore = (dateStr) => {
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().split("T")[0];
 };
+
+const rowKey = (storeId, productId) =>
+  `${String(storeId || "")}::${String(productId || "")}`;
+
+const emptyBucket = (storeId, productId) => ({
+  storeId: String(storeId || ""),
+  productId: String(productId || ""),
+  openingQty: 0,
+  rcThroughStart: 0,
+  rcPeriod: 0,
+  purchasePeriod: 0,
+  dcThroughStart: 0,
+  dcPeriod: 0,
+  sretThroughStart: 0,
+  sretPeriod: 0,
+  pretThroughStart: 0,
+  pretPeriod: 0,
+  adjLessThroughStart: 0,
+  adjAddThroughStart: 0,
+  adjLessPeriod: 0,
+  adjAddPeriod: 0,
+});
 
 /**
- * Same windows + math as JS-ERP getStockFlowReport (fast single-pass buckets).
+ * Stock Flow — store × product grain.
+ * Formula: Opening + RC + SaleReturn − DC − PurchaseReturn + AdjustIn − AdjustOut = Closing
+ * Purchase Box is display-only and never enters opening/closing.
  */
-export const stockFlowReportService = async (body) => {
+export const stockFlowReportService = async (filters) => {
   const t0 = Date.now();
-  const { dateFrom, dateTo, location, qtyType } = body;
-  const stores = normalizeStores(body);
+  const { startDate, endDate, storeIds = [], damage = "Fresh" } = filters || {};
 
-  if (!stores.length) {
-    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.storeNotFound);
+  if (!startDate || !endDate) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.stockFlowDatesRequired,
+    );
   }
 
-  const fyStart = fyJuly1FromDay(dateFrom);
-  const dayBeforeFy = addDays(fyStart, -1);
-  const dayBeforeStart = addDays(dateFrom, -1);
-  const hasOpeningWindow = Boolean(
-    dayBeforeStart && dayBeforeStart >= fyStart,
-  );
+  const fyStart = fyStartFromDate(startDate);
+  if (!fyStart) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.stockFlowInvalidStartDate);
+  }
 
-  const [locationDoc, storeDocs, openingDoc] = await Promise.all([
-    repo.findLocationById(location),
-    repo.findStoresByIds(stores),
-    repo.findOpeningInventoryForDate(fyStart),
+  const dayBeforeStart = dayBefore(startDate);
+  const hasOpeningWindow = Boolean(dayBeforeStart && dayBeforeStart >= fyStart);
+
+  const openingDoc = await repo.findOpeningForFy(fyStart);
+  const preFrom = openingDoc?.DateStart || fyStart;
+  const openingLines = Array.isArray(openingDoc?.InvoetoryData)
+    ? openingDoc.InvoetoryData
+    : [];
+
+  const periodFrom = startDate;
+  const periodTo = endDate;
+  const rangeEnd = endDate;
+  const throughStartFrom = preFrom;
+  const throughStartTo = hasOpeningWindow
+    ? dayBeforeStart
+    : dayBefore(fyStart);
+
+  const [buckets, products, stores] = await Promise.all([
+    repo.loadBuckets({
+      storeIds,
+      preFrom,
+      rangeEnd,
+      throughStartFrom,
+      throughStartTo,
+      periodFrom,
+      periodTo,
+      damage,
+    }),
+    repo.findProducts(),
+    repo.findStoresByIds(storeIds),
   ]);
 
-  if (!locationDoc) {
-    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.locationNotFound);
-  }
-  if (!storeDocs.length) {
-    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.storeNotFound);
-  }
+  const productMap = new Map(products.map((p) => [String(p._id), p]));
+  const storeMap = new Map(stores.map((s) => [String(s._id), s]));
+  const byKey = new Map();
+  const storeIdSet = new Set(storeIds.map(String));
 
-  const foundIds = new Set(storeDocs.map((doc) => String(doc._id)));
-  const missing = stores.filter((id) => !foundIds.has(String(id)));
-  if (missing.length) {
-    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.storeNotFound);
-  }
-
-  const preFrom = openingDoc?.DateStart || fyStart;
-  const preTo = dayBeforeFy;
-  const openFrom = fyStart;
-  const openTo = hasOpeningWindow ? dayBeforeStart : null;
-  const periodFrom = dateFrom;
-  const periodTo = dateTo;
-  const rangeEnd = dateTo;
-
-  const buckets = await repo.loadStockFlowBuckets({
-    stores,
-    preFrom,
-    preTo,
-    openFrom,
-    openTo,
-    periodFrom,
-    periodTo,
-    rangeEnd,
-    fyStart,
-  });
-
-  const byProduct = new Map();
-
-  const ensure = (key, productId) => {
-    if (!byProduct.has(key)) {
-      byProduct.set(key, {
-        productId,
-        pre: {},
-        open: {},
-        period: {},
-        adj: {},
-        openingQty: 0,
-      });
-    }
-    return byProduct.get(key);
+  const ensure = (storeId, productId) => {
+    const sid = String(storeId || "");
+    const pid = String(productId || "");
+    if (!sid || !pid || pid === "null" || pid === "undefined") return null;
+    const key = rowKey(sid, pid);
+    if (!byKey.has(key)) byKey.set(key, emptyBucket(sid, pid));
+    return byKey.get(key);
   };
 
-  // Year opening qty (store filter only — same as old)
-  for (const line of openingLinesForStores(openingDoc, stores)) {
-    const productId = line?.product;
-    if (productId == null) continue;
-    const key = String(productId);
-    ensure(key, productId).openingQty += q(line.opneingQty);
+  for (const line of openingLines) {
+    const productId = idOf(line?.product) || String(line?.product || "");
+    const sid = idOf(line?.Store) || String(line?.Store || "");
+    if (!productId || !sid) continue;
+    if (storeIds.length && !storeIds.includes(sid)) continue;
+    storeIdSet.add(sid);
+    const b = ensure(sid, productId);
+    if (b) b.openingQty += q(line.opneingQty);
   }
 
-  const applyBuckets = (rows, names) => {
-    for (const row of rows || []) {
-      if (row._id == null || row._id === "") continue;
-      const key = String(row._id);
-      const b = ensure(key, row._id);
-      if (row.pre) b.pre[names.pre] = (b.pre[names.pre] || 0) + q(row.pre);
-      if (row.open) b.open[names.open] = (b.open[names.open] || 0) + q(row.open);
-      if (row.period) {
-        b.period[names.period] = (b.period[names.period] || 0) + q(row.period);
-      }
-    }
-  };
+  for (const row of buckets.rc || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.rcThroughStart += q(row.throughStart);
+    b.rcPeriod += q(row.period);
+  }
 
-  applyBuckets(buckets.purchase, {
-    pre: "purchase",
-    open: "purchase",
-    period: "purchase",
-  });
-  applyBuckets(buckets.rc, { pre: "rc", open: "rc", period: "rc" });
-  applyBuckets(buckets.sale, { pre: "sale", open: "sale", period: "sale" });
-  applyBuckets(buckets.dc, { pre: "dc", open: "dc", period: "dc" });
-  applyBuckets(buckets.salesReturn, {
-    pre: "sret",
-    open: "sret",
-    period: "sret",
-  });
-  applyBuckets(buckets.purchaseReturn, {
-    pre: "pret",
-    open: "pret",
-    period: "pret",
-  });
-  applyBuckets(buckets.transferOut, {
-    pre: "tout",
-    open: "tout",
-    period: "tout",
-  });
-  applyBuckets(buckets.transferIn, {
-    pre: "tin",
-    open: "tin",
-    period: "tin",
-  });
-  applyBuckets(buckets.replacementFrom, {
-    pre: "repl",
-    open: "repl",
-    period: "repl",
-  });
+  for (const row of buckets.purchase || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.purchasePeriod += q(row.period);
+  }
 
-  for (const row of buckets.replacementBefore || []) {
-    if (row._id == null) continue;
-    const key = String(row._id);
-    const b = ensure(key, row._id);
-    b.pre.replTo = (b.pre.replTo || 0) + q(row.pre);
+  for (const row of buckets.dc || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.dcThroughStart += q(row.throughStart);
+    b.dcPeriod += q(row.period);
+  }
+
+  for (const row of buckets.salesReturn || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.sretThroughStart += q(row.throughStart);
+    b.sretPeriod += q(row.period);
+  }
+
+  for (const row of buckets.purchaseReturn || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.pretThroughStart += q(row.throughStart);
+    b.pretPeriod += q(row.period);
   }
 
   for (const row of buckets.adjustment || []) {
-    if (row._id == null) continue;
-    const key = String(row._id);
-    const b = ensure(key, row._id);
-    b.adj.less = (b.adj.less || 0) + q(row.periodLess);
-    b.adj.add = (b.adj.add || 0) + q(row.periodAdd);
-    b.adj.openLess = (b.adj.openLess || 0) + q(row.openLess);
-    b.adj.openAdd = (b.adj.openAdd || 0) + q(row.openAdd);
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.adjLessThroughStart += q(row.throughStartLess);
+    b.adjAddThroughStart += q(row.throughStartAdd);
+    b.adjLessPeriod += q(row.periodLess);
+    b.adjAddPeriod += q(row.periodAdd);
   }
 
-  const productIds = [...byProduct.keys()].map(productIdOf).filter(Boolean);
-  const skus = await repo.findSkusByIds(productIds);
-  const productMap = new Map(skus.map((sku) => [String(sku._id), sku]));
+  const missingStoreIds = [...storeIdSet].filter((id) => !storeMap.has(id));
+  if (missingStoreIds.length) {
+    const extra = await repo.findStoresByIds(missingStoreIds);
+    for (const s of extra) storeMap.set(String(s._id), s);
+  }
 
   const rows = [];
-  for (const [key, b] of byProduct) {
-    const product = productMap.get(key);
-    const pcs = product?.PcsinBox || 1;
+  for (const b of byKey.values()) {
+    const product = productMap.get(String(b.productId));
+    if (!product) continue;
+
+    const store = storeMap.get(String(b.storeId));
+    const storeName = store?.StoreName || String(b.storeId);
+    const pcs = asNum(product?.PcsinBox) || 1;
     const boxInCarton = pack(product?.BoxinCarton);
-    const pcsForUnit = asNum(product?.PcsinBox) || 0;
 
-    const prePurchase = b.pre.purchase || 0;
-    const preRc = b.pre.rc || 0;
-    const preTin = b.pre.tin || 0;
-    const preSret = b.pre.sret || 0;
-    const prePret = b.pre.pret || 0;
-    const preTout = b.pre.tout || 0;
-    const preReplTo = b.pre.replTo || 0;
-    const preDc = b.pre.dc || 0;
-    const preSale = b.pre.sale || 0;
+    const openingBalance =
+      (b.openingQty || 0) +
+      (b.rcThroughStart || 0) +
+      (b.sretThroughStart || 0) -
+      (b.dcThroughStart || 0) -
+      (b.pretThroughStart || 0) +
+      (b.adjAddThroughStart || 0) -
+      (b.adjLessThroughStart || 0);
 
-    const openPurchase = b.open.purchase || 0;
-    const openRc = b.open.rc || 0;
-    const openTin = b.open.tin || 0;
-    const openSret = b.open.sret || 0;
-    const openPret = b.open.pret || 0;
-    const openTout = b.open.tout || 0;
-    const openRepl = b.open.repl || 0;
-    const openDc = b.open.dc || 0;
-    const openSale = b.open.sale || 0;
+    const rc = b.rcPeriod || 0;
+    const purchased = b.purchasePeriod || 0;
+    const dc = b.dcPeriod || 0;
+    const saleReturn = b.sretPeriod || 0;
+    const purchaseReturn = b.pretPeriod || 0;
+    const adjustIn = b.adjAddPeriod || 0;
+    const adjustOut = b.adjLessPeriod || 0;
 
-    const purchasedBoxes = b.period.purchase || 0;
-    const totalRCBox = b.period.rc || 0;
-    const totalInBoxes = b.period.tin || 0;
-    const totalReturnBox = b.period.sret || 0;
-    const totalPurchaseReturnBox = b.period.pret || 0;
-    const totalOutBoxes = b.period.tout || 0;
-    const totalBoxesReplacementFrom = b.period.repl || 0;
-    const totalDCBox = b.period.dc || 0;
-    const soldBoxes = b.period.sale || 0;
-    const totalAdjustmentLessBox = b.adj.less || 0;
-    const totalAdjustmentAddBox = b.adj.add || 0;
-    const openAdjLess = b.adj.openLess || 0;
-    const openAdjAdd = b.adj.openAdd || 0;
-    const adjLessForRemaining = openAdjLess + totalAdjustmentLessBox;
-    const adjAddForRemaining = openAdjAdd + totalAdjustmentAddBox;
-    const openingQty = b.openingQty || 0;
+    const closingBalance =
+      openingBalance +
+      rc +
+      saleReturn -
+      dc -
+      purchaseReturn +
+      adjustIn -
+      adjustOut;
 
-    const openingNet =
-      openPurchase +
-      openRc +
-      openTin +
-      openSret -
-      openPret -
-      openTout -
-      openRepl -
-      openDc -
-      openSale -
-      openAdjLess +
-      openAdjAdd;
-
-    const openingBoxes =
-      openingQty +
-      prePurchase +
-      preRc +
-      preTin +
-      preSret -
-      prePret -
-      preTout -
-      preReplTo -
-      preDc -
-      preSale +
-      openingNet;
-
-    const remainingBoxes =
-      openingQty +
-      prePurchase +
-      preRc +
-      preTin +
-      preSret -
-      prePret -
-      preTout -
-      preReplTo -
-      preDc -
-      preSale +
-      (openPurchase + purchasedBoxes) +
-      (openRc + totalRCBox) +
-      (openTin + totalInBoxes) +
-      (openSret + totalReturnBox) -
-      (openPret + totalPurchaseReturnBox) -
-      (openTout + totalOutBoxes) -
-      (openRepl + totalBoxesReplacementFrom) -
-      (openDc + totalDCBox) -
-      (openSale + soldBoxes) -
-      adjLessForRemaining +
-      adjAddForRemaining;
+    const hasData = [
+      openingBalance,
+      rc,
+      purchased,
+      dc,
+      saleReturn,
+      purchaseReturn,
+      adjustIn,
+      adjustOut,
+      closingBalance,
+    ].some((n) => q(n) !== 0);
+    if (!hasData) continue;
 
     const tpSale = asNum(product?.TPSale);
     const retailPrice = asNum(product?.RetailPrice);
-    const remainingValue = Number((tpSale * remainingBoxes).toFixed(2));
-    const remainingValueWithGst = Number(
-      (
-        (retailPrice / 100) * 18 * remainingBoxes +
-        tpSale * remainingBoxes
-      ).toFixed(2),
-    );
+    const closingValue = Number.isFinite(tpSale * closingBalance)
+      ? Number((tpSale * closingBalance).toFixed(2))
+      : 0;
+    const closingValueWithGst = Number.isFinite(
+      (retailPrice / 100) * 18 * closingBalance + tpSale * closingBalance,
+    )
+      ? Number(
+          (
+            (retailPrice / 100) * 18 * closingBalance +
+            tpSale * closingBalance
+          ).toFixed(2),
+        )
+      : 0;
 
-    const productName = product?.ProductName || "Unknown";
-    const row = {
-      id: key,
-      skuName: productName,
-      skuCode:
-        product?.salesFlowRef || product?.code || product?.mastercode || "",
-      openingBoxes: round2(openingBoxes),
-      openingCarton: round2(openingBoxes / boxInCarton),
-      openingUnit: round2(openingBoxes * pcs),
-      purchasedBoxes: round2(purchasedBoxes),
-      purchasedCarton: round2(purchasedBoxes / boxInCarton),
-      purchasedUnit: round2(pcsForUnit * purchasedBoxes),
-      rcBoxes: round2(totalRCBox),
-      rcCarton: round2(totalRCBox / boxInCarton),
-      rcUnit: round2(pcsForUnit * totalRCBox),
-      totalPurchaseBoxes: round2(purchasedBoxes + totalRCBox),
-      totalPurchaseCarton: round2(
-        purchasedBoxes / boxInCarton + totalRCBox / boxInCarton,
-      ),
-      totalPurchaseUnit: round2(
-        pcsForUnit * purchasedBoxes + pcsForUnit * totalRCBox,
-      ),
-      transferInBoxes: round2(totalInBoxes),
-      transferInCarton: round2(totalInBoxes / boxInCarton),
-      transferInUnit: round2(totalInBoxes * pcsForUnit),
-      saleBoxes: round2(soldBoxes),
-      saleCarton: round2(soldBoxes / boxInCarton),
-      saleUnit: round2(pcsForUnit * soldBoxes),
-      dcBoxes: round2(totalDCBox),
-      dcCarton: round2(totalDCBox / boxInCarton),
-      dcUnit: round2(pcsForUnit * totalDCBox),
-      replacementBoxes: round2(totalBoxesReplacementFrom),
-      replacementCarton: round2(totalBoxesReplacementFrom / boxInCarton),
-      replacementUnit: round2(totalBoxesReplacementFrom * pcsForUnit),
-      transferOutBoxes: round2(totalOutBoxes),
-      transferOutCarton: round2(totalOutBoxes / boxInCarton),
-      transferOutUnit: round2(totalOutBoxes * pcsForUnit),
-      salesReturnBoxes: round2(totalReturnBox),
-      salesReturnCarton: round2(totalReturnBox / boxInCarton),
-      salesReturnUnit: round2(totalReturnBox * pcsForUnit),
-      purchaseReturnBoxes: round2(totalPurchaseReturnBox),
-      purchaseReturnCarton: round2(totalPurchaseReturnBox / boxInCarton),
-      purchaseReturnUnit: round2(totalPurchaseReturnBox * pcsForUnit),
-      adjLessBoxes: round2(totalAdjustmentLessBox),
-      adjLessCarton: round2(totalAdjustmentLessBox / boxInCarton),
-      adjLessUnit: round2(totalAdjustmentLessBox * pcs),
-      adjAddBoxes: round2(totalAdjustmentAddBox),
-      adjAddCarton: round2(totalAdjustmentAddBox / boxInCarton),
-      adjAddUnit: round2(totalAdjustmentAddBox * pcs),
-      remainingBoxes: round2(remainingBoxes),
-      remainingCarton: round2(remainingBoxes / boxInCarton),
-      remainingUnit: round2(remainingBoxes * pcs),
-      remainingValue: Number.isFinite(remainingValue) ? remainingValue : 0,
-      remainingValueWithGst: Number.isFinite(remainingValueWithGst)
-        ? remainingValueWithGst
-        : 0,
-    };
+    const openingBoxes = round2(openingBalance);
+    const openingCarton = round2(openingBalance / boxInCarton);
+    const openingUnit = round2(openingBalance * pcs);
+    const purchasedBoxes = round2(purchased);
+    const purchasedCarton = round2(purchased / boxInCarton);
+    const purchasedUnit = round2(pcs * purchased);
+    const rcBoxes = round2(rc);
+    const rcCarton = round2(rc / boxInCarton);
+    const rcUnit = round2(pcs * rc);
+    const dcBoxes = round2(dc);
+    const dcCarton = round2(dc / boxInCarton);
+    const dcUnit = round2(pcs * dc);
+    const salesReturnBoxes = round2(saleReturn);
+    const salesReturnCarton = round2(saleReturn / boxInCarton);
+    const salesReturnUnit = round2(pcs * saleReturn);
+    const purchaseReturnBoxes = round2(purchaseReturn);
+    const purchaseReturnCarton = round2(purchaseReturn / boxInCarton);
+    const purchaseReturnUnit = round2(pcs * purchaseReturn);
+    const adjAddBoxes = round2(adjustIn);
+    const adjAddCarton = round2(adjustIn / boxInCarton);
+    const adjAddUnit = round2(pcs * adjustIn);
+    const adjLessBoxes = round2(adjustOut);
+    const adjLessCarton = round2(adjustOut / boxInCarton);
+    const adjLessUnit = round2(pcs * adjustOut);
+    const remainingBoxes = round2(closingBalance);
+    const remainingCarton = round2(closingBalance / boxInCarton);
+    const remainingUnit = round2(closingBalance * pcs);
+    const skuCode =
+      product?.salesFlowRef || product?.code || product?.mastercode || "";
 
-    const hasMovement = [
-      row.openingBoxes,
-      row.purchasedBoxes,
-      row.saleBoxes,
-      row.rcBoxes,
-      row.dcBoxes,
-      row.transferInBoxes,
-      row.transferOutBoxes,
-      row.salesReturnBoxes,
-      row.purchaseReturnBoxes,
-      row.replacementBoxes,
-      row.adjLessBoxes,
-      row.adjAddBoxes,
-      row.remainingBoxes,
-    ].some((n) => q(n) !== 0);
+    rows.push({
+      id: `${b.storeId}_${b.productId}`,
+      index: 0,
+      storeId: b.storeId,
+      storeName,
+      Department: storeName,
+      productId: b.productId,
+      productName: product.ProductName,
+      skuName: product.ProductName,
+      SkuCode: skuCode,
+      skuCode,
+      boxInCarton: product?.BoxinCarton,
+      PcsinBox: product?.PcsinBox,
 
-    if (productName !== "Unknown" || hasMovement) {
-      rows.push(row);
-    }
+      openingBalance: openingBoxes,
+      totalRCBox: rcBoxes,
+      purchasedBoxes,
+      purchasedCarton,
+      purchasedUnits: purchasedUnit,
+      purchasedUnit,
+      totalDCBox: dcBoxes,
+      totalReturnBox: salesReturnBoxes,
+      totalPurchaseReturnBox: purchaseReturnBoxes,
+      totalAdjustmentAddBox: adjAddBoxes,
+      totalAdjustmentLessBox: adjLessBoxes,
+      closingBalance: remainingBoxes,
+
+      TotalopenigQty: openingBoxes,
+      TotalopenigCarton: openingCarton,
+      TotalopenigUnit: openingUnit,
+      openingBoxes,
+      openingCarton,
+      openingUnit,
+
+      remainingBoxes,
+      remainingCartons: remainingCarton,
+      remainingCarton,
+      remainingUnits: remainingUnit,
+      remainingUnit,
+      remainingBoxesValue: closingValue,
+      remainingBoxesValueWithGst: closingValueWithGst,
+      remainingValue: closingValue,
+      remainingValueWithGst: closingValueWithGst,
+
+      totalRCCarton: rcCarton,
+      totalRCUnit: rcUnit,
+      rcBoxes,
+      rcCarton,
+      rcUnit,
+      totalDCCarton: dcCarton,
+      totalDCUnits: dcUnit,
+      dcBoxes,
+      dcCarton,
+      dcUnit,
+      totalReturnCarton: salesReturnCarton,
+      totalReturnUnit: salesReturnUnit,
+      salesReturnBoxes,
+      salesReturnCarton,
+      salesReturnUnit,
+      totalPurchaseReturnCarton: purchaseReturnCarton,
+      totalPurchaseReturnUnit: purchaseReturnUnit,
+      purchaseReturnBoxes,
+      purchaseReturnCarton,
+      purchaseReturnUnit,
+      adjustInCarton: adjAddCarton,
+      adjustInUnit: adjAddUnit,
+      adjustOutCarton: adjLessCarton,
+      adjustOutUnit: adjLessUnit,
+      adjAddBoxes,
+      adjAddCarton,
+      adjAddUnit,
+      adjLessBoxes,
+      adjLessCarton,
+      adjLessUnit,
+      closingCarton: remainingCarton,
+      closingUnit: remainingUnit,
+
+      // Old UI columns not in new formula — keep 0 so table stays stable
+      totalPurchaseBoxes: 0,
+      totalPurchaseCarton: 0,
+      totalPurchaseUnit: 0,
+      transferInBoxes: 0,
+      transferInCarton: 0,
+      transferInUnit: 0,
+      saleBoxes: 0,
+      saleCarton: 0,
+      saleUnit: 0,
+      replacementBoxes: 0,
+      replacementCarton: 0,
+      replacementUnit: 0,
+      transferOutBoxes: 0,
+      transferOutCarton: 0,
+      transferOutUnit: 0,
+    });
   }
 
-  rows.sort((a, b) => String(a.skuName).localeCompare(String(b.skuName)));
-  const indexed = rows.map((row, index) => ({ ...row, index: index + 1 }));
-
-  const storeNames = storeDocs.map(
-    (doc) => doc.StoreName || doc.code || String(doc._id),
-  );
-  const storeCodes = storeDocs.map(
-    (doc) => doc.code || doc.StoreName || String(doc._id),
-  );
+  rows.sort((a, b) => {
+    const s = String(a.storeName).localeCompare(String(b.storeName));
+    if (s !== 0) return s;
+    return String(a.productName).localeCompare(String(b.productName));
+  });
+  rows.forEach((row, index) => {
+    row.index = index + 1;
+  });
 
   return {
+    rows,
+    totals: sumStockFlowTotals(rows),
     meta: {
-      companyName: "PearlDynamic Pvt Ltd",
-      companyAddress: "C20 Site Karachi, Karachi",
-      companyContact: "---- | info@PearlDynamic | www.pearldynamic.com",
-      reportTitle: labels.stockFlowReport,
-      generatedAt: new Date().toISOString(),
-      dateFrom,
-      dateTo,
-      qtyType,
       fyStart,
-      dayBeforeFy,
       dayBeforeStart,
       hasOpeningWindow,
+      throughStartFrom,
+      throughStartTo,
+      periodFrom,
+      periodTo,
+      storeCount: storeIdSet.size,
+      rcGroups: (buckets.rc || []).length,
+      purchaseGroups: (buckets.purchase || []).length,
+      dcGroups: (buckets.dc || []).length,
+      salesReturnGroups: (buckets.salesReturn || []).length,
+      purchaseReturnGroups: (buckets.purchaseReturn || []).length,
+      adjustmentGroups: (buckets.adjustment || []).length,
+      formula:
+        "Opening + RC + SaleReturn - DC - PurchaseReturn + AdjustIn - AdjustOut = Closing (Purchase Box display-only, PostStatus true)",
       ms: Date.now() - t0,
-      locationId: location,
-      locationName: locationDoc.LocationName || "",
-      storeId: stores[0],
-      storeIds: stores,
-      storeName: storeNames.join(", "),
-      storeCode: storeCodes.join(", "),
-      storeNames,
-      storeCodes,
+      products: rows.length,
+      counts: {
+        rows: rows.length,
+        stores: storeIdSet.size,
+      },
+      period: { from: periodFrom, to: periodTo },
     },
-    rows: indexed,
-    totals: sumStockFlowTotals(indexed),
   };
 };

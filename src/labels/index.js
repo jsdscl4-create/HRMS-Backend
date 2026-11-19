@@ -685,6 +685,10 @@ export const labels = {
 
   stockFlowReport: "Stock Flow Report",
   stockFlowReportFetchedSuccessfully: "Stock flow report fetched successfully",
+  stockFlowDatesRequired: "startDate and endDate are required",
+  stockFlowInvalidStartDate: "Invalid startDate",
+  stockFlowDateBeforeMin:
+    "Stock flow report is available from 15 Sep 2026 onward",
 
   clientLedgerReport: "Client Ledger Report",
   clientLedgerReportFetchedSuccessfully:
