@@ -704,9 +704,32 @@ export const labels = {
   inventoryValuationRatesUpdated: "Product rates updated",
   inventoryValuationNoItems: "No rate items provided",
 
+  inventoryValuation: "Inventory Valuation",
+  inventoryValuationFetchedSuccessfully:
+    "Inventory valuation ledger fetched successfully",
+  inventoryValuationProductFiltersRequired:
+    "startDate, endDate, and productId are required",
+
   clientLedgerReport: "Client Ledger Report",
   clientLedgerReportFetchedSuccessfully:
     "Client ledger report fetched successfully",
+
+  generalLedgerReport: "General Ledger",
+  generalLedgerReportFetchedSuccessfully:
+    "General ledger report fetched successfully",
+  generalLedgerDatesRequired: "startDate and endDate are required",
+
+  trialBalanceReport: "Trial Balance",
+  trialBalanceReportFetchedSuccessfully:
+    "Trial balance report fetched successfully",
+  trialBalanceOpeningNotFound: "Opening balance year not found",
+  trialBalanceDatesRequired: "startDate and endDate are required",
+
+  investmentReportBetween: "Investment Report Between",
+  investmentReportBetweenFetchedSuccessfully:
+    "Investment report between fetched successfully",
+  investmentReportBetweenNoSnapshot:
+    "No saved Investment Report found. Generate the Investment Report first. Between uses that saved data as its base.",
 
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",

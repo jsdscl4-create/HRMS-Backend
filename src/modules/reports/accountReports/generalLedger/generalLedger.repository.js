@@ -1,0 +1,383 @@
+import mongoose from "mongoose";
+import { Voucher } from "../../../../model/voucher.model.js";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import { toObjectIds } from "../../../../utils/objectId.js";
+import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
+import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
+import { Store } from "../../../setups/userSetups/store/store.model.js";
+import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
+import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
+import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
+import {
+  attachPrInvoiceRefs,
+  collectPrPurchaseInvoiceNumbers,
+  collectSlSalesInvoiceNumbers,
+  isSlVoucher,
+} from "./generalLedgerInvoiceRef.js";
+
+const AGG = { allowDiskUse: true };
+
+const agg = (Model, pipeline) =>
+  Model.collection.aggregate(pipeline, AGG).toArray();
+
+const toMatchIds = (ids = []) => {
+  const out = [];
+  for (const id of ids) {
+    const str = String(id || "").trim();
+    if (!str) continue;
+    out.push(str);
+    if (mongoose.Types.ObjectId.isValid(str)) {
+      try {
+        out.push(new mongoose.Types.ObjectId(str));
+      } catch {
+        /* skip */
+      }
+    }
+  }
+  return out;
+};
+
+const toAmountExpr = (fieldPath) => ({
+  $convert: {
+    input: {
+      $replaceAll: {
+        input: { $toString: { $ifNull: [fieldPath, "0"] } },
+        find: ",",
+        replacement: "",
+      },
+    },
+    to: "double",
+    onError: 0,
+    onNull: 0,
+  },
+});
+
+const isBlankStore = (fieldPath) => ({
+  $or: [
+    { $eq: [{ $ifNull: [fieldPath, null] }, null] },
+    { $eq: [fieldPath, ""] },
+    { $eq: [fieldPath, 0] },
+    { $eq: [{ $toString: { $ifNull: [fieldPath, ""] } }, ""] },
+    { $eq: [{ $toString: { $ifNull: [fieldPath, ""] } }, "0"] },
+    { $eq: [{ $toString: { $ifNull: [fieldPath, ""] } }, "null"] },
+    { $eq: [{ $toString: { $ifNull: [fieldPath, ""] } }, "undefined"] },
+  ],
+});
+
+/** Normalize line store → string id or "0" (Head Office / blank). */
+const storeExpr = {
+  $let: {
+    vars: {
+      picked: {
+        $cond: {
+          if: isBlankStore("$VoucharData.store"),
+          then: {
+            $cond: {
+              if: isBlankStore("$VoucharData.Store"),
+              then: "0",
+              else: "$VoucharData.Store",
+            },
+          },
+          else: "$VoucharData.store",
+        },
+      },
+    },
+    in: {
+      $let: {
+        vars: {
+          asStr: { $toString: { $ifNull: ["$$picked", "0"] } },
+        },
+        in: {
+          $cond: {
+            if: {
+              $or: [
+                { $eq: ["$$asStr", ""] },
+                { $eq: ["$$asStr", "0"] },
+                { $eq: ["$$asStr", "null"] },
+                { $eq: ["$$asStr", "undefined"] },
+              ],
+            },
+            then: "0",
+            else: "$$asStr",
+          },
+        },
+      },
+    },
+  },
+};
+
+const voucherDateKey = {
+  $cond: [
+    { $eq: [{ $type: "$VoucherDate" }, "date"] },
+    { $dateToString: { format: "%Y-%m-%d", date: "$VoucherDate" } },
+    { $substrBytes: [{ $toString: "$VoucherDate" }, 0, 10] },
+  ],
+};
+
+export const normalizeStoreId = (value) => {
+  const s = value == null ? "" : String(value).trim();
+  if (!s || s === "0" || s === "null" || s === "undefined") return "0";
+  return s;
+};
+
+export class GeneralLedgerRepository {
+  async findOpeningForStart(startDate) {
+    const day = String(startDate || "").trim();
+    if (!day) return null;
+    return AccountOpening.findOne({
+      DateStart: mongoose.trusted({ $lte: day }),
+      DateEnd: mongoose.trusted({ $gte: day }),
+      ...notDeleted,
+    })
+      .select({ DateStart: 1, DateEnd: 1, AccountsData: 1 })
+      .lean();
+  }
+
+  /**
+   * Stage-4 chart accounts in optional From/To AccountCode prefix range.
+   * Same prefix logic as old GenrallagerPopup.
+   */
+  async findStage4Accounts({
+    fromAccountCode = "",
+    toAccountCode = "",
+    accountIds = [],
+    allowedAccountIds = null,
+  }) {
+    const filter = {
+      Stage: "4",
+      // sanitizeFilter strips bare $ne → CastError "Invalid id (isActive)"
+      isActive: mongoose.trusted({ $ne: false }),
+      ...notDeleted,
+    };
+
+    if (accountIds.length) {
+      const oidIn = toObjectIds(accountIds);
+      if (!oidIn.length) return [];
+      filter._id = { $in: oidIn };
+    }
+
+    if (Array.isArray(allowedAccountIds)) {
+      const allowed = toObjectIds(allowedAccountIds);
+      if (!allowed.length) return [];
+      if (filter._id?.$in) {
+        const allowedSet = new Set(allowed.map(String));
+        filter._id.$in = filter._id.$in.filter((id) =>
+          allowedSet.has(String(id)),
+        );
+        if (!filter._id.$in.length) return [];
+      } else {
+        filter._id = { $in: allowed };
+      }
+    }
+
+    const accounts = await ChartOfAccount.find(filter)
+      .select({ AccountCode: 1, AccountName: 1, Stage: 1 })
+      .lean();
+
+    const fromCode = String(fromAccountCode || "").trim();
+    const toCode = String(toAccountCode || "").trim();
+
+    let filtered = accounts;
+    if (fromCode || toCode) {
+      filtered = accounts.filter((acc) => {
+        const code = String(acc.AccountCode || "");
+        if (fromCode && toCode) {
+          const prefixLen = Math.min(fromCode.length, toCode.length, code.length);
+          const codePrefix = code.substring(0, prefixLen);
+          return (
+            codePrefix >= fromCode.substring(0, prefixLen) &&
+            codePrefix <= toCode.substring(0, prefixLen)
+          );
+        }
+        if (fromCode) {
+          const prefixLen = Math.min(fromCode.length, code.length);
+          return code.substring(0, prefixLen) >= fromCode.substring(0, prefixLen);
+        }
+        if (toCode) {
+          const prefixLen = Math.min(toCode.length, code.length);
+          return code.substring(0, prefixLen) <= toCode.substring(0, prefixLen);
+        }
+        return true;
+      });
+    }
+
+    filtered.sort((a, b) => {
+      const numA = parseFloat(a.AccountCode) || 0;
+      const numB = parseFloat(b.AccountCode) || 0;
+      return numA - numB;
+    });
+
+    return filtered;
+  }
+
+  async findStoresByIds(storeIds = []) {
+    const realIds = storeIds.filter((id) => id && id !== "0");
+    const oids = toObjectIds(realIds);
+    if (!oids.length) return [];
+    return Store.find({ _id: { $in: oids }, ...notDeleted })
+      .select({ StoreName: 1 })
+      .lean();
+  }
+
+  #baseMatch(from, to, accountMatchIds) {
+    return {
+      ...voucherDateRange(from, to),
+      ...(accountMatchIds.length
+        ? { "VoucharData.Account": { $in: accountMatchIds } }
+        : {}),
+    };
+  }
+
+  #shrinkLinesStage(accountMatchIds) {
+    if (!accountMatchIds.length) return null;
+    return {
+      $addFields: {
+        VoucharData: {
+          $filter: {
+            input: "$VoucharData",
+            as: "vd",
+            cond: { $in: ["$$vd.Account", accountMatchIds] },
+          },
+        },
+      },
+    };
+  }
+
+  async findPeriodLines({ startDate, endDate, accountIds, storeIds }) {
+    if (!startDate || !endDate || startDate > endDate) return [];
+    const accountMatchIds = toMatchIds(accountIds);
+    if (!accountMatchIds.length) return [];
+
+    const pipeline = [{ $match: this.#baseMatch(startDate, endDate, accountMatchIds) }];
+    const shrink = this.#shrinkLinesStage(accountMatchIds);
+    if (shrink) pipeline.push(shrink);
+    pipeline.push({ $unwind: "$VoucharData" });
+    pipeline.push({
+      $match: { "VoucharData.Account": { $in: accountMatchIds } },
+    });
+
+    if (storeIds.length) {
+      pipeline.push({
+        $match: { $expr: { $in: [storeExpr, storeIds.map(String)] } },
+      });
+    }
+
+    pipeline.push({
+      $project: {
+        _id: 1,
+        id: "$_id",
+        Account: { $toString: "$VoucharData.Account" },
+        VoucherNumber: 1,
+        VoucherType: 1,
+        status: 1,
+        VoucherDate: voucherDateKey,
+        Credit: toAmountExpr("$VoucharData.Credit"),
+        Debit: toAmountExpr("$VoucharData.Debit"),
+        Type: { $literal: "Voucher" },
+        Slip: "$VoucharData.Slip",
+        store: storeExpr,
+        Chq: "$VoucharData.Chq",
+        ChqNumber: { $ifNull: ["$ChequeNumber", "$Cheque"] },
+        Narration: { $ifNull: ["$VoucharData.Narration", ""] },
+        Ref: { $ifNull: ["$VoucharData.Ref", ""] },
+        InvoiceRef: { $ifNull: ["$VoucharData.InvoiceRef", ""] },
+        ClientRef2: { $ifNull: ["$VoucharData.ClientRef2", ""] },
+      },
+    });
+
+    return agg(Voucher, pipeline);
+  }
+
+  async findBeforeSums({ from, to, accountIds, storeIds }) {
+    if (!from || !to || from > to) return [];
+    const accountMatchIds = toMatchIds(accountIds);
+    if (!accountMatchIds.length) return [];
+
+    const pipeline = [{ $match: this.#baseMatch(from, to, accountMatchIds) }];
+    const shrink = this.#shrinkLinesStage(accountMatchIds);
+    if (shrink) pipeline.push(shrink);
+    pipeline.push({ $unwind: "$VoucharData" });
+    pipeline.push({
+      $match: { "VoucharData.Account": { $in: accountMatchIds } },
+    });
+
+    if (storeIds.length) {
+      pipeline.push({
+        $match: { $expr: { $in: [storeExpr, storeIds.map(String)] } },
+      });
+    }
+
+    pipeline.push({
+      $group: {
+        _id: {
+          Account: { $toString: "$VoucharData.Account" },
+          store: storeExpr,
+        },
+        Debit: { $sum: toAmountExpr("$VoucharData.Debit") },
+        Credit: { $sum: toAmountExpr("$VoucharData.Credit") },
+      },
+    });
+
+    return agg(Voucher, pipeline);
+  }
+
+  async withPrAndSlInvoiceRefs(rows = []) {
+    const purchaseNumbers = collectPrPurchaseInvoiceNumbers(rows);
+    const salesNumbers = collectSlSalesInvoiceNumbers(rows);
+
+    const [purchaseInvoices, salesInvoices] = await Promise.all([
+      purchaseNumbers.length
+        ? PurchaseInvoice.find(
+            { PurchaseInvoice: { $in: purchaseNumbers } },
+            { PurchaseInvoice: 1, InvoiceRef: 1 },
+          ).lean()
+        : [],
+      salesNumbers.length
+        ? SalesInvoice.find(
+            { SalesInvoice: { $in: salesNumbers } },
+            { SalesInvoice: 1, SalesFlowRef: 1 },
+          ).lean()
+        : [],
+    ]);
+
+    const invoiceRefByPurchaseInvoice = {};
+    for (const invoice of purchaseInvoices) {
+      if (invoice?.PurchaseInvoice) {
+        invoiceRefByPurchaseInvoice[invoice.PurchaseInvoice] =
+          invoice.InvoiceRef || "";
+      }
+    }
+    const salesFlowRefByInvoice = {};
+    for (const invoice of salesInvoices) {
+      if (invoice?.SalesInvoice) {
+        salesFlowRefByInvoice[invoice.SalesInvoice] =
+          invoice.SalesFlowRef || "";
+      }
+    }
+
+    return attachPrInvoiceRefs(rows, invoiceRefByPurchaseInvoice).map((item) => {
+      if (isSlVoucher(item?.VoucherType, item?.VoucherNumber)) {
+        const invoiceNumber = String(item?.VoucherNumber || "").trim().slice(2);
+        const salesFlowRef =
+          salesFlowRefByInvoice[invoiceNumber] || item.SalesFlowRef || "";
+        return {
+          ...item,
+          SalesFlowRef: salesFlowRef,
+          Ref: salesFlowRef || item.Ref || "",
+        };
+      }
+      if (
+        String(item?.VoucherType || "")
+          .trim()
+          .toLowerCase() === "pr" ||
+        String(item?.VoucherNumber || "")
+          .trim()
+          .toLowerCase()
+          .startsWith("pr")
+      ) {
+        return { ...item, Ref: item.InvoiceRef || item.Ref || "" };
+      }
+      return item;
+    });
+  }
+}

@@ -565,6 +565,7 @@ export const apiPermissionMap = [
       "General Ledger",
       "Tax Report",
       "Trial Balances",
+      "Investment Report Between",
       "Purchase Report",
       "Store Ledger",
       "Cheque Transaction Report",

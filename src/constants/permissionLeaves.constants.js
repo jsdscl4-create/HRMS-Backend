@@ -1495,6 +1495,10 @@ export const permissionLeaves = [
     "label": "Trial Balances"
   },
   {
+    "id": "InvestmentReportBetween",
+    "label": "Investment Report Between"
+  },
+  {
     "id": "PurchaseReport",
     "label": "Purchase Report"
   },
