@@ -1,4 +1,4 @@
-﻿import mongoose from "mongoose";
+import mongoose from "mongoose";
 import { Voucher } from "../../model/voucher.model.js";
 import { ChartOfAccount } from "../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { Administrative } from "../setups/accountSetups/administrative/administrative.model.js";
