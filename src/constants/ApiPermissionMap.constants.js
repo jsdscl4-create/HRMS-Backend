@@ -531,6 +531,16 @@ export const apiPermissionMap = [
     ["Booker Wise Ledger"],
     null,
   ),
+  entry(
+    "/api/reports/cheque-transaction",
+    ["Cheque Transaction Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/cheque-transaction",
+    ["Cheque Transaction Report"],
+    null,
+  ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),

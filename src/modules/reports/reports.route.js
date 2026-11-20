@@ -1,6 +1,7 @@
 import { Router } from "express";
 import accountReportsRoutes from "./accountReports/accountReports.route.js";
 import bookerWiseLedgerRoutes from "./accountReports/bookerWiseLedger/bookerWiseLedger.route.js";
+import chequeTransactionRoutes from "./accountReports/chequeTransaction/chequeTransaction.route.js";
 import paymentRealizeRoutes from "./accountReports/paymentRealize/paymentRealize.route.js";
 import sundryDebtorBalanceRoutes from "./accountReports/sundryDebtorBalance/sundryDebtorBalance.route.js";
 import purchaseReportsRoutes from "./purchaseReports/purchaseReports.route.js";
@@ -20,5 +21,6 @@ reportsRoutes.use("/sundry-debtor-balance", sundryDebtorBalanceRoutes);
 reportsRoutes.use("/order-booker-achievement", orderBookerAchievementRoutes);
 reportsRoutes.use("/payment-realize", paymentRealizeRoutes);
 reportsRoutes.use("/booker-wise-ledger", bookerWiseLedgerRoutes);
+reportsRoutes.use("/cheque-transaction", chequeTransactionRoutes);
 
 export default reportsRoutes;

@@ -745,6 +745,11 @@ export const labels = {
   bookerWiseLedgerFetchedSuccessfully:
     "Booker wise ledger fetched successfully",
   orderBookerNotFound: "Order booker not found",
+  chequeTransactionReport: "Cheque Transaction Report",
+  chequeTransactionFetchedSuccessfully:
+    "Cheque transaction report fetched successfully",
+  chequeTransactionLookupsFetchedSuccessfully:
+    "Cheque transaction lookups fetched successfully",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:
