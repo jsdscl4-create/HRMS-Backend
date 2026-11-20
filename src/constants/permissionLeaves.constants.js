@@ -1527,6 +1527,10 @@ export const permissionLeaves = [
     "label": "DC Report"
   },
   {
+    "id": "OrderReport",
+    "label": "Order Report"
+  },
+  {
     "id": "BoorKWiseLedger",
     "label": "Booker Wise Ledger"
   },

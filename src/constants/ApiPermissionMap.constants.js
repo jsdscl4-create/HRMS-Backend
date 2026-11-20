@@ -489,6 +489,11 @@ export const apiPermissionMap = [
     ["POST"],
   ),
   entry(
+    "/api/reports/sales-reports/order-report",
+    ["Order Report"],
+    ["POST"],
+  ),
+  entry(
     "/api/reports/account-reports/voucher-invoice-ref",
     ["Voucher Invoice Ref Report"],
     null,
@@ -567,6 +572,7 @@ export const apiPermissionMap = [
       "Knockoff Report",
       "Sundry Debtor Balance",
       "DC Report",
+      "Order Report",
       "Booker Wise Ledger",
       "Booker Attendance",
       "Booker Wise AttendanceReport",
