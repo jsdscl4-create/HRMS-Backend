@@ -731,6 +731,9 @@ export const labels = {
   investmentReportBetweenNoSnapshot:
     "No saved Investment Report found. Generate the Investment Report first. Between uses that saved data as its base.",
 
+  dcReport: "DC Report",
+  dcReportFetchedSuccessfully: "DC report fetched successfully",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",

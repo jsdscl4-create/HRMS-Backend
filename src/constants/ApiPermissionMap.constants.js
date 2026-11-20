@@ -484,6 +484,11 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/reports/sales-reports/dc-report",
+    ["DC Report"],
+    ["POST"],
+  ),
+  entry(
     "/api/reports/account-reports/voucher-invoice-ref",
     ["Voucher Invoice Ref Report"],
     null,
