@@ -704,6 +704,12 @@ export const labels = {
   inventoryValuationRatesUpdated: "Product rates updated",
   inventoryValuationNoItems: "No rate items provided",
 
+  inventoryValuation: "Inventory Valuation",
+  inventoryValuationFetchedSuccessfully:
+    "Inventory valuation ledger fetched successfully",
+  inventoryValuationProductFiltersRequired:
+    "startDate, endDate, and productId are required",
+
   clientLedgerReport: "Client Ledger Report",
   clientLedgerReportFetchedSuccessfully:
     "Client ledger report fetched successfully",
