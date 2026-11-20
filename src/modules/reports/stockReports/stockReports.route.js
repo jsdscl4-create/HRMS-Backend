@@ -1,5 +1,6 @@
 import { Router } from "express";
 import allStockRoutes from "./allStock/allStock.route.js";
+import inventoryValuationRoutes from "./inventoryValuation/inventoryValuation.route.js";
 import inventoryValuationSummaryRoutes from "./inventoryValuationSummary/inventoryValuationSummary.route.js";
 import stockFlowRoutes from "./stockFlow/stockFlow.route.js";
 import storeLedgerRoutes from "./storeLedger/storeLedger.route.js";
@@ -14,5 +15,6 @@ stockReportsRoutes.use(
   "/inventory-valuation-summary",
   inventoryValuationSummaryRoutes,
 );
+stockReportsRoutes.use("/inventory-valuation", inventoryValuationRoutes);
 
 export default stockReportsRoutes;

@@ -2,5 +2,10 @@ node_modules
 .env
 .env.example
 dump.rdb
-# Local valuation parity dumps
+# Local probe / parity temp files (never commit)
 tmp-valuation*
+tmp-iv*
+tmp-*.js
+tmp-*.mjs
+tmp-*.out.txt
+tmp-*.out

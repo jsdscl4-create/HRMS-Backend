@@ -10,6 +10,11 @@ import mongoose from "mongoose";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+/** Dump calls can be heavy; never leave the FE spinner hanging forever. */
+const JS_ERP_DUMP_TIMEOUT_MS = Number(
+  process.env.JS_ERP_DUMP_TIMEOUT_MS || 90_000,
+);
+
 const resolveJsErpBackend = () => {
   if (process.env.JS_ERP_BACKEND_PATH) {
     return path.resolve(process.env.JS_ERP_BACKEND_PATH);
@@ -24,11 +29,11 @@ const resolveJsErpBackend = () => {
   );
 };
 
-let getSalesInvoiceByDateFn = null;
+let controllerMod = null;
 let jsErpReady = null;
 
-export const ensureJsErpGetDataByDate = async () => {
-  if (getSalesInvoiceByDateFn) return getSalesInvoiceByDateFn;
+const ensureJsErpController = async () => {
+  if (controllerMod) return controllerMod;
   if (jsErpReady) return jsErpReady;
 
   jsErpReady = (async () => {
@@ -57,28 +62,51 @@ export const ensureJsErpGetDataByDate = async () => {
       await jsErpMongoose.connect(uri);
     }
 
-    const mod = await import(pathToFileURL(controllerPath).href);
-    getSalesInvoiceByDateFn = mod.getSalesInvoiceByDate;
-    if (typeof getSalesInvoiceByDateFn !== "function") {
-      throw new Error("getSalesInvoiceByDate export missing");
-    }
-    return getSalesInvoiceByDateFn;
+    controllerMod = await import(pathToFileURL(controllerPath).href);
+    return controllerMod;
   })();
 
   return jsErpReady;
 };
 
-/** Call GetDataByDate with Express-like req/res shim. Returns raw row array. */
-export const callGetDataByDate = async (query) => {
-  const fn = await ensureJsErpGetDataByDate();
-  return new Promise((resolve, reject) => {
+export const ensureJsErpGetDataByDate = async () => {
+  const mod = await ensureJsErpController();
+  if (typeof mod.getSalesInvoiceByDate !== "function") {
+    throw new Error("getSalesInvoiceByDate export missing");
+  }
+  return mod.getSalesInvoiceByDate;
+};
+
+const withTimeout = (promise, ms, label) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(
+        new Error(
+          `${label} timed out after ${Math.round(ms / 1000)}s. Narrow the date range and try again.`,
+        ),
+      );
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+
+const callJsErpHandler = async (fn, query) =>
+  new Promise((resolve, reject) => {
     const req = { query };
     const res = {
       json: (data) => resolve(data),
       status: (code) => ({
         json: (body) =>
           reject(
-            Object.assign(new Error(`GetDataByDate status ${code}`), {
+            Object.assign(new Error(`JS-ERP InventoryReport status ${code}`), {
               body,
             }),
           ),
@@ -86,4 +114,29 @@ export const callGetDataByDate = async (query) => {
     };
     Promise.resolve(fn(req, res)).catch(reject);
   });
+
+/** Call GetDataByDate with Express-like req/res shim. Returns raw row array. */
+export const callGetDataByDate = async (query) => {
+  const fn = await ensureJsErpGetDataByDate();
+  return withTimeout(
+    callJsErpHandler(fn, query),
+    JS_ERP_DUMP_TIMEOUT_MS,
+    "GetDataByDate",
+  );
+};
+
+/** Product-scoped dump (old GetDataByDateProduct). */
+export const callGetDataByDateProduct = async (query) => {
+  const mod = await ensureJsErpController();
+  if (typeof mod.getSalesInvoiceByDateByProduct !== "function") {
+    throw new Error("getSalesInvoiceByDateByProduct export missing");
+  }
+  return withTimeout(
+    callJsErpHandler(mod.getSalesInvoiceByDateByProduct, {
+      ...query,
+      product: String(query.product || ""),
+    }),
+    JS_ERP_DUMP_TIMEOUT_MS,
+    "GetDataByDateProduct",
+  );
 };
