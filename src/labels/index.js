@@ -714,6 +714,11 @@ export const labels = {
   clientLedgerReportFetchedSuccessfully:
     "Client ledger report fetched successfully",
 
+  generalLedgerReport: "General Ledger",
+  generalLedgerReportFetchedSuccessfully:
+    "General ledger report fetched successfully",
+  generalLedgerDatesRequired: "startDate and endDate are required",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",
