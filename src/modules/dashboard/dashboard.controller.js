@@ -5,12 +5,13 @@ import { sendResponse } from "../../utils/sendResponse.js";
 import {
   bankBalancesService,
   dashboardSummaryService,
+  investmentReportExportService,
   investmentReportGenerateService,
   investmentReportLatestService,
 } from "./dashboard.service.js";
 
-export const bankBalancesController = catchAsync(async (req, res) => {
-  const data = await bankBalancesService(req.user);
+export const bankBalancesController = catchAsync(async (_req, res) => {
+  const data = await bankBalancesService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.dashboardBankBalancesFetchedSuccessfully,
@@ -18,8 +19,8 @@ export const bankBalancesController = catchAsync(async (req, res) => {
   });
 });
 
-export const dashboardSummaryController = catchAsync(async (req, res) => {
-  const data = await dashboardSummaryService(req.user);
+export const dashboardSummaryController = catchAsync(async (_req, res) => {
+  const data = await dashboardSummaryService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.dashboardSummaryFetchedSuccessfully,
@@ -27,8 +28,8 @@ export const dashboardSummaryController = catchAsync(async (req, res) => {
   });
 });
 
-export const investmentReportLatestController = catchAsync(async (req, res) => {
-  const data = await investmentReportLatestService(req.user);
+export const investmentReportLatestController = catchAsync(async (_req, res) => {
+  const data = await investmentReportLatestService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.investmentReportFetchedSuccessfully,
@@ -38,21 +39,19 @@ export const investmentReportLatestController = catchAsync(async (req, res) => {
 
 export const investmentReportGenerateController = catchAsync(
   async (req, res) => {
-    const data = await investmentReportGenerateService(req.user, req.body);
+    const data = await investmentReportGenerateService(req.body, req.user);
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
-      message: labels.investmentReportGeneratedSuccessfully,
+      message: data.fromCache
+        ? labels.investmentReportFetchedSuccessfully
+        : labels.investmentReportGeneratedSuccessfully,
       data,
     });
   },
 );
 
 export const investmentReportExportController = catchAsync(async (req, res) => {
-  // Excel is built on the frontend from the mapped report payload.
-  const data = await investmentReportGenerateService(req.user, {
-    ...req.body,
-    force: false,
-  });
+  const data = await investmentReportExportService(req.body, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.investmentReportFetchedSuccessfully,

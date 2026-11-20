@@ -6,7 +6,18 @@ export const errorHandler = (err, req, res, _next) => {
 
     // Mongoose / JWT / Zod ke aam errors
     if (err.name === "ValidationError") statusCode = 400;
-    if (err.name === "CastError") { statusCode = 400; message = "Invalid id"; }
+    if (err.name === "CastError") {
+        statusCode = 400;
+        const where = err.path ? ` (${err.path})` : "";
+        message = `Invalid id${where}`;
+        console.error(
+            "[CastError]",
+            err.path,
+            err.kind,
+            err.value,
+            err.message,
+        );
+    }
     if (err.code === 11000) {
         statusCode = 409;
         const keys = Object.keys(err.keyValue || {});

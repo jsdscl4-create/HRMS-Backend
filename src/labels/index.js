@@ -690,6 +690,20 @@ export const labels = {
   stockFlowDateBeforeMin:
     "Stock flow report is available from 15 Sep 2026 onward",
 
+  storeLedgerReport: "Store Ledger",
+  storeLedgerReportFetchedSuccessfully:
+    "Store ledger report fetched successfully",
+  storeLedgerDatesRequired: "startDate and endDate are required",
+
+  inventoryValuationSummary: "Inventory Valuation Summary",
+  inventoryValuationSummaryFetchedSuccessfully:
+    "Inventory valuation summary fetched successfully",
+  inventoryValuationAsOfRequired: "asOfDate is required",
+  inventoryValuationDumpFailed:
+    "Could not load stock movements for inventory valuation",
+  inventoryValuationRatesUpdated: "Product rates updated",
+  inventoryValuationNoItems: "No rate items provided",
+
   clientLedgerReport: "Client Ledger Report",
   clientLedgerReportFetchedSuccessfully:
     "Client ledger report fetched successfully",
