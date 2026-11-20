@@ -737,6 +737,9 @@ export const labels = {
   orderReport: "Order Report",
   orderReportFetchedSuccessfully: "Order report fetched successfully",
 
+  taxReport: "Tax Report",
+  taxReportFetchedSuccessfully: "Tax report fetched successfully",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",
