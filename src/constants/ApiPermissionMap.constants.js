@@ -551,6 +551,16 @@ export const apiPermissionMap = [
     ["Knockoff Report"],
     null,
   ),
+  entry(
+    "/api/reports/account-summary",
+    ["Account Summary Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/account-summary",
+    ["Account Summary Report"],
+    null,
+  ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),

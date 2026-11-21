@@ -778,6 +778,11 @@ export const labels = {
     "Knockoff remaining report fetched successfully",
   knockoffRemainingLookupsFetchedSuccessfully:
     "Knockoff remaining lookups fetched successfully",
+  accountSummaryReport: "Account Summary Report",
+  accountSummaryFetchedSuccessfully:
+    "Account summary report fetched successfully",
+  accountSummaryLookupsFetchedSuccessfully:
+    "Account summary lookups fetched successfully",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:
