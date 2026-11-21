@@ -561,6 +561,16 @@ export const apiPermissionMap = [
     ["Account Summary Report"],
     null,
   ),
+  entry(
+    "/api/reports/account-activity",
+    ["Account Activity Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/account-activity",
+    ["Account Activity Report"],
+    null,
+  ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),

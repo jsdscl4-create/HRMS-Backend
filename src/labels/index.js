@@ -783,6 +783,11 @@ export const labels = {
     "Account summary report fetched successfully",
   accountSummaryLookupsFetchedSuccessfully:
     "Account summary lookups fetched successfully",
+  accountActivityReport: "Account Activity Report",
+  accountActivityFetchedSuccessfully:
+    "Account activity report fetched successfully",
+  accountActivityLookupsFetchedSuccessfully:
+    "Account activity lookups fetched successfully",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:

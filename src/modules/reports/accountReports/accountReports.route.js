@@ -1,4 +1,5 @@
 import { Router } from "express";
+import accountActivityRoutes from "./accountActivity/accountActivity.route.js";
 import accountSummaryRoutes from "./accountSummary/accountSummary.route.js";
 import bookerWiseLedgerRoutes from "./bookerWiseLedger/bookerWiseLedger.route.js";
 import chequeTransactionRoutes from "./chequeTransaction/chequeTransaction.route.js";
@@ -29,5 +30,6 @@ accountReportsRoutes.use("/booker-wise-ledger", bookerWiseLedgerRoutes);
 accountReportsRoutes.use("/cheque-transaction", chequeTransactionRoutes);
 accountReportsRoutes.use("/knockoff-remaining", knockoffRemainingRoutes);
 accountReportsRoutes.use("/account-summary", accountSummaryRoutes);
+accountReportsRoutes.use("/account-activity", accountActivityRoutes);
 
 export default accountReportsRoutes;
