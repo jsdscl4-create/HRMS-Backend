@@ -740,6 +740,20 @@ export const labels = {
   taxReport: "Tax Report",
   taxReportFetchedSuccessfully: "Tax report fetched successfully",
 
+  cashBook: "Cash Book",
+  cashBookFetchedSuccessfully: "Cash book fetched successfully",
+  cashBookAccountsFetchedSuccessfully: "Cash accounts fetched successfully",
+  cashBookAccountNotFound: "Cash account not found",
+
+  reconciliation: "Reconciliation",
+  reconciliationReportTitle: "Reconciliation - Unclaimed Account",
+  reconciliationFetchedSuccessfully: "Reconciliation fetched successfully",
+  reconciliationMetaFetchedSuccessfully:
+    "Reconciliation meta fetched successfully",
+  reconciliationAccountNotFound: "Unclaimed account not found",
+  reconciliationUnclaimedNotConfigured:
+    "Unclaimed Account not configured. Please set it in Administrative settings.",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",

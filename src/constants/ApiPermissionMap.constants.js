@@ -546,6 +546,16 @@ export const apiPermissionMap = [
     ["Tax Report"],
     ["POST"],
   ),
+  entry(
+    "/api/reports/account-reports/cash-book",
+    ["Cash Book"],
+    ["GET", "POST"],
+  ),
+  entry(
+    "/api/reports/account-reports/reconciliation",
+    ["Reconciliation"],
+    ["GET"],
+  ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
