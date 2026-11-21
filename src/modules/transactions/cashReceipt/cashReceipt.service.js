@@ -7,6 +7,7 @@ import {
   applyInvoiceKnockoff,
   buildKnockoffFromVoucharData,
 } from "../../../utils/knockoff.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -126,6 +127,17 @@ export const createCashReceiptService = async (data, userId) => {
         reverse: false,
         session,
       });
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "Voucher",
+          refNumber: created.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CR" },
+        },
+        session,
+      );
     });
 
     return await cashReceiptRepository.findDetailedById(created._id);
@@ -204,6 +216,17 @@ export const updateCashReceiptService = async (data, userId) => {
         reverse: false,
         session,
       });
+      await writeActivityLog(
+        {
+          userId,
+          action: "update",
+          page: "Voucher",
+          refNumber: doc.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CR" },
+        },
+        session,
+      );
 
       updatedId = doc._id;
     });
@@ -248,6 +271,17 @@ export const deleteCashReceiptService = async (data, userId) => {
         session,
       });
 
+      await writeActivityLog(
+        {
+          userId,
+          action: "delete",
+          page: "Voucher",
+          refNumber: existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CR" },
+        },
+        session,
+      );
       await cashReceiptRepository.deleteById(existing._id, session);
       deletedId = existing._id;
     });

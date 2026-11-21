@@ -7,6 +7,7 @@ import {
   CHEQUE_STATUS_UNUSED,
   CHEQUE_STATUS_USED,
 } from "../../setups/accountSetups/chqBook/chqBook.service.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import {
   getBankPaymentMonthPrefix,
   getNextBankPaymentVoucherNumber,
@@ -168,6 +169,17 @@ export const createBankPaymentService = async (data, userId) => {
         userId,
         session,
       });
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "Voucher",
+          refNumber: created.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "BP" },
+        },
+        session,
+      );
     });
 
     return await bankPaymentRepository.findDetailedById(created._id);
@@ -246,6 +258,17 @@ export const updateBankPaymentService = async (data, userId) => {
         },
         session,
       );
+      await writeActivityLog(
+        {
+          userId,
+          action: "update",
+          page: "Voucher",
+          refNumber: updated.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "BP" },
+        },
+        session,
+      );
       updatedId = updated._id;
     });
 
@@ -282,6 +305,17 @@ export const deleteBankPaymentService = async (data, userId) => {
         userId,
         session,
       });
+      await writeActivityLog(
+        {
+          userId,
+          action: "delete",
+          page: "Voucher",
+          refNumber: existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "BP" },
+        },
+        session,
+      );
       await bankPaymentRepository.deleteById(existing._id, session);
       deletedId = existing._id;
     });

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -83,6 +84,17 @@ export const createBankReceiptService = async (data, userId) => {
         },
         session,
       );
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "Voucher",
+          refNumber: created.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "BR" },
+        },
+        session,
+      );
     });
     return await bankReceiptRepository.findDetailedById(created._id);
   } catch (error) {
@@ -99,7 +111,7 @@ export const createBankReceiptService = async (data, userId) => {
   }
 };
 
-export const updateBankReceiptService = async (data) => {
+export const updateBankReceiptService = async (data, userId) => {
   const { bankReceiptId, ...payload } = data;
   const doc = await bankReceiptRepository.findById(bankReceiptId);
   if (!doc || doc.VoucherType !== "BR") {
@@ -124,6 +136,14 @@ export const updateBankReceiptService = async (data) => {
   doc.TotalCredit = TotalCredit;
 
   await doc.save();
+  await writeActivityLog({
+    userId: userId || doc.createdBy,
+    action: "update",
+    page: "Voucher",
+    refNumber: doc.VoucherNumber,
+    responseStatus: 200,
+    payload: { VoucherType: "BR" },
+  });
   return await bankReceiptRepository.findDetailedById(doc._id);
 };
 

@@ -7,6 +7,7 @@ import {
   applyInvoiceKnockoff,
   buildKnockoffFromCustomerCheque,
 } from "../../../utils/knockoff.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import {
   getNextReceiptVoucherNumber,
@@ -299,6 +300,16 @@ export const createCustomerChequeService = async (data, userId) => {
       );
       const created = await customerChequeRepository.create(payload, session);
       await applyChequeKnockoff(created, session);
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "Customer Cheque Received",
+          refNumber: created.Code1 || created.ChqNo || "",
+          responseStatus: 200,
+        },
+        session,
+      );
       createdId = created._id;
     });
     return await customerChequeRepository.findDetailedById(createdId);
@@ -328,6 +339,16 @@ export const bulkCreateCustomerChequeService = async (data, userId) => {
       const created = await customerChequeRepository.createMany(docs, session);
       for (const doc of created) {
         await applyChequeKnockoff(doc, session);
+        await writeActivityLog(
+          {
+            userId,
+            action: "create",
+            page: "Customer Cheque Received",
+            refNumber: doc.Code1 || doc.ChqNo || "",
+            responseStatus: 200,
+          },
+          session,
+        );
       }
       createdIds = created.map((d) => d._id);
     });
@@ -447,6 +468,17 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
       }
 
       await customerChequeRepository.save(doc, session);
+      await writeActivityLog(
+        {
+          userId,
+          action: "update",
+          page: "Customer Cheque Received",
+          refNumber: doc.Code1 || doc.ChqNo || "",
+          responseStatus: 200,
+          payload: { status },
+        },
+        session,
+      );
       updatedId = doc._id;
     });
 

@@ -22,7 +22,7 @@ export const createPurchaseInvoiceController = catchAsync(async (req, res) => {
 });
 
 export const updatePurchaseInvoiceController = catchAsync(async (req, res) => {
-  const data = await updatePurchaseInvoiceService(req.body);
+  const data = await updatePurchaseInvoiceService(req.body, req.user?.userId);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.purchaseInvoiceUpdatedSuccessfully,

@@ -731,6 +731,44 @@ export const labels = {
   investmentReportBetweenNoSnapshot:
     "No saved Investment Report found. Generate the Investment Report first. Between uses that saved data as its base.",
 
+  dcReport: "DC Report",
+  dcReportFetchedSuccessfully: "DC report fetched successfully",
+
+  orderReport: "Order Report",
+  orderReportFetchedSuccessfully: "Order report fetched successfully",
+
+  taxReport: "Tax Report",
+  taxReportFetchedSuccessfully: "Tax report fetched successfully",
+
+  cashBook: "Cash Book",
+  cashBookFetchedSuccessfully: "Cash book fetched successfully",
+  cashBookAccountsFetchedSuccessfully: "Cash accounts fetched successfully",
+  cashBookAccountNotFound: "Cash account not found",
+
+  reconciliation: "Reconciliation",
+  reconciliationReportTitle: "Reconciliation - Unclaimed Account",
+  reconciliationFetchedSuccessfully: "Reconciliation fetched successfully",
+  reconciliationMetaFetchedSuccessfully:
+    "Reconciliation meta fetched successfully",
+  reconciliationAccountNotFound: "Unclaimed account not found",
+  reconciliationUnclaimedNotConfigured:
+    "Unclaimed Account not configured. Please set it in Administrative settings.",
+
+  transporterLedger: "Transporter Ledger",
+  transporterLedgerFetchedSuccessfully:
+    "Transporter ledger fetched successfully",
+  transporterLedgerSummaryFetchedSuccessfully:
+    "Transporter ledger summary fetched successfully",
+
+  vendorWiseClientLedger: "Vendor Wise Client Ledger",
+  vendorWiseClientLedgerFetchedSuccessfully:
+    "Vendor wise client ledger fetched successfully",
+
+  logReport: "Log Report",
+  logReportFetchedSuccessfully: "Log report fetched successfully",
+  logReportFilterOptionsFetchedSuccessfully:
+    "Log report filter options fetched successfully",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",

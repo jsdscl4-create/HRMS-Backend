@@ -484,6 +484,16 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/reports/sales-reports/dc-report",
+    ["DC Report"],
+    ["POST"],
+  ),
+  entry(
+    "/api/reports/sales-reports/order-report",
+    ["Order Report"],
+    ["POST"],
+  ),
+  entry(
     "/api/reports/account-reports/voucher-invoice-ref",
     ["Voucher Invoice Ref Report"],
     null,
@@ -532,6 +542,31 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/reports/account-reports/tax-report",
+    ["Tax Report"],
+    ["POST"],
+  ),
+  entry(
+    "/api/reports/account-reports/cash-book",
+    ["Cash Book"],
+    ["GET", "POST"],
+  ),
+  entry(
+    "/api/reports/account-reports/reconciliation",
+    ["Reconciliation"],
+    ["GET"],
+  ),
+  entry(
+    "/api/reports/account-reports/transporter-ledger",
+    ["Transporter Ledger"],
+    ["GET"],
+  ),
+  entry(
+    "/api/reports/account-reports/vendor-wise-client-ledger",
+    ["Vendor Wise Client Ledger"],
+    ["GET"],
+  ),
+  entry("/api/reports/account-reports/log-report", ["Log Report"], ["GET"]),
     "/api/reports/cheque-transaction",
     ["Cheque Transaction Report"],
     null,
@@ -602,6 +637,7 @@ export const apiPermissionMap = [
       "Knockoff Report",
       "Sundry Debtor Balance",
       "DC Report",
+      "Order Report",
       "Booker Wise Ledger",
       "Booker Attendance",
       "Booker Wise AttendanceReport",
