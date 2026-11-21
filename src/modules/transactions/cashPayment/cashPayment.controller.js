@@ -20,7 +20,7 @@ export const createCashPaymentController = catchAsync(async (req, res) => {
 });
 
 export const updateCashPaymentController = catchAsync(async (req, res) => {
-  const data = await updateCashPaymentService(req.body);
+  const data = await updateCashPaymentService(req.body, req.user?.userId);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.cashPaymentUpdatedSuccessfully,
@@ -29,7 +29,7 @@ export const updateCashPaymentController = catchAsync(async (req, res) => {
 });
 
 export const deleteCashPaymentController = catchAsync(async (req, res) => {
-  const data = await deleteCashPaymentService(req.body);
+  const data = await deleteCashPaymentService(req.body, req.user?.userId);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.cashPaymentDeletedSuccessfully,

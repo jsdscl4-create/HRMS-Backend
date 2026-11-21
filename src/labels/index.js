@@ -764,6 +764,11 @@ export const labels = {
   vendorWiseClientLedgerFetchedSuccessfully:
     "Vendor wise client ledger fetched successfully",
 
+  logReport: "Log Report",
+  logReportFetchedSuccessfully: "Log report fetched successfully",
+  logReportFilterOptionsFetchedSuccessfully:
+    "Log report filter options fetched successfully",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",

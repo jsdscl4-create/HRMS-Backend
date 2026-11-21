@@ -7,6 +7,7 @@ import {
   applyInvoiceKnockoff,
   buildKnockoffFromVoucharData,
 } from "../../../utils/knockoff.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -91,6 +92,18 @@ export const createPaymentReceivedService = async (data, userId) => {
           session,
         });
       }
+
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "PaymentReciept",
+          refNumber: created.ReciptNumber,
+          responseStatus: 200,
+          payload: { ReciptNumber: created.ReciptNumber },
+        },
+        session,
+      );
     });
 
     return await paymentReceivedRepository.findDetailedById(created._id);
@@ -152,6 +165,17 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           },
           session,
         );
+        await writeActivityLog(
+          {
+            userId,
+            action: "reject",
+            page: "PaymentReciept",
+            refNumber: doc.ReciptNumber,
+            responseStatus: 200,
+            payload: { RejectReson: RejectReson || "" },
+          },
+          session,
+        );
         resultId = doc._id;
         return;
       }
@@ -182,6 +206,17 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           status: "Accepted",
           Voucher: voucher._id,
           RejectReson: "",
+        },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId,
+          action: "Post",
+          page: "PaymentReciept",
+          refNumber: voucher.VoucherNumber || doc.ReciptNumber,
+          responseStatus: 200,
+          payload: { ReciptNumber: doc.ReciptNumber },
         },
         session,
       );

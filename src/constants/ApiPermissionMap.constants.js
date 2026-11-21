@@ -566,6 +566,7 @@ export const apiPermissionMap = [
     ["Vendor Wise Client Ledger"],
     ["GET"],
   ),
+  entry("/api/reports/account-reports/log-report", ["Log Report"], ["GET"]),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),

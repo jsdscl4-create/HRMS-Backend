@@ -12,6 +12,7 @@ import reconciliationRoutes from "./reconciliation/reconciliation.route.js";
 import taxReportRoutes from "./taxReport/taxReport.route.js";
 import transporterLedgerRoutes from "./transporterLedger/transporterLedger.route.js";
 import vendorWiseClientLedgerRoutes from "./vendorWiseClientLedger/vendorWiseClientLedger.route.js";
+import logReportRoutes from "./logReport/logReport.route.js";
 import voucherInvoiceRefRoutes from "./voucherInvoiceRef/voucherInvoiceRef.route.js";
 
 const accountReportsRoutes = Router();
@@ -36,5 +37,6 @@ accountReportsRoutes.use(
   "/vendor-wise-client-ledger",
   vendorWiseClientLedgerRoutes,
 );
+accountReportsRoutes.use("/log-report", logReportRoutes);
 
 export default accountReportsRoutes;

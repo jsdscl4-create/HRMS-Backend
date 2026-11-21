@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import {
   getCashPaymentMonthPrefix,
   getNextCashPaymentVoucherNumber,
@@ -108,6 +109,17 @@ export const createCashPaymentService = async (data, userId) => {
         TotalCredit,
       });
       created = await cashPaymentRepository.create(doc, session);
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "Voucher",
+          refNumber: created.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CP" },
+        },
+        session,
+      );
     });
 
     return await cashPaymentRepository.findDetailedById(created._id);
@@ -125,7 +137,7 @@ export const createCashPaymentService = async (data, userId) => {
   }
 };
 
-export const updateCashPaymentService = async (data) => {
+export const updateCashPaymentService = async (data, userId) => {
   const { cashPaymentId, ...payload } = data;
   const session = await mongoose.startSession();
   try {
@@ -170,6 +182,17 @@ export const updateCashPaymentService = async (data) => {
         },
         session,
       );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: "update",
+          page: "Voucher",
+          refNumber: updated.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CP" },
+        },
+        session,
+      );
       updatedId = updated._id;
     });
 
@@ -182,7 +205,7 @@ export const updateCashPaymentService = async (data) => {
   }
 };
 
-export const deleteCashPaymentService = async (data) => {
+export const deleteCashPaymentService = async (data, userId) => {
   const session = await mongoose.startSession();
   try {
     let deletedId;
@@ -201,6 +224,17 @@ export const deleteCashPaymentService = async (data) => {
         );
       }
 
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: "delete",
+          page: "Voucher",
+          refNumber: existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CP" },
+        },
+        session,
+      );
       await cashPaymentRepository.deleteById(existing._id, session);
       deletedId = existing._id;
     });
