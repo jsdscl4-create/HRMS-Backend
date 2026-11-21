@@ -7,6 +7,7 @@ import investmentReportBetweenRoutes from "./investmentReportBetween/investmentR
 import paymentRealizeRoutes from "./paymentRealize/paymentRealize.route.js";
 import sundryDebtorBalanceRoutes from "./sundryDebtorBalance/sundryDebtorBalance.route.js";
 import trialBalanceRoutes from "./trialBalance/trialBalance.route.js";
+import taxReportRoutes from "./taxReport/taxReport.route.js";
 import voucherInvoiceRefRoutes from "./voucherInvoiceRef/voucherInvoiceRef.route.js";
 
 const accountReportsRoutes = Router();
@@ -23,5 +24,6 @@ accountReportsRoutes.use("/voucher-invoice-ref", voucherInvoiceRefRoutes);
 accountReportsRoutes.use("/sundry-debtor-balance", sundryDebtorBalanceRoutes);
 accountReportsRoutes.use("/payment-realize", paymentRealizeRoutes);
 accountReportsRoutes.use("/booker-wise-ledger", bookerWiseLedgerRoutes);
+accountReportsRoutes.use("/tax-report", taxReportRoutes);
 
 export default accountReportsRoutes;
