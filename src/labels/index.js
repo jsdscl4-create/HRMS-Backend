@@ -760,6 +760,10 @@ export const labels = {
   transporterLedgerSummaryFetchedSuccessfully:
     "Transporter ledger summary fetched successfully",
 
+  vendorWiseClientLedger: "Vendor Wise Client Ledger",
+  vendorWiseClientLedgerFetchedSuccessfully:
+    "Vendor wise client ledger fetched successfully",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",
