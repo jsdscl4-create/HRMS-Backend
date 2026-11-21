@@ -10,6 +10,7 @@ import trialBalanceRoutes from "./trialBalance/trialBalance.route.js";
 import cashBookRoutes from "./cashBook/cashBook.route.js";
 import reconciliationRoutes from "./reconciliation/reconciliation.route.js";
 import taxReportRoutes from "./taxReport/taxReport.route.js";
+import transporterLedgerRoutes from "./transporterLedger/transporterLedger.route.js";
 import voucherInvoiceRefRoutes from "./voucherInvoiceRef/voucherInvoiceRef.route.js";
 
 const accountReportsRoutes = Router();
@@ -29,5 +30,6 @@ accountReportsRoutes.use("/booker-wise-ledger", bookerWiseLedgerRoutes);
 accountReportsRoutes.use("/tax-report", taxReportRoutes);
 accountReportsRoutes.use("/cash-book", cashBookRoutes);
 accountReportsRoutes.use("/reconciliation", reconciliationRoutes);
+accountReportsRoutes.use("/transporter-ledger", transporterLedgerRoutes);
 
 export default accountReportsRoutes;

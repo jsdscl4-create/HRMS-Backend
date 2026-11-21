@@ -754,6 +754,12 @@ export const labels = {
   reconciliationUnclaimedNotConfigured:
     "Unclaimed Account not configured. Please set it in Administrative settings.",
 
+  transporterLedger: "Transporter Ledger",
+  transporterLedgerFetchedSuccessfully:
+    "Transporter ledger fetched successfully",
+  transporterLedgerSummaryFetchedSuccessfully:
+    "Transporter ledger summary fetched successfully",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",
