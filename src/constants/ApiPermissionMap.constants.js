@@ -567,6 +567,7 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry("/api/reports/account-reports/log-report", ["Log Report"], ["GET"]),
+  entry(
     "/api/reports/cheque-transaction",
     ["Cheque Transaction Report"],
     null,
