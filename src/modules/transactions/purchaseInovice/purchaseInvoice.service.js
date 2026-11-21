@@ -8,6 +8,7 @@ import { isRcPosted } from "../../../utils/stock.js";
 import { addStockForLines } from "../../../utils/stockApply.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
 import { Rc } from "../rc/rc.model.js";
 import { PurchaseInvoiceRepository } from "./purchaseInvoice.repository.js";
@@ -117,6 +118,21 @@ export const createPurchaseInvoiceService = async (data, userId) => {
           session,
         );
       }
+
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "Purchase",
+          refNumber:
+            created.PurchaseInvoice ||
+            created.SalesFlowRef ||
+            created.RCNumber ||
+            "",
+          responseStatus: 200,
+        },
+        session,
+      );
     });
 
     return await purchaseInvoiceRepository.findDetailedById(created._id);
@@ -135,7 +151,7 @@ export const createPurchaseInvoiceService = async (data, userId) => {
   }
 };
 
-export const updatePurchaseInvoiceService = async (data) => {
+export const updatePurchaseInvoiceService = async (data, userId) => {
   const { purchaseInvoiceId, ...fields } = data;
   const existing = await purchaseInvoiceRepository.findById(purchaseInvoiceId);
   if (!existing) {
@@ -217,6 +233,21 @@ export const updatePurchaseInvoiceService = async (data) => {
         },
         session,
       );
+
+      await writeActivityLog(
+        {
+          userId,
+          action: "update",
+          page: "Purchase",
+          refNumber:
+            existing.PurchaseInvoice ||
+            existing.SalesFlowRef ||
+            existing.RCNumber ||
+            "",
+          responseStatus: 200,
+        },
+        session,
+      );
     });
 
     return await purchaseInvoiceRepository.findDetailedById(purchaseInvoiceId);
@@ -284,6 +315,17 @@ export const postPurchaseInvoiceService = async (data, userId) => {
         {
           PostStatus: true,
           VoucherRef: VoucherNumber,
+        },
+        session,
+      );
+
+      await writeActivityLog(
+        {
+          userId,
+          action: "Post",
+          page: "Purchase",
+          refNumber: VoucherNumber || invoice.PurchaseInvoice || "",
+          responseStatus: 200,
         },
         session,
       );

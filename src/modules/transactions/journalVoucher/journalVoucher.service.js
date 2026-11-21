@@ -7,6 +7,7 @@ import {
   applyInvoiceKnockoff,
   buildKnockoffFromVoucharData,
 } from "../../../utils/knockoff.js";
+import { writeActivityLog } from "../../../utils/activityLog.js";
 import { money } from "../../../utils/number.js";
 import {
   getNextReceiptVoucherNumber,
@@ -122,6 +123,18 @@ export const createJournalVoucherService = async (data, userId) => {
         reverse: false,
         session,
       });
+
+      await writeActivityLog(
+        {
+          userId,
+          action: "create",
+          page: "Voucher",
+          refNumber: created.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "JV" },
+        },
+        session,
+      );
     });
 
     return await journalVoucherRepository.findDetailedById(created._id);
@@ -192,6 +205,18 @@ export const updateJournalVoucherService = async (data, userId) => {
         reverse: false,
         session,
       });
+
+      await writeActivityLog(
+        {
+          userId,
+          action: "update",
+          page: "Voucher",
+          refNumber: doc.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "JV" },
+        },
+        session,
+      );
 
       updatedId = doc._id;
     });
