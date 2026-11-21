@@ -65,6 +65,26 @@ const unused = (as) => ({
   ],
 });
 
+/** Match invoice / ClientRef2 whether stored as string or number in Mongo. */
+const refMatchValues = (refs = []) => {
+  const out = [];
+  const seen = new Set();
+  for (const raw of refs) {
+    const key = text(raw);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+    if (/^\d+$/.test(key)) {
+      const asNumber = Number(key);
+      if (Number.isSafeInteger(asNumber) && !seen.has(asNumber)) {
+        seen.add(asNumber);
+        out.push(asNumber);
+      }
+    }
+  }
+  return out;
+};
+
 const chunk = (items, size = BATCH) => {
   const out = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -72,39 +92,64 @@ const chunk = (items, size = BATCH) => {
 };
 
 /** Credit lines with more than 1 unused, for the given parties or any sales return. */
-const loadLeftoverVouchers = (ids, values) =>
-  Voucher.collection
-    .aggregate([
-      {
-        $match: {
-          $or: [{ "VoucharData.Client": { $in: values } }, { VoucherType: "SR" }],
+const loadLeftoverVouchers = (ids, values, { startDate, endDate } = {}) => {
+  const match = {
+    $or: [{ "VoucharData.Client": { $in: values } }, { VoucherType: "SR" }],
+  };
+  // Optional VoucherDate filter (Knockoff Remaining intentional improvement; off = legacy all-open).
+  if (startDate && endDate) {
+    match.VoucherDate = { $gte: startDate, $lte: endDate };
+  }
+
+  return Voucher.collection
+    .aggregate(
+      [
+        { $match: match },
+        {
+          $project: {
+            VoucherNumber: 1,
+            VoucherType: 1,
+            VoucherDate: 1,
+            VoucharData: 1,
+          },
         },
-      },
-      { $project: { VoucherNumber: 1, VoucherType: 1, VoucharData: 1 } },
-      {
-        $addFields: {
-          VoucharData: {
-            $filter: {
-              input: "$VoucharData",
-              as: "vd",
-              cond: {
-                $and: [
-                  { $gt: [unused("$$vd"), 1] },
-                  {
-                    $or: [
-                      { $in: [{ $toString: { $ifNull: ["$$vd.Client", ""] } }, ids] },
-                      { $eq: [{ $toUpper: { $ifNull: ["$VoucherType", ""] } }, "SR"] },
-                    ],
-                  },
-                ],
+        {
+          $addFields: {
+            VoucharData: {
+              $filter: {
+                input: "$VoucharData",
+                as: "vd",
+                cond: {
+                  $and: [
+                    { $gt: [unused("$$vd"), 1] },
+                    {
+                      $or: [
+                        {
+                          $in: [
+                            { $toString: { $ifNull: ["$$vd.Client", ""] } },
+                            ids,
+                          ],
+                        },
+                        {
+                          $eq: [
+                            { $toUpper: { $ifNull: ["$VoucherType", ""] } },
+                            "SR",
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
               },
             },
           },
         },
-      },
-      { $match: { "VoucharData.0": { $exists: true } } },
-    ], { allowDiskUse: true })
+        { $match: { "VoucharData.0": { $exists: true } } },
+      ],
+      { allowDiskUse: true },
+    )
     .toArray();
+};
 
 /** Sales-return vouchers with no client on the credit line borrow the return's client. */
 const attachReturnClients = async (vouchers) => {
@@ -164,12 +209,13 @@ const attachReturnClients = async (vouchers) => {
 const loadTaggedTotals = async (refs, allowed, values) => {
   const totals = {};
   for (const batch of chunk(refs)) {
-    const batchSet = new Set(batch);
+    const batchSet = new Set(batch.map(text));
+    const matchValues = refMatchValues(batch);
     const lineMatch = {
       $or: [
-        { "VoucharData.ClientRef2": { $in: batch } },
-        { "VoucharData.Ref": { $in: batch } },
-        { "VoucharData.InvoiceRef": { $in: batch } },
+        { "VoucharData.ClientRef2": { $in: matchValues } },
+        { "VoucharData.Ref": { $in: matchValues } },
+        { "VoucharData.InvoiceRef": { $in: matchValues } },
       ],
     };
     const lines = await Voucher.collection
@@ -205,22 +251,41 @@ const remainOf = (invoice) => {
   return Math.max(0, total - toAmount(invoice?.RecivedAmount));
 };
 
-/** Which invoice a ref points to for this client — distributor invoices first. */
+/** Which invoice a ref points to for this client — distributor invoices first (forDis=Yes). */
 const loadInvoiceStates = async (refs, clientsByRef) => {
   if (!refs.length) return {};
   const sales = [];
   const distributors = [];
   for (const batch of chunk(refs)) {
+    const matchValues = refMatchValues(batch);
     sales.push(
       ...(await SalesInvoice.collection
-        .find({ $or: [{ SalesInvoice: { $in: batch } }, { SalesFlowRef: { $in: batch } }] })
-        .project({ SalesInvoice: 1, SalesFlowRef: 1, RemainingAmount: 1, RecivedAmount: 1, TotalAmount: 1, Client: 1 })
+        .find({
+          $or: [
+            { SalesInvoice: { $in: matchValues } },
+            { SalesFlowRef: { $in: matchValues } },
+          ],
+        })
+        .project({
+          SalesInvoice: 1,
+          SalesFlowRef: 1,
+          RemainingAmount: 1,
+          RecivedAmount: 1,
+          TotalAmount: 1,
+          Client: 1,
+        })
         .toArray()),
     );
     distributors.push(
       ...(await DistrbutorInvoice.collection
-        .find({ DitributorInvoiceCode: { $in: batch } })
-        .project({ DitributorInvoiceCode: 1, Remaining: 1, RecivedAmount: 1, TotalAmount: 1, Distrbutor: 1 })
+        .find({ DitributorInvoiceCode: { $in: matchValues } })
+        .project({
+          DitributorInvoiceCode: 1,
+          Remaining: 1,
+          RecivedAmount: 1,
+          TotalAmount: 1,
+          Distrbutor: 1,
+        })
         .toArray()),
     );
   }
@@ -272,26 +337,39 @@ const loadInvoiceStates = async (refs, clientsByRef) => {
   return states;
 };
 
-/** True when the payments tagged to an invoice paid more than the invoice needed. */
+/**
+ * Same keep test as legacy strictLeftoverInKnockoffPool / planStrictInvoiceKnockOff:
+ * payments exceed what the invoice can absorb, and Remain already covers that absorb amount.
+ */
 const hasFreeLeftover = ({ total, remaining, received, credit, remain }) => {
-  const cap = round2(total) > 0 ? round2(total) : round2(round2(remaining) + round2(received));
-  const paid = round2(credit);
-  const applied = round2(Math.min(cap > 0 ? cap : paid, paid));
-  if (round2(Math.max(0, paid - applied)) <= 0.0001) return false;
-  return round2(remain) + 0.0001 >= applied;
+  const invoiceAmountN = round2(total);
+  const receivedN = round2(received);
+  const remainingN = round2(remaining);
+  const paymentTotal = round2(credit);
+  const cap =
+    invoiceAmountN > 0 ? invoiceAmountN : round2(remainingN + receivedN);
+  const targetApplied = round2(
+    Math.min(cap > 0 ? cap : paymentTotal, paymentTotal),
+  );
+  const leftoverKnockoff = round2(Math.max(0, paymentTotal - targetApplied));
+  if (leftoverKnockoff <= 0.0001) return false;
+  return round2(remain) + 0.0001 >= targetApplied;
 };
 
 /**
- * Pool lines for the given parties: [{ clientId, storeId, open }].
- * `storeId` is the raw voucher line store (`store` then `Store`).
+ * Full kept knockoff pool lines (same keep rules as legacy getKnockoffPoolVouchers).
+ * Used by Knockoff Remaining report; Client Aging maps these to { clientId, storeId, open }.
  */
-export const loadKnockoffPool = async (partyIds) => {
+export const loadKnockoffPoolLines = async (
+  partyIds,
+  { startDate = null, endDate = null } = {},
+) => {
   const ids = partyIds.map(text).filter(Boolean);
   if (!ids.length) return [];
   const allowed = new Set(ids);
 
   const values = oidList(ids);
-  const raw = await loadLeftoverVouchers(ids, values);
+  const raw = await loadLeftoverVouchers(ids, values, { startDate, endDate });
   const vouchers = await attachReturnClients(raw);
 
   const credits = [];
@@ -320,7 +398,9 @@ export const loadKnockoffPool = async (partyIds) => {
     (tagged[key] ||= []).push(row);
   }
 
-  const refs = [...new Set(Object.values(tagged).map((rows) => strictRefOf(rows[0].line)))];
+  const refs = [
+    ...new Set(Object.values(tagged).map((rows) => strictRefOf(rows[0].line))),
+  ];
   const clientsByRef = {};
   for (const rows of Object.values(tagged)) {
     const ref = strictRefOf(rows[0].line);
@@ -350,10 +430,52 @@ export const loadKnockoffPool = async (partyIds) => {
 
   return credits
     .filter((row) => keep.has(row.key))
-    .map((row) => ({
-      clientId: text(row.line.Client),
-      storeId: text(row.line.store || row.line.Store),
-      open: asNum(leftoverOf(row.line)),
-    }))
-    .filter((row) => row.open > 0);
+    .map((row) => {
+      const openCredit = leftoverOf(row.line);
+      return {
+        voucherNumber: text(row.voucher?.VoucherNumber),
+        voucherDate: text(row.voucher?.VoucherDate).slice(0, 10),
+        voucherType: text(row.voucher?.VoucherType),
+        clientId: text(row.line.Client),
+        storeId: text(row.line.store || row.line.Store),
+        clientRef2: text(row.line.ClientRef2),
+        narration: text(row.line.Narration),
+        debit: toAmount(row.line.Debit),
+        creditOriginal: toAmount(row.line.Credit),
+        remainOriginal: toAmount(row.line.Remain),
+        openCredit: asNum(openCredit),
+      };
+    })
+    .filter((row) => row.openCredit > 0);
+};
+
+/**
+ * Pool lines for the given parties: [{ clientId, storeId, open }].
+ * `storeId` is the raw voucher line store (`store` then `Store`).
+ */
+export const loadKnockoffPool = async (partyIds) => {
+  const lines = await loadKnockoffPoolLines(partyIds);
+  return lines.map((row) => ({
+    clientId: row.clientId,
+    storeId: row.storeId,
+    open: row.openCredit,
+  }));
+};
+
+let indexesReady = false;
+
+export const ensureKnockoffPoolIndexes = async () => {
+  if (indexesReady) return;
+  try {
+    await Promise.all([
+      Voucher.collection.createIndex({ "VoucharData.Client": 1 }),
+      Voucher.collection.createIndex({ VoucherType: 1 }),
+      Voucher.collection.createIndex({ VoucherDate: 1 }),
+      Voucher.collection.createIndex({ "VoucharData.ClientRef2": 1 }),
+      SalesInvoiceReturn.collection.createIndex({ SalesReturnNumber: 1 }),
+    ]);
+  } catch {
+    // Index create may race.
+  }
+  indexesReady = true;
 };
