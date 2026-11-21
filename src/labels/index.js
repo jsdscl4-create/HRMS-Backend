@@ -773,6 +773,11 @@ export const labels = {
     "Cheque transaction report fetched successfully",
   chequeTransactionLookupsFetchedSuccessfully:
     "Cheque transaction lookups fetched successfully",
+  knockoffRemaining: "Knockoff Remaining",
+  knockoffRemainingFetchedSuccessfully:
+    "Knockoff remaining report fetched successfully",
+  knockoffRemainingLookupsFetchedSuccessfully:
+    "Knockoff remaining lookups fetched successfully",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:
