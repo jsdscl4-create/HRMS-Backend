@@ -43,6 +43,7 @@ const distributorSchema = new mongoose.Schema(
 
     TransportType: { ...text, default: "LTP" }, // TRP Type
     Transporter: ref(REFS.transporter),
+    Store: ref(REFS.store),
 
     PrimaryEmail: { ...text, lowercase: true },
     SecondaryEmail: { ...text, lowercase: true },

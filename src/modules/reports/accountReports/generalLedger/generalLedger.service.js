@@ -23,17 +23,13 @@ const cleanText = (value) => {
   return text;
 };
 
-const isPrivileged = (user) =>
-  Boolean(user?.isSuperAdmin) ||
-  Boolean(user?.isBoss) ||
-  String(user?.userType || "").trim() === "Super Admin User";
-
+/** Empty ChartOfAccounts = no filter (all accounts). Assigned list = restrict. */
 const allowedAccountIdsOf = (user) => {
-  if (isPrivileged(user)) return null;
   const list = Array.isArray(user?.ChartOfAccounts) ? user.ChartOfAccounts : [];
-  return list
+  const ids = list
     .map((id) => String(id?._id ?? id ?? "").trim())
     .filter(Boolean);
+  return ids.length ? ids : null;
 };
 
 const refNoOf = (item) =>

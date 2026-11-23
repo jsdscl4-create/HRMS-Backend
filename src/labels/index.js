@@ -769,6 +769,28 @@ export const labels = {
   logReportFilterOptionsFetchedSuccessfully:
     "Log report filter options fetched successfully",
 
+  yearEndProcedure: "Year End Procedure",
+  yearEndYearsFetchedSuccessfully: "Financial years fetched successfully",
+  yearEndPreviewFetchedSuccessfully: "Year end preview generated successfully",
+  yearEndCommitSuccess: "Year end procedure completed successfully",
+  yearEndDatesRequired: "Valid oldStartDate and oldEndDate are required",
+  yearEndYearNotFound: "Opening inventory year not found for the selected dates",
+  yearEndNoRemainingStock:
+    "No remaining Fresh stock lines to open for the next year",
+
+  financialYear: "Financial Year",
+  financialYearActiveFetchedSuccessfully:
+    "Active financial year fetched successfully",
+  financialYearListFetchedSuccessfully:
+    "Financial years fetched successfully",
+  financialYearNoActive:
+    "No active Financial Year set. Please open a year first.",
+  financialYearNotFound: "Financial year not found",
+  financialYearIdRequired: "Financial year id is required",
+  financialYearValidateOk: "Date is within the active Financial Year",
+  financialYearValidateFailed:
+    "Date is outside the active Financial Year",
+
   purchaseReport: "Purchase Report",
   purchaseReportFetchedSuccessfully: "Purchase report fetched successfully",
   salesInvoiceSummary: "Sales Invoice Summary",
