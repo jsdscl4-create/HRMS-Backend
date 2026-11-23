@@ -91,7 +91,8 @@ export class CustomerRepository {
     }
 
     let query = Customer.find(filter)
-      .select("CutomerName CustomerName code SalesFlowRef")
+      .select("CutomerName CustomerName code SalesFlowRef Store")
+      .populate("Store", "code StoreName")
       .sort({ CutomerName: 1 });
 
     if (limit != null && limit !== "") {

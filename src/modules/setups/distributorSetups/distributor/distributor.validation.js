@@ -75,6 +75,7 @@ const distributorShape = {
   Fax: optStr("Fax"),
   TransportType: optStr("Transport type"),
   Transporter: optObjectId("Transporter"),
+  Store: optObjectId("Store"),
   PrimaryEmail: optEmail("Primary email"),
   SecondaryEmail: optEmail("Secondary email"),
   WebSite: optStr("Web site"),

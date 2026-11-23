@@ -29,7 +29,11 @@ const voucherLineSchema = z
     Account: objectId("Account"),
     Debit: num("Debit"),
     Credit: num("Credit"),
-    store: objectId("Store"),
+    store: z
+      .string({ message: "Store is required!" })
+      .trim()
+      .transform((v) => (v === "0" ? "" : v))
+      .refine((v) => !v || /^[a-fA-F0-9]{24}$/.test(v), "Store is invalid!"),
     vendor: optStr,
     Narration: optStr,
     Ref: optStr,
