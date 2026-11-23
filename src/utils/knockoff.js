@@ -620,23 +620,31 @@ const dayStartUtc = (day) => {
   return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
 };
 
-const dayEndUtc = (day) => {
+const nextDayUtc = (day) => {
   const [y, m, d] = String(day).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + 1);
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
 };
 
-/** Legacy string dates + HRMS Date dates. */
-const voucherDateRangeMatch = (fromDay, toDay) => ({
-  $or: [
-    { VoucherDate: { $gte: String(fromDay), $lte: String(toDay) } },
-    {
-      VoucherDate: {
-        $gte: dayStartUtc(fromDay),
-        $lte: dayEndUtc(toDay),
+/** Legacy string dates + HRMS Date dates — half-open [from, to+1). */
+const voucherDateRangeMatch = (fromDay, toDay) => {
+  const toExclusive = nextDayUtc(toDay);
+  return {
+    $or: [
+      { VoucherDate: { $gte: String(fromDay), $lt: String(toExclusive) } },
+      {
+        VoucherDate: {
+          $gte: dayStartUtc(fromDay),
+          $lt: dayStartUtc(toExclusive),
+        },
       },
-    },
-  ],
-});
+    ],
+  };
+};
 
 /**
  * Fast path: Client/Distrbutor indexes (avoid $or date COLLSCAN on 500k+ vouchers).
@@ -644,13 +652,14 @@ const voucherDateRangeMatch = (fromDay, toDay) => ({
  */
 const vouchersNet = async (start, asOf, ids) => {
   const vouchers = Voucher.collection;
+  const toExclusive = nextDayUtc(asOf);
   const stringDate = {
-    VoucherDate: { $gte: String(start), $lte: String(asOf) },
+    VoucherDate: { $gte: String(start), $lt: String(toExclusive) },
   };
   const objectDate = {
     VoucherDate: {
       $gte: dayStartUtc(start),
-      $lte: dayEndUtc(asOf),
+      $lt: dayStartUtc(toExclusive),
     },
   };
   // Only indexed party fields (lowercase distributor has no index → COLLSCAN).

@@ -7,7 +7,6 @@ import { AccountOpening } from "../../../setups/openings/accountOpening/accountO
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
-import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
 import {
   attachPrInvoiceRefs,
   collectPrPurchaseInvoiceNumbers,
@@ -106,13 +105,24 @@ const storeExpr = {
   },
 };
 
+/**
+ * VoucherDate → YYYY-MM-DD.
+ * Works for Date BSON ("2026-06-30T00:00:00.000Z") and string days.
+ * Avoid $dateToString timezone (breaks on Mongo builds without tz data).
+ */
 const voucherDateKey = {
-  $cond: [
-    { $eq: [{ $type: "$VoucherDate" }, "date"] },
-    { $dateToString: { format: "%Y-%m-%d", date: "$VoucherDate" } },
-    { $substrBytes: [{ $toString: "$VoucherDate" }, 0, 10] },
-  ],
+  $substrBytes: [{ $toString: { $ifNull: ["$VoucherDate", ""] } }, 0, 10],
 };
+
+/** Exact filter on normalized VoucherDate day (inclusive). */
+const matchVoucherDateDayStages = (fromDay, toDay) => [
+  { $addFields: { _voucherDay: voucherDateKey } },
+  {
+    $match: {
+      _voucherDay: { $gte: String(fromDay), $lte: String(toDay) },
+    },
+  },
+];
 
 export const normalizeStoreId = (value) => {
   const s = value == null ? "" : String(value).trim();
@@ -153,7 +163,8 @@ export class GeneralLedgerRepository {
     if (accountIds.length) {
       const oidIn = toObjectIds(accountIds);
       if (!oidIn.length) return [];
-      filter._id = { $in: oidIn };
+      // sanitizeFilter requires trusted() for $in
+      filter._id = mongoose.trusted({ $in: oidIn });
     }
 
     if (Array.isArray(allowedAccountIds)) {
@@ -161,12 +172,13 @@ export class GeneralLedgerRepository {
       if (!allowed.length) return [];
       if (filter._id?.$in) {
         const allowedSet = new Set(allowed.map(String));
-        filter._id.$in = filter._id.$in.filter((id) =>
+        const intersect = filter._id.$in.filter((id) =>
           allowedSet.has(String(id)),
         );
-        if (!filter._id.$in.length) return [];
+        if (!intersect.length) return [];
+        filter._id = mongoose.trusted({ $in: intersect });
       } else {
-        filter._id = { $in: allowed };
+        filter._id = mongoose.trusted({ $in: allowed });
       }
     }
 
@@ -219,24 +231,28 @@ export class GeneralLedgerRepository {
       .lean();
   }
 
-  #baseMatch(from, to, accountMatchIds) {
-    return {
-      ...voucherDateRange(from, to),
-      ...(accountMatchIds.length
-        ? { "VoucharData.Account": { $in: accountMatchIds } }
-        : {}),
-    };
+  /** Match Account whether stored as ObjectId or hex string. */
+  #accountIdStrings(accountIds = []) {
+    return [
+      ...new Set(
+        (accountIds || [])
+          .map((id) => String(id?._id ?? id ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
   }
 
-  #shrinkLinesStage(accountMatchIds) {
-    if (!accountMatchIds.length) return null;
+  #shrinkLinesStage(accountIdStrings) {
+    if (!accountIdStrings.length) return null;
     return {
       $addFields: {
         VoucharData: {
           $filter: {
             input: "$VoucharData",
             as: "vd",
-            cond: { $in: ["$$vd.Account", accountMatchIds] },
+            cond: {
+              $in: [{ $toString: "$$vd.Account" }, accountIdStrings],
+            },
           },
         },
       },
@@ -245,15 +261,29 @@ export class GeneralLedgerRepository {
 
   async findPeriodLines({ startDate, endDate, accountIds, storeIds }) {
     if (!startDate || !endDate || startDate > endDate) return [];
+    const accountIdStrings = this.#accountIdStrings(accountIds);
     const accountMatchIds = toMatchIds(accountIds);
-    if (!accountMatchIds.length) return [];
+    if (!accountIdStrings.length) return [];
 
-    const pipeline = [{ $match: this.#baseMatch(startDate, endDate, accountMatchIds) }];
-    const shrink = this.#shrinkLinesStage(accountMatchIds);
+    // Account first (selective), then exact VoucherDate day filter
+    const pipeline = [
+      {
+        $match: {
+          softDelete: { $ne: true },
+          "VoucharData.Account": { $in: accountMatchIds },
+        },
+      },
+      ...matchVoucherDateDayStages(startDate, endDate),
+    ];
+    const shrink = this.#shrinkLinesStage(accountIdStrings);
     if (shrink) pipeline.push(shrink);
     pipeline.push({ $unwind: "$VoucharData" });
     pipeline.push({
-      $match: { "VoucharData.Account": { $in: accountMatchIds } },
+      $match: {
+        $expr: {
+          $in: [{ $toString: "$VoucharData.Account" }, accountIdStrings],
+        },
+      },
     });
 
     if (storeIds.length) {
@@ -270,7 +300,7 @@ export class GeneralLedgerRepository {
         VoucherNumber: 1,
         VoucherType: 1,
         status: 1,
-        VoucherDate: voucherDateKey,
+        VoucherDate: "$_voucherDay",
         Credit: toAmountExpr("$VoucharData.Credit"),
         Debit: toAmountExpr("$VoucharData.Debit"),
         Type: { $literal: "Voucher" },
@@ -290,15 +320,28 @@ export class GeneralLedgerRepository {
 
   async findBeforeSums({ from, to, accountIds, storeIds }) {
     if (!from || !to || from > to) return [];
+    const accountIdStrings = this.#accountIdStrings(accountIds);
     const accountMatchIds = toMatchIds(accountIds);
-    if (!accountMatchIds.length) return [];
+    if (!accountIdStrings.length) return [];
 
-    const pipeline = [{ $match: this.#baseMatch(from, to, accountMatchIds) }];
-    const shrink = this.#shrinkLinesStage(accountMatchIds);
+    const pipeline = [
+      {
+        $match: {
+          softDelete: { $ne: true },
+          "VoucharData.Account": { $in: accountMatchIds },
+        },
+      },
+      ...matchVoucherDateDayStages(from, to),
+    ];
+    const shrink = this.#shrinkLinesStage(accountIdStrings);
     if (shrink) pipeline.push(shrink);
     pipeline.push({ $unwind: "$VoucharData" });
     pipeline.push({
-      $match: { "VoucharData.Account": { $in: accountMatchIds } },
+      $match: {
+        $expr: {
+          $in: [{ $toString: "$VoucharData.Account" }, accountIdStrings],
+        },
+      },
     });
 
     if (storeIds.length) {

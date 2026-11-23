@@ -61,9 +61,10 @@ export const getNextCashPaymentVoucherNumber = (voucherDate, lastNumber) => {
 };
 
 const monthKey = (voucherDate) => {
+  // Date → UTC Y-M (matches normalized VoucherDate midnight UTC)
   const raw =
     voucherDate instanceof Date
-      ? `${voucherDate.getFullYear()}-${String(voucherDate.getMonth() + 1).padStart(2, "0")}`
+      ? `${voucherDate.getUTCFullYear()}-${String(voucherDate.getUTCMonth() + 1).padStart(2, "0")}`
       : String(voucherDate ?? "");
   return /^\d{4}-\d{2}/.test(raw)
     ? raw.slice(0, 7).replace("-", "")
