@@ -4,6 +4,10 @@ import bookerWiseLedgerRoutes from "./accountReports/bookerWiseLedger/bookerWise
 import chequeTransactionRoutes from "./accountReports/chequeTransaction/chequeTransaction.route.js";
 import accountActivityRoutes from "./accountReports/accountActivity/accountActivity.route.js";
 import accountSummaryRoutes from "./accountReports/accountSummary/accountSummary.route.js";
+import periodActivityRoutes from "./accountReports/periodActivity/periodActivity.route.js";
+import periodExpenseRoutes from "./accountReports/periodExpense/periodExpense.route.js";
+import periodExpenseRevenueRoutes from "./accountReports/periodExpenseRevenue/periodExpenseRevenue.route.js";
+import bookerAttendanceRoutes from "./accountReports/bookerAttendance/bookerAttendance.route.js";
 import knockoffRemainingRoutes from "./accountReports/knockoffRemaining/knockoffRemaining.route.js";
 import paymentRealizeRoutes from "./accountReports/paymentRealize/paymentRealize.route.js";
 import sundryDebtorBalanceRoutes from "./accountReports/sundryDebtorBalance/sundryDebtorBalance.route.js";
@@ -28,5 +32,9 @@ reportsRoutes.use("/cheque-transaction", chequeTransactionRoutes);
 reportsRoutes.use("/knockoff-remaining", knockoffRemainingRoutes);
 reportsRoutes.use("/account-summary", accountSummaryRoutes);
 reportsRoutes.use("/account-activity", accountActivityRoutes);
+reportsRoutes.use("/period-activity", periodActivityRoutes);
+reportsRoutes.use("/period-expense", periodExpenseRoutes);
+reportsRoutes.use("/period-expense-revenue", periodExpenseRevenueRoutes);
+reportsRoutes.use("/booker-attendance", bookerAttendanceRoutes);
 
 export default reportsRoutes;

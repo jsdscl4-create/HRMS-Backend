@@ -617,6 +617,46 @@ export const apiPermissionMap = [
     ["Account Activity Report"],
     null,
   ),
+  entry(
+    "/api/reports/period-activity",
+    ["Period Activity Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/period-activity",
+    ["Period Activity Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/period-expense",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/period-expense",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/period-expense-revenue",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/period-expense-revenue",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/booker-attendance",
+    ["Booker Wise AttendanceReport"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/booker-attendance",
+    ["Booker Wise AttendanceReport"],
+    null,
+  ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
