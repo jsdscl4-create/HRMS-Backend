@@ -54,6 +54,7 @@ export class DistributorRepository {
     return await Distributor.find(notDeleted)
       .populate("OrderBooker", "code OrderBookerName")
       .populate("Transporter", "code TransporterName")
+      .populate("Store", "code StoreName")
       .populate("advanceDiscountPolicy", "value label Status")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
@@ -86,7 +87,8 @@ export class DistributorRepository {
     }
 
     let query = Distributor.find(filter)
-      .select("DistrbutorName DistrbutorSystemCode")
+      .select("DistrbutorName DistrbutorSystemCode City Store")
+      .populate("Store", "code StoreName")
       .sort({ DistrbutorName: 1 });
 
     if (limit != null && limit !== "") {

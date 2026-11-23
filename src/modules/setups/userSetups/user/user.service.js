@@ -1,9 +1,11 @@
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
+import { permissionLeaves } from "../../../../constants/permissionLeaves.constants.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { cleanName } from "../../../../utils/index.js";
+import { loadUserAccess } from "../../../../utils/userAccess.js";
 import { UserRepository } from "./user.repository.js";
 
 const userRepository = new UserRepository();
@@ -13,26 +15,51 @@ const idsOf = (values) =>
 
 const SUPER_ADMIN_USER_TYPE = "Super Admin User";
 
-// user ke saath uski permissions aur chart of accounts ids bhi bhejo
+/** Every permission-tree leaf label — saved into Super Admin Roles. */
+const allPermissionLabels = () => {
+  const names = [];
+  const seen = new Set();
+  for (const leaf of permissionLeaves) {
+    const label = String(leaf?.label ?? "").trim();
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    names.push(label);
+  }
+  return names;
+};
+
+const isSuperAdminType = (userType) =>
+  String(userType || "").trim() === SUPER_ADMIN_USER_TYPE;
+
+/** Super Admin → always full Roles list; others keep submitted Roles. */
+const rolesForSave = (userType, Roles) => {
+  if (isSuperAdminType(userType)) return allPermissionLabels();
+  return [...new Set(Array.isArray(Roles) ? Roles : [])];
+};
+
+/** Attach permission labels + COA ids (same source as login /auth/access). */
 const withRoles = async (user) => {
   if (!user) return user;
-  const plain = typeof user.toObject === "function" ? user.toObject() : user;
-  const role = await userRepository.findRoleByUserId(plain._id);
-  const Roles = role?.permissions ?? [];
-  const userType = String(plain.userType || "").trim();
+  const plain = typeof user.toObject === "function" ? user.toObject() : { ...user };
+  const access = await loadUserAccess(plain._id);
+  const { password: _password, ...safe } = plain;
   return {
-    ...plain,
-    Roles,
-    permissions: Roles,
-    ChartOfAccounts: idsOf(plain.ChartOfAccounts),
-    userType,
-    isSuperAdmin: userType === SUPER_ADMIN_USER_TYPE,
+    ...safe,
+    Roles: access.Roles,
+    permissions: access.Roles,
+    ChartOfAccounts: access.ChartOfAccounts.length
+      ? access.ChartOfAccounts
+      : idsOf(plain.ChartOfAccounts),
+    userType: access.userType || String(plain.userType || "").trim(),
+    isSuperAdmin: access.isSuperAdmin,
+    permissionsAssigned: access.permissionsAssigned,
   };
 };
 
 export const userRegisterService = async (data, userId) => {
   const { password, Roles = [], ...rest } = data;
   const hashedPassword = await bcrypt.hash(password, 10);
+  const permissions = rolesForSave(rest.userType, Roles);
   const session = await mongoose.startSession();
   try {
     let newUser;
@@ -43,16 +70,17 @@ export const userRegisterService = async (data, userId) => {
           firstname: cleanName(rest.firstname),
           lastname: cleanName(rest.lastname) || undefined,
           password: hashedPassword,
+          permissionsAssigned: permissions.length > 0,
           createdBy: userId,
           updatedBy: userId,
         },
         session,
       );
-      if (Roles.length) {
+      if (permissions.length) {
         await userRepository.rolesCreate(
           {
             userId: user._id,
-            permissions: [...new Set(Roles)],
+            permissions,
             createdBy: userId,
             updatedBy: userId,
           },
@@ -82,20 +110,34 @@ export const updateUserService = async (data, userId) => {
   if (rest.lastname !== undefined)
     rest.lastname = cleanName(rest.lastname) || undefined;
 
+  const nextType =
+    rest.userType !== undefined ? rest.userType : record.userType;
+  const shouldWriteRoles =
+    Roles !== undefined || isSuperAdminType(nextType);
+  const permissions = shouldWriteRoles
+    ? rolesForSave(nextType, Roles ?? [])
+    : null;
+
   const session = await mongoose.startSession();
   try {
     let updatedUser;
     await session.withTransaction(async () => {
       updatedUser = await userRepository.updateById(
         _id,
-        { ...rest, updatedBy: userId },
+        {
+          ...rest,
+          ...(permissions
+            ? { permissionsAssigned: permissions.length > 0 }
+            : {}),
+          updatedBy: userId,
+        },
         session,
       );
-      if (Roles !== undefined) {
+      if (permissions) {
         await userRepository.rolesUpsert(
           {
             userId: _id,
-            permissions: [...new Set(Roles)],
+            permissions,
             updatedBy: userId,
           },
           session,

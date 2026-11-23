@@ -8,6 +8,9 @@ import bcrypt from "bcryptjs";
 
 const authRepository = new AuthRepository();
 
+/** Fresh Roles + ChartOfAccounts for the authenticated user. */
+export const accessService = async (userId) => loadUserAccess(userId);
+
 export const loginService = async (data) => {
   const { firstname, password } = data;
   const user = await authRepository.findOne(firstname);

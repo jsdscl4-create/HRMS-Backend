@@ -6,7 +6,7 @@ import {
   userHasPermission,
 } from "../utils/userAccess.js";
 
-/** Require at least one of the given permission labels (super admin bypasses). */
+/** Require at least one of the given permission labels (Super Admin bypasses). */
 export const requirePermission =
   (...permissionKeys) =>
   (req, _res, next) => {

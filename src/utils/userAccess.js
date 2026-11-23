@@ -2,9 +2,11 @@ import mongoose from "mongoose";
 import {
   permissionIdToLabel,
   permissionLabelSet,
+  permissionLeaves,
 } from "../constants/permissionLeaves.constants.js";
 import UserModel from "../model/user.model.js";
 import { Role } from "../modules/setups/userSetups/user/userRole.model.js";
+import { expandFeaturePermissions } from "./permissionFeatureExpand.js";
 
 export const SUPER_ADMIN_USER_TYPE = "Super Admin User";
 
@@ -39,9 +41,22 @@ const permissionNames = (values) => {
   return names;
 };
 
+/** Every permission-tree leaf label — Super Admin gets full access. */
+const allPermissionLabels = () => {
+  const names = [];
+  const seen = new Set();
+  for (const leaf of permissionLeaves) {
+    const label = String(leaf?.label ?? "").trim();
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    names.push(label);
+  }
+  return names;
+};
+
 /**
  * Load permission + COA access context for an authenticated user.
- * Used by login response and authMiddleware.
+ * Used by login response, GET /auth/access, and authMiddleware.
  */
 export const loadUserAccess = async (userId) => {
   if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {
@@ -75,18 +90,59 @@ export const loadUserAccess = async (userId) => {
     };
   }
 
-  const fromRole = permissionNames(role?.permissions);
-  // Older users keep permission labels on users.Roles, not in the roles collection.
-  const permissions = fromRole.length ? fromRole : permissionNames(user.Roles);
   const userType = String(user.userType || "").trim();
+  const isSuperAdmin = userType === SUPER_ADMIN_USER_TYPE;
+
+  let fromRole = permissionNames(role?.permissions);
+  // Legacy: User.Roles held Role document ObjectIds instead of labels.
+  if (!fromRole.length && Array.isArray(user.Roles) && user.Roles.length) {
+    const roleIds = user.Roles.map((value) => String(value?._id ?? value ?? "").trim()).filter(
+      (id) => /^[a-fA-F0-9]{24}$/.test(id),
+    );
+    if (roleIds.length) {
+      const roleDocs = await Role.find({ _id: { $in: roleIds } })
+        .select("permissions")
+        .lean();
+      fromRole = permissionNames(
+        roleDocs.flatMap((doc) =>
+          Array.isArray(doc?.permissions) ? doc.permissions : [],
+        ),
+      );
+    }
+  }
+  const fromUser = permissionNames(user.Roles);
+  // Super Admin → every permission leaf in Roles (persisted + returned).
+  // Normal users: merge Role doc + legacy user.Roles (union, not either/or).
+  const permissions = isSuperAdmin
+    ? allPermissionLabels()
+    : [...new Set([...fromRole, ...fromUser])];
+
+  // Keep Role document in sync so Super Admin Roles hold every route permission.
+  if (isSuperAdmin) {
+    const existing = new Set(fromRole);
+    const missing = permissions.some((label) => !existing.has(label));
+    if (missing || fromRole.length !== permissions.length) {
+      Role.findOneAndUpdate(
+        { userId: user._id },
+        {
+          $set: {
+            permissions,
+            updatedBy: user._id,
+          },
+          $setOnInsert: { createdBy: user._id },
+        },
+        { upsert: true },
+      ).catch(() => {});
+    }
+  }
 
   return {
     userType,
     permissions,
     Roles: permissions,
     ChartOfAccounts: idsOf(user.ChartOfAccounts),
-    permissionsAssigned: Boolean(user.permissionsAssigned),
-    isSuperAdmin: userType === SUPER_ADMIN_USER_TYPE,
+    permissionsAssigned: Boolean(user.permissionsAssigned) || isSuperAdmin,
+    isSuperAdmin,
     isBoss: user.isBoss === true || String(userType).toLowerCase() === "boss",
   };
 };
@@ -99,8 +155,8 @@ export const userHasPermission = (userOrAccess, ...keys) => {
   if (isSuperAdminUser(userOrAccess)) return true;
   const wanted = keys.map(String).filter(Boolean);
   if (!wanted.length) return false;
-  const held = new Set(
-    permissionNames(userOrAccess?.permissions ?? userOrAccess?.Roles ?? []),
+  const held = expandFeaturePermissions(
+    userOrAccess?.permissions ?? userOrAccess?.Roles ?? [],
   );
   return wanted.some((key) => {
     const label = canonicalPermission(key);
@@ -108,12 +164,18 @@ export const userHasPermission = (userOrAccess, ...keys) => {
   });
 };
 
+/**
+ * Filter accounts by assigned ChartOfAccounts.
+ * Super Admin / empty assignment = no filter (all accounts).
+ */
 export const filterAccountsByAccess = (accounts, userOrAccess) => {
-  if (isSuperAdminUser(userOrAccess)) return accounts;
+  if (isSuperAdminUser(userOrAccess)) {
+    return Array.isArray(accounts) ? accounts : [];
+  }
   const allowed = new Set(
     (userOrAccess?.ChartOfAccounts ?? []).map((id) => String(id)),
   );
-  if (!allowed.size) return [];
+  if (!allowed.size) return Array.isArray(accounts) ? accounts : [];
   return (Array.isArray(accounts) ? accounts : []).filter((account) =>
     allowed.has(String(account?._id ?? account?.id ?? "")),
   );

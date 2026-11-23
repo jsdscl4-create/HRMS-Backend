@@ -58,6 +58,16 @@ export const apiPermissionMap = [
     "Bounce Cheque",
   ]),
   entry("/api/administrative", ["Administrative", "Costing", "Account Transfer"]),
+  entry(
+    "/api/year-end",
+    ["Year End Procedure", "Costing", "Administrative"],
+    ["GET", "POST"],
+  ),
+  entry(
+    "/api/financial-year",
+    ["Financial Year", "Administrative"],
+    ["GET", "PUT", "POST"],
+  ),
 
   entry("/api/vendor", [
     "List Vendor",
