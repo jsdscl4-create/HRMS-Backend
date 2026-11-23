@@ -826,6 +826,26 @@ export const labels = {
     "Account activity report fetched successfully",
   accountActivityLookupsFetchedSuccessfully:
     "Account activity lookups fetched successfully",
+  periodActivityReport: "Period Activity Report",
+  periodActivityFetchedSuccessfully:
+    "Period activity report fetched successfully",
+  periodActivityLookupsFetchedSuccessfully:
+    "Period activity lookups fetched successfully",
+  periodExpenseReport: "Period Expense Report",
+  periodExpenseFetchedSuccessfully:
+    "Period expense report fetched successfully",
+  periodExpenseLookupsFetchedSuccessfully:
+    "Period expense lookups fetched successfully",
+  periodExpenseRevenueReport: "Period Expense And Revenue Report",
+  periodExpenseRevenueFetchedSuccessfully:
+    "Period expense and revenue report fetched successfully",
+  periodExpenseRevenueLookupsFetchedSuccessfully:
+    "Period expense and revenue lookups fetched successfully",
+  bookerAttendanceReport: "Booker Attendance Report",
+  bookerAttendanceFetchedSuccessfully:
+    "Booker attendance report fetched successfully",
+  bookerAttendanceLookupsFetchedSuccessfully:
+    "Booker attendance lookups fetched successfully",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:
