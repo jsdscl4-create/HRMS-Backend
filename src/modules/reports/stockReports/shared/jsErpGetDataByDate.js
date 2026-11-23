@@ -140,3 +140,16 @@ export const callGetDataByDateProduct = async (query) => {
     "GetDataByDateProduct",
   );
 };
+
+/** Year-end remaining stock dump (old getSalesInvoiceByDateFrYearEnd). */
+export const callGetDataByDateFrYearEnd = async (query) => {
+  const mod = await ensureJsErpController();
+  if (typeof mod.getSalesInvoiceByDateFrYearEnd !== "function") {
+    throw new Error("getSalesInvoiceByDateFrYearEnd export missing");
+  }
+  return withTimeout(
+    callJsErpHandler(mod.getSalesInvoiceByDateFrYearEnd, query),
+    Number(process.env.JS_ERP_YEAREND_TIMEOUT_MS || 180_000),
+    "GetDataByDateFrYearEnd",
+  );
+};

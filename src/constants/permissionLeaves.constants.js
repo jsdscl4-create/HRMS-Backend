@@ -11,6 +11,10 @@ export const permissionLeaves = [
     "label": "Costing"
   },
   {
+    "id": "YearEndProcedure",
+    "label": "Year End Procedure"
+  },
+  {
     "id": "Account Transfer",
     "label": "Account Transfer"
   },
