@@ -9,6 +9,12 @@ const objectId = (label) =>
     .string({ message: `${label} is required` })
     .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid`);
 
+const optObjectId = (label) =>
+  z.preprocess(
+    (v) => (v === "" || v === null ? undefined : v),
+    objectId(label).optional(),
+  );
+
 const optStr = (label, max) =>
   z.preprocess(
     blank,
@@ -54,11 +60,16 @@ const email = z.preprocess(
 );
 
 // ObjectId ki list (duplicate allowed nahi). min = 1 matlab kam az kam ek zaroori
-const idList = (label, { min = 0 } = {}) =>
-  z
+const idList = (label, { min = 0, max } = {}) => {
+  let schema = z
     .array(objectId(label), { message: `${label} must be a list` })
     .min(min, `At least ${min} ${label} is required`)
     .refine((a) => new Set(a).size === a.length, `${label} has duplicates`);
+  if (max != null) {
+    schema = schema.max(max, `At most ${max} ${label} is allowed`);
+  }
+  return schema;
+};
 
 // Plain string ki list (ObjectId nahi). Duplicate allowed nahi.
 const stringList = (label, { min = 0, max = 100 } = {}) =>
@@ -93,6 +104,32 @@ const password = z
   .string({ message: "Password is required" })
   .min(3, "Password must be at least 3 characters");
 
+const USER_TYPE = {
+  user: "User",
+  kpo: "KPO",
+  zsm: "ZSM",
+};
+
+/** Canonicalize legacy Kpo / numeric codes; leave Super Admin and others as-is. */
+const normalizeUserType = (value) => {
+  const raw = String(value ?? "").trim();
+  if (!raw) return raw;
+  const lower = raw.toLowerCase();
+  if (raw === "1" || lower === "kpo") return USER_TYPE.kpo;
+  if (raw === "2" || lower === "user") return USER_TYPE.user;
+  if (lower === "zsm") return USER_TYPE.zsm;
+  return raw;
+};
+
+const userTypeSchema = z.preprocess(
+  normalizeUserType,
+  z
+    .string({ message: "User type is required" })
+    .trim()
+    .min(1, "User type is required")
+    .max(50, "User type is too long"),
+);
+
 // ---------- user shape (create me required, update me .partial()) ----------
 const userShape = {
   firstname: z
@@ -104,23 +141,54 @@ const userShape = {
   phoneNumber: phone,
   email,
   isBoss: flag("Is boss").optional(),
+  isDistributor: flag("Is distributor").optional(),
   selectRole: optStr("Role", 100),
   Roles: permissionList.optional(), // service me duplicate hata kar Role document me jati hain
   permissionsAssigned: flag("Permissions assigned").optional(),
-  userType: z
-    .string({ message: "User type is required" })
-    .trim()
-    .min(1, "User type is required")
-    .max(50, "User type is too long"),
+  userType: userTypeSchema,
 
   // model me required: kam az kam ek select karna hoga
   Location: idList("Location", { min: 1 }),
   Store: idList("Store", { min: 1 }),
   Vendor: idList("Vendor").optional(), // khali list chalegi (model me bhi required hata dein)
-  Section: stringList("Section", { min: 1 }), // sirf strings ka array (ObjectId nahi)
+  City: optObjectId("City"),
+  Section: stringList("Section", { min: 0 }).optional().default([]),
   Subsection: stringList("Subsection").optional(),
   ChartOfAccounts: idList("Chart of accounts", { min: 1 }),
   userCloseMonth: mixedList.optional(),
+};
+
+const applyUserTypeRules = (data, ctx) => {
+  const type = normalizeUserType(data.userType);
+  if (!type) return;
+
+  if (Array.isArray(data.Store)) {
+    if (type === USER_TYPE.kpo || type === USER_TYPE.zsm) {
+      if (data.Store.length !== 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["Store"],
+          message: "Exactly 1 Store is required for this user type",
+        });
+      }
+    } else if (type === USER_TYPE.user && data.Store.length < 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["Store"],
+        message: "At least 1 Store is required",
+      });
+    }
+  }
+
+  if (type === USER_TYPE.zsm) {
+    if (!data.City) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["City"],
+        message: "City is required for ZSM",
+      });
+    }
+  }
 };
 
 // ---------- CREATE ----------
@@ -131,6 +199,7 @@ export const createUserSchema = z
     Cpassword: z.string().optional(), // confirm password, agar frontend bheje
   })
   .strict() // refreshToken, createdBy, updatedBy, createDate jaisi fields reject
+  .superRefine(applyUserTypeRules)
   .refine((d) => d.Cpassword === undefined || d.Cpassword === d.password, {
     path: ["Cpassword"],
     message: "Passwords do not match",
@@ -139,10 +208,34 @@ export const createUserSchema = z
 
 // ---------- UPDATE (sab optional, jo field bheji wohi badlegi) ----------
 export const updateUserSchema = z
-  .object(userShape)
+  .object({
+    ...userShape,
+    // Allow clearing City when leaving ZSM
+    City: z.preprocess(
+      (v) => (v === "" ? null : v),
+      z
+        .union([objectId("City"), z.null()])
+        .optional(),
+    ),
+  })
   .partial()
   .extend({ userId: objectId("User ID") })
   .strict()
+  .superRefine((data, ctx) => {
+    // Only enforce type rules when userType is present (or Store/City changed with type)
+    if (data.userType !== undefined) {
+      applyUserTypeRules(data, ctx);
+      return;
+    }
+    // If Store sent without type, still require min 1 when present
+    if (Array.isArray(data.Store) && data.Store.length < 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["Store"],
+        message: "At least 1 Store is required",
+      });
+    }
+  })
   .refine((d) => Object.keys(d).length > 1, {
     message: "At least one field is required",
   });

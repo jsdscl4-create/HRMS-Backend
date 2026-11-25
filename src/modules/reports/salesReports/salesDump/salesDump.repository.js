@@ -403,7 +403,9 @@ export class SalesDumpRepository {
       { projection: { isDistributor: 1, OnlyDist: 1, City: 1, Store: 1 } },
     );
     return {
-      isDistributor: text(user?.isDistributor).toLowerCase() === "true",
+      isDistributor:
+        user?.isDistributor === true ||
+        text(user?.isDistributor).toLowerCase() === "true",
       onlyDist: user?.OnlyDist === true || text(user?.OnlyDist) === "true",
       city: text(user?.City),
       stores: (Array.isArray(user?.Store) ? user.Store : [])
