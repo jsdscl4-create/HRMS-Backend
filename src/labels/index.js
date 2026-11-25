@@ -273,6 +273,13 @@ export const labels = {
   chartOfAccountStage3NotFound: "Stage 3 account not found",
   chartOfAccountStageMismatch: "Account stage hierarchy does not match",
   chartOfAccountCodeLimitReached: "Account code limit reached",
+  chartOfAccountBalanceFetchedSuccessfully:
+    "Account balance fetched successfully",
+  chartOfAccountOnlyStage4Toggle: "Only Stage 4 accounts can be deactivated",
+  chartOfAccountBalanceNotZero:
+    "Account cannot be deactivated. Balance is not zero",
+  chartOfAccountActivatedSuccessfully: "Account activated successfully",
+  chartOfAccountDeactivatedSuccessfully: "Account deactivated successfully",
 
   chqBookCreatedSuccessfully: "Cheque book created successfully",
   chqBookUpdatedSuccessfully: "Cheque book updated successfully",

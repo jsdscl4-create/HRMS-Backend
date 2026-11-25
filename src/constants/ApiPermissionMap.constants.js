@@ -48,6 +48,21 @@ export const apiPermissionMap = [
   entry("/api/chart-of-account/create", ["Add Chart of Accounts"], ["POST"]),
   entry("/api/chart-of-account/update", ["Edit Chart of Accounts"], ["PATCH"]),
   entry("/api/chart-of-account/delete", ["Delete Chart of Accounts"], ["PATCH"]),
+  entry(
+    "/api/chart-of-account/balance",
+    ["Edit Chart of Accounts", "List Chart of Accounts"],
+    ["GET"],
+  ),
+  entry(
+    "/api/chart-of-account/check-balance",
+    ["Edit Chart of Accounts", "List Chart of Accounts"],
+    ["GET"],
+  ),
+  entry(
+    "/api/chart-of-account/toggle-status",
+    ["Edit Chart of Accounts"],
+    ["PATCH"],
+  ),
 
   entry("/api/chq-book", [
     "List Cheque Book",

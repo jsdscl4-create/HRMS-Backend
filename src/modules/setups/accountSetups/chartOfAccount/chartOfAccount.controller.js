@@ -3,10 +3,12 @@ import { labels } from "../../../../labels/index.js";
 import { catchAsync } from "../../../../utils/catchAsync.js";
 import { sendResponse } from "../../../../utils/sendResponse.js";
 import {
+  chartOfAccountBalanceService,
   chartOfAccountListService,
   chartOfAccountStage4Service,
   createChartOfAccountService,
   deleteChartOfAccountService,
+  toggleChartOfAccountStatusService,
   updateChartOfAccountService,
 } from "./chartOfAccount.service.js";
 
@@ -57,3 +59,31 @@ export const chartOfAccountStage4Controller = catchAsync(async (req, res) => {
     data: accounts,
   });
 });
+
+export const chartOfAccountBalanceController = catchAsync(async (req, res) => {
+  const chartOfAccountId =
+    req.params?.id || req.query?.chartOfAccountId || req.body?.chartOfAccountId;
+  const data = await chartOfAccountBalanceService(chartOfAccountId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message:
+      labels.chartOfAccountBalanceFetchedSuccessfully ||
+      "Account balance fetched successfully",
+    data,
+  });
+});
+
+export const toggleChartOfAccountStatusController = catchAsync(
+  async (req, res) => {
+    const userId = req.user?.userId;
+    const account = await toggleChartOfAccountStatusService(req.body, userId);
+    const active = account?.isActive !== false;
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: active
+        ? labels.chartOfAccountActivatedSuccessfully
+        : labels.chartOfAccountDeactivatedSuccessfully,
+      data: account,
+    });
+  },
+);
