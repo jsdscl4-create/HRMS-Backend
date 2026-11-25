@@ -207,6 +207,46 @@ export const permissionLeaves = [
     "label": "List Price List"
   },
   {
+    "id": "ListDistributorPriceList",
+    "label": "List Distributor Price List"
+  },
+  {
+    "id": "AddDistributorPriceList",
+    "label": "Add Distributor Price List"
+  },
+  {
+    "id": "EditDistributorPriceList",
+    "label": "Edit Distributor Price List"
+  },
+  {
+    "id": "DeleteDistributorPriceList",
+    "label": "Delete Distributor Price List"
+  },
+  {
+    "id": "ViewDistributorPriceList",
+    "label": "View Distributor Price List"
+  },
+  {
+    "id": "ListDistributorSetupPriceList",
+    "label": "List Distributor Setup Price List"
+  },
+  {
+    "id": "AddDistributorSetupPriceList",
+    "label": "Add Distributor Setup Price List"
+  },
+  {
+    "id": "EditDistributorSetupPriceList",
+    "label": "Edit Distributor Setup Price List"
+  },
+  {
+    "id": "DeleteDistributorSetupPriceList",
+    "label": "Delete Distributor Setup Price List"
+  },
+  {
+    "id": "ViewDistributorSetupPriceList",
+    "label": "View Distributor Setup Price List"
+  },
+  {
     "id": "AddSlab",
     "label": "Add Slab"
   },
@@ -977,6 +1017,30 @@ export const permissionLeaves = [
   {
     "id": "UnPostDistributorRC",
     "label": "UnPost Distributor RC"
+  },
+  {
+    "id": "AddRC",
+    "label": "Add RC"
+  },
+  {
+    "id": "ListRC",
+    "label": "RC List"
+  },
+  {
+    "id": "ViewRC",
+    "label": "View RC"
+  },
+  {
+    "id": "EditRC",
+    "label": "Edit RC"
+  },
+  {
+    "id": "PostRC",
+    "label": "Post RC"
+  },
+  {
+    "id": "UnPostRC",
+    "label": "UnPost RC"
   },
   {
     "id": "OrderDCAdd",
