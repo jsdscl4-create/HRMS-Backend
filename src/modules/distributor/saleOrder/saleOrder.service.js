@@ -2,7 +2,10 @@ import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
-import { checkCreditLimit } from "../../../utils/distributorCredit.js";
+import {
+  assertSaleOrderProcessCredit,
+  checkCreditLimit,
+} from "../../../utils/distributorCredit.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import { SaleOrderRepository } from "./saleOrder.repository.js";
 
@@ -122,7 +125,8 @@ export const updateSaleOrderStatusService = async (data) => {
     );
   }
 
-  // Process: block when credit limit OR overdue invoices (credit days) fail.
+  // Process: available-limit / negative-ledger room + overdue (always) +
+  // checkCreditLimit when dist.checkCredit (old UpdateOrderStatus parity).
   if (next === "Process") {
     const distId =
       existing.Distrbutor?._id ?? existing.Distrbutor ?? null;
@@ -132,24 +136,28 @@ export const updateSaleOrderStatusService = async (data) => {
     if (!dist) {
       throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
     }
-    if (dist.checkCredit === true) {
-      const total =
-        Number(existing.TotalAmount) ||
-        sumOrderAmount(existing.OrderData);
-      const credit = await checkCreditLimit(
-        dist,
-        total,
-        existing.OrderDate,
+    const total =
+      Number(existing.TotalAmount) || sumOrderAmount(existing.OrderData);
+    const gate = await assertSaleOrderProcessCredit(
+      dist,
+      total,
+      existing.OrderDate,
+    );
+    if (!gate.allowed) {
+      throw new AppError(
+        HTTP_STATUS.FORBIDDEN,
+        gate.reasons?.[0] || labels.creditLimitExceeded,
+        {
+          reasons: gate.reasons,
+          availableLimit: gate.availableLimit,
+          ledgerRoom: gate.ledgerRoom,
+          overdue: gate.overdue,
+          pending: gate.credit?.pending,
+          daysUsed: gate.credit?.daysUsed,
+          creditDays: gate.credit?.creditDays,
+          advance: gate.credit?.advance,
+        },
       );
-      if (!credit.allowed) {
-        throw new AppError(HTTP_STATUS.FORBIDDEN, labels.creditLimitExceeded, {
-          reasons: credit.reasons,
-          pending: credit.pending,
-          daysUsed: credit.daysUsed,
-          creditDays: credit.creditDays,
-          advance: credit.advance,
-        });
-      }
     }
   }
 
@@ -167,8 +175,9 @@ export const saleOrderCreditCheckService = async (data) => {
   const orderDate = data.OrderDate || new Date();
   const checkCredit = dist.checkCredit === true;
 
-  // Always resolve advance/ledger so UI can show it even when checkCredit is off.
+  // Always resolve advance/ledger/available so UI can show even when checkCredit is off.
   const credit = await checkCreditLimit(dist, orderAmount, orderDate);
+  const gate = await assertSaleOrderProcessCredit(dist, orderAmount, orderDate);
 
   return {
     checkCredit,
@@ -177,13 +186,18 @@ export const saleOrderCreditCheckService = async (data) => {
     DistrbutorSystemCode: dist.DistrbutorSystemCode || "",
     creditLimit: credit.creditLimit,
     creditDays: credit.creditDays,
-    allowed: checkCredit ? credit.allowed : true,
-    reasons: checkCredit ? credit.reasons : [],
+    // Process gate = available/ledger room + overdue (+ checkCreditLimit if on)
+    allowed: gate.allowed,
+    reasons: gate.reasons || [],
     pending: credit.pending,
     daysUsed: credit.daysUsed,
     remainingLimit: credit.remainingLimit,
     agingRemaining: credit.agingRemaining,
     advance: credit.advance,
+    ledger: credit.ledger,
+    availableLimit: gate.availableLimit,
+    ledgerRoom: gate.ledgerRoom,
+    overdue: gate.overdue,
     orderAmount,
   };
 };

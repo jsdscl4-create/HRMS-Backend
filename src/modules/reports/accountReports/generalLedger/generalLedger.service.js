@@ -201,7 +201,16 @@ export const generalLedgerReportService = async (body, user) => {
     openingCredit = money(openingCredit);
     const openingBalance = money(openingDebit - openingCredit);
 
-    if (!mainEntries.length && !openingDebit && !openingCredit) {
+    // Skip quiet accounts unless user pinned an exact From/To account code
+    const codePinned =
+      String(fromAccountCode || "").trim() &&
+      String(fromAccountCode).trim() === String(toAccountCode || "").trim();
+    if (
+      !mainEntries.length &&
+      !openingDebit &&
+      !openingCredit &&
+      !codePinned
+    ) {
       continue;
     }
 

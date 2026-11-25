@@ -1,14 +1,74 @@
+import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { ChartOfAccount } from "../../accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { AccountOpening } from "../accountOpening/accountOpening.model.js";
 import { ClientOpening } from "../clientOpening/clientOpening.model.js";
 import { VendorOpening } from "../vendorOpening/vendorOpening.model.js";
 import { TransporterOpening } from "../transporterOpening/transporterOpening.model.js";
-import { pickStoreId } from "./yearEnd.dates.js";
+import {
+  matchVoucherDateDayStages,
+  pickStoreId,
+  voucherDatePrefilter,
+} from "./yearEnd.dates.js";
+
+/**
+ * FY voucher pipelines.
+ * DB has mostly string VoucherDate (YYYY-MM-DD) and a few Date BSON rows.
+ * Date-only prefilter drops string rows — use $or, then exact day-key filter.
+ */
+const voucherInFyStages = (oldStartDate, oldEndDate) => {
+  const from = String(oldStartDate || "").slice(0, 10);
+  const to = String(oldEndDate || "").slice(0, 10);
+  const dateBounds = voucherDatePrefilter(from, to);
+  return [
+    {
+      $match: {
+        $or: [
+          ...(dateBounds.VoucherDate ? [dateBounds] : []),
+          { VoucherDate: { $gte: from, $lte: to } },
+        ],
+      },
+    },
+    ...matchVoucherDateDayStages(from, to),
+  ];
+};
 
 const num = (value) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
+};
+
+/** Normalize party ref (ObjectId / populated / string) → hex id or "". */
+const partyIdOf = (value) => {
+  if (value == null) return "";
+  if (typeof value === "object") {
+    const nested = value._id ?? value.id ?? "";
+    return partyIdOf(nested);
+  }
+  const text = String(value).trim();
+  if (
+    !text ||
+    text === "0" ||
+    text === "null" ||
+    text === "undefined" ||
+    text === "[object Object]"
+  ) {
+    return "";
+  }
+  return text;
+};
+
+const isValidObjectId = (value) => {
+  const id = partyIdOf(value);
+  return Boolean(id) && mongoose.Types.ObjectId.isValid(id);
+};
+
+const storeRefOrOmit = (store) => {
+  const id = partyIdOf(store);
+  if (!id || id === "0" || !mongoose.Types.ObjectId.isValid(id)) {
+    return undefined;
+  }
+  return id;
 };
 
 const debitCreditFromNet = (net) => ({
@@ -86,7 +146,7 @@ export const buildNewYearOpenings = async ({
     AccountOpening.findOne({ DateStart: oldStartDate, DateEnd: oldEndDate }).lean(),
     ChartOfAccount.find().select("_id AccountCode").lean(),
     Voucher.aggregate([
-      { $match: { VoucherDate: { $gte: oldStartDate, $lte: oldEndDate } } },
+      ...voucherInFyStages(oldStartDate, oldEndDate),
       { $unwind: "$VoucharData" },
       {
         $group: {
@@ -234,17 +294,36 @@ export const buildNewYearOpenings = async ({
   const [oldClientOpening, clientVouchers] = await Promise.all([
     ClientOpening.findOne({ DateStart: oldStartDate, DateEnd: oldEndDate }).lean(),
     Voucher.aggregate([
-      { $match: { VoucherDate: { $gte: oldStartDate, $lte: oldEndDate } } },
+      ...voucherInFyStages(oldStartDate, oldEndDate),
       { $unwind: "$VoucharData" },
       {
         $match: {
-          "VoucharData.Client": { $exists: true, $nin: [null, ""] },
+          "VoucharData.Client": {
+            $exists: true,
+            $nin: [null, "", "0", "null", "undefined"],
+          },
         },
       },
-      { $addFields: { _normStore: storeWiseNorm } },
+      {
+        $addFields: {
+          _normStore: storeWiseNorm,
+          _normClient: {
+            $trim: {
+              input: { $toString: { $ifNull: ["$VoucharData.Client", ""] } },
+            },
+          },
+        },
+      },
+      {
+        $match: {
+          _normClient: {
+            $nin: ["", "0", "null", "undefined", "[object Object]"],
+          },
+        },
+      },
       {
         $group: {
-          _id: { Client: "$VoucharData.Client", Store: "$_normStore" },
+          _id: { Client: "$_normClient", Store: "$_normStore" },
           TotalDebit: { $sum: moneyConvert("$VoucharData.Debit") },
           TotalCredit: { $sum: moneyConvert("$VoucharData.Credit") },
         },
@@ -254,21 +333,25 @@ export const buildNewYearOpenings = async ({
 
   const oldClientMap = {};
   for (const item of asRows(oldClientOpening?.ClientData)) {
+    const clientId = partyIdOf(item.Client);
+    if (!isValidObjectId(clientId)) continue;
     const store = pickStoreId(item.store, item.Store);
-    const key = `${item.Client}||${store}`;
+    const key = `${clientId}||${store}`;
     if (!oldClientMap[key]) {
-      oldClientMap[key] = { Client: item.Client, Store: store, Debit: 0, Credit: 0 };
+      oldClientMap[key] = { Client: clientId, Store: store, Debit: 0, Credit: 0 };
     }
     oldClientMap[key].Debit += num(item.Debit);
     oldClientMap[key].Credit += num(item.Credit);
   }
   const mergedClientMap = { ...oldClientMap };
   for (const v of clientVouchers) {
+    const clientId = partyIdOf(v._id?.Client);
+    if (!isValidObjectId(clientId)) continue;
     const store = pickStoreId(v._id.Store);
-    const key = `${v._id.Client}||${store}`;
+    const key = `${clientId}||${store}`;
     if (!mergedClientMap[key]) {
       mergedClientMap[key] = {
-        Client: v._id.Client,
+        Client: clientId,
         Store: store,
         Debit: 0,
         Credit: 0,
@@ -279,12 +362,15 @@ export const buildNewYearOpenings = async ({
   }
   const clientData = [];
   for (const item of Object.values(mergedClientMap)) {
+    const clientId = partyIdOf(item.Client);
+    if (!isValidObjectId(clientId)) continue;
     const net = num(item.Debit) - num(item.Credit);
     if (net === 0) continue;
     const dc = debitCreditFromNet(net);
+    const store = storeRefOrOmit(item.Store);
     clientData.push({
-      Client: item.Client,
-      store: item.Store === "0" ? undefined : item.Store,
+      Client: clientId,
+      ...(store ? { store } : {}),
       ...dc,
     });
   }
@@ -317,7 +403,7 @@ export const buildNewYearOpenings = async ({
         DateEnd: oldEndDate,
       }).lean(),
       Voucher.aggregate([
-        { $match: { VoucherDate: { $gte: oldStartDate, $lte: oldEndDate } } },
+        ...voucherInFyStages(oldStartDate, oldEndDate),
         { $unwind: "$VoucharData" },
         {
           $match: {
@@ -400,7 +486,7 @@ export const buildNewYearOpenings = async ({
       DateEnd: oldEndDate,
     }).lean(),
     Voucher.aggregate([
-      { $match: { VoucherDate: { $gte: oldStartDate, $lte: oldEndDate } } },
+      ...voucherInFyStages(oldStartDate, oldEndDate),
       { $unwind: "$VoucharData" },
       {
         $match: {
@@ -419,10 +505,12 @@ export const buildNewYearOpenings = async ({
 
   const oldTransporterMap = {};
   for (const item of asRows(oldTransporterOpening?.TransporterData)) {
-    const key = String(item.Transporter);
+    const transporterId = partyIdOf(item.Transporter);
+    if (!transporterId) continue;
+    const key = transporterId;
     if (!oldTransporterMap[key]) {
       oldTransporterMap[key] = {
-        Transporter: item.Transporter,
+        Transporter: transporterId,
         Debit: 0,
         Credit: 0,
       };
@@ -432,10 +520,12 @@ export const buildNewYearOpenings = async ({
   }
   const mergedTransporterMap = { ...oldTransporterMap };
   for (const v of transporterVouchers) {
-    const key = String(v._id.Transporter);
+    const transporterId = partyIdOf(v._id?.Transporter);
+    if (!transporterId) continue;
+    const key = transporterId;
     if (!mergedTransporterMap[key]) {
       mergedTransporterMap[key] = {
-        Transporter: v._id.Transporter,
+        Transporter: transporterId,
         Debit: 0,
         Credit: 0,
       };
@@ -445,12 +535,14 @@ export const buildNewYearOpenings = async ({
   }
   const transporterData = [];
   for (const item of Object.values(mergedTransporterMap)) {
+    const transporterId = partyIdOf(item.Transporter);
+    if (!transporterId) continue;
     const net = num(item.Debit) - num(item.Credit);
     if (net === 0) continue;
     const dc = debitCreditFromNet(net);
     transporterData.push({
-      id: item.Transporter,
-      Transporter: item.Transporter,
+      id: transporterId,
+      Transporter: transporterId,
       ...dc,
     });
   }
