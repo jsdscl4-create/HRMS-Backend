@@ -11,6 +11,15 @@ const authRepository = new AuthRepository();
 /** Fresh Roles + ChartOfAccounts for the authenticated user. */
 export const accessService = async (userId) => loadUserAccess(userId);
 
+export const changePasswordService = async (userId, data) => {
+  const user = await authRepository.findById(userId);
+  if (!user) throw new AppError(HTTP_STATUS.NOT_FOUND, labels.userNotFound);
+
+  const hashedPassword = await bcrypt.hash(data.password, 10);
+  await authRepository.updatePassword(userId, hashedPassword);
+  return { updated: true };
+};
+
 export const loginService = async (data) => {
   const { firstname, password } = data;
   const user = await authRepository.findOne(firstname);

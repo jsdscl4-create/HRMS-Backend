@@ -747,27 +747,35 @@ export const loadClientLedger = async (clientId, asOfDate) => {
 };
 
 /**
- * Unused Advance voucher balance for a customer or distributor.
- * Matches Client / Distrbutor / distributor on the advance line (same as knockoff).
- * Net ledger can still be +ve when pending invoices exceed advance — so credit
- * UI must use this, not `ledger < 0`.
+ * Advance = unused **party Credit** on lines tagged ClientRef2 ≈ Advance.
+ *
+ * Debit never counts (e.g. Debit distributor + Credit bank with Advance tag
+ * used to inflate credit room). Real advance receipt is Credit party.
+ * Remain = already knocked-off / adjusted amount.
  */
-export const loadPartyAdvanceBalance = async (partyId) => {
+const partyAdvanceIdVariants = (partyId) => {
   const id = String(partyId?._id ?? partyId ?? "").trim();
-  if (!mongoose.Types.ObjectId.isValid(id)) return 0;
+  if (!id || !mongoose.Types.ObjectId.isValid(id)) return [];
+  return [new mongoose.Types.ObjectId(id), id];
+};
 
-  const ids = [new mongoose.Types.ObjectId(id), id];
-  const partyMatch = {
-    $or: [
-      { "VoucharData.Client": { $in: ids } },
-      { "VoucharData.Distrbutor": { $in: ids } },
-      { "VoucharData.distributor": { $in: ids } },
-    ],
-  };
+const partyAdvanceLineMatch = (ids) => ({
+  $or: [
+    { "VoucharData.Client": { $in: ids } },
+    { "VoucharData.Distrbutor": { $in: ids } },
+    { "VoucharData.distributor": { $in: ids } },
+  ],
+});
 
-  const [row] = await Voucher.aggregate([
-    { $match: partyMatch },
-    { $unwind: "$VoucharData" },
+/** Shared unwind + Credit-only unused Advance stages (after initial $match). */
+export const partyAdvanceUnusedStages = (ids, { withLineIndex = false } = {}) => {
+  const partyMatch = partyAdvanceLineMatch(ids);
+  return [
+    {
+      $unwind: withLineIndex
+        ? { path: "$VoucharData", includeArrayIndex: "lineIndex" }
+        : "$VoucharData",
+    },
     {
       $match: {
         "VoucharData.ClientRef2": { $regex: /advance/i },
@@ -776,24 +784,48 @@ export const loadPartyAdvanceBalance = async (partyId) => {
     },
     {
       $addFields: {
-        _credit: { $ifNull: ["$VoucharData.Credit", 0] },
-        _debit: { $ifNull: ["$VoucharData.Debit", 0] },
-        _used: { $ifNull: ["$VoucharData.Remain", 0] },
-      },
-    },
-    {
-      $addFields: {
-        _lineAmt: {
-          $cond: [{ $gt: ["$_credit", 0] }, "$_credit", "$_debit"],
+        _credit: {
+          $convert: {
+            input: { $ifNull: ["$VoucharData.Credit", 0] },
+            to: "double",
+            onError: 0,
+            onNull: 0,
+          },
+        },
+        _used: {
+          $convert: {
+            input: { $ifNull: ["$VoucharData.Remain", 0] },
+            to: "double",
+            onError: 0,
+            onNull: 0,
+          },
         },
       },
     },
+    // Only Credit advances — Debit party lines never add to advance room
+    { $match: { $expr: { $gt: ["$_credit", 0] } } },
     {
       $addFields: {
-        _available: { $subtract: ["$_lineAmt", "$_used"] },
+        _available: { $subtract: ["$_credit", "$_used"] },
       },
     },
     { $match: { $expr: { $gt: ["$_available", 0] } } },
+  ];
+};
+
+/**
+ * Unused Advance voucher balance for a customer or distributor.
+ * Credit-only (see partyAdvanceUnusedStages). Net ledger can still be +ve when
+ * pending > advance — credit UI must use this, not `ledger < 0`.
+ */
+export const loadPartyAdvanceBalance = async (partyId) => {
+  const ids = partyAdvanceIdVariants(partyId);
+  if (!ids.length) return 0;
+
+  const partyMatch = partyAdvanceLineMatch(ids);
+  const [row] = await Voucher.aggregate([
+    { $match: partyMatch },
+    ...partyAdvanceUnusedStages(ids),
     {
       $group: {
         _id: null,
@@ -803,5 +835,31 @@ export const loadPartyAdvanceBalance = async (partyId) => {
   ]);
 
   return Number((row?.advance || 0).toFixed(2));
+};
+
+/**
+ * Unused Advance lines for adjust / knockoff UI (same Credit-only rule).
+ */
+export const loadPartyAdvanceLines = async (partyId) => {
+  const ids = partyAdvanceIdVariants(partyId);
+  if (!ids.length) return [];
+
+  const partyMatch = partyAdvanceLineMatch(ids);
+  return Voucher.aggregate([
+    { $match: partyMatch },
+    ...partyAdvanceUnusedStages(ids, { withLineIndex: true }),
+    {
+      $project: {
+        _id: 0,
+        voucherNumber: "$VoucherNumber",
+        voucherType: "$VoucherType",
+        entryId: {
+          $ifNull: ["$VoucharData.id", { $add: ["$lineIndex", 1] }],
+        },
+        available: "$_available",
+      },
+    },
+    { $sort: { voucherNumber: -1 } },
+  ]);
 };
 
