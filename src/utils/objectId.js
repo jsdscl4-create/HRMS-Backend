@@ -106,6 +106,104 @@ export const productIdOf = (value) => {
   return idOf(value);
 };
 
+const QUERY_OPS = new Set([
+  "$in",
+  "$nin",
+  "$ne",
+  "$eq",
+  "$gt",
+  "$gte",
+  "$lt",
+  "$lte",
+  "$regex",
+  "$options",
+  "$exists",
+  "$size",
+  "$type",
+  "$elemMatch",
+  "$all",
+  "$mod",
+  "$not",
+]);
+
+const LOGICAL_OPS = new Set(["$or", "$and", "$nor"]);
+
+const isPlainObject = (value) =>
+  value != null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  !(value instanceof Date) &&
+  !(value instanceof mongoose.Types.ObjectId) &&
+  !(value instanceof RegExp) &&
+  Buffer.isBuffer?.(value) !== true;
+
+/**
+ * Walk a Mongoose filter and wrap operator objects with mongoose.trusted().
+ * Required when sanitizeFilter is on — otherwise `$in` / `$ne` / `$gte` etc.
+ * are stripped and queries silently return 0 rows (GL empty-accounts bug).
+ */
+export const trustFilterOperators = (filter) => {
+  if (!isPlainObject(filter)) return filter;
+  if (typeof mongoose.isTrusted === "function" && mongoose.isTrusted(filter)) {
+    return filter;
+  }
+
+  const out = {};
+  for (const [key, value] of Object.entries(filter)) {
+    // $or / $and / $nor — sanitizeFilter recurses; trust each clause
+    if (LOGICAL_OPS.has(key) && Array.isArray(value)) {
+      out[key] = value.map((item) => trustFilterOperators(item));
+      continue;
+    }
+
+    if (isPlainObject(value)) {
+      if (typeof mongoose.isTrusted === "function" && mongoose.isTrusted(value)) {
+        out[key] = value;
+        continue;
+      }
+      const keys = Object.keys(value);
+      const hasQueryOp = keys.some(
+        (op) => QUERY_OPS.has(op) || op.startsWith("$"),
+      );
+      // { field: { $in: [...] } } / { $ne: true } → must be trusted
+      if (hasQueryOp) {
+        out[key] = mongoose.trusted(value);
+        continue;
+      }
+      out[key] = trustFilterOperators(value);
+      continue;
+    }
+
+    out[key] = value;
+  }
+  return out;
+};
+
+/**
+ * App-wide: auto-trust Mongo operators before sanitizeFilter runs.
+ * Patches Query._castConditions (single choke point for find/update/delete).
+ * Call once in bootstrap.js (before or with DB connect).
+ */
+export const applyTrustedQueryOperators = () => {
+  if (mongoose.__pdTrustedQueryApplied) return;
+
+  const Query = mongoose.Query;
+  const originalCastConditions = Query.prototype._castConditions;
+
+  Query.prototype._castConditions = function pdTrustedCastConditions() {
+    try {
+      if (this._conditions && typeof this._conditions === "object") {
+        this._conditions = trustFilterOperators(this._conditions);
+      }
+    } catch {
+      /* leave query unchanged */
+    }
+    return originalCastConditions.apply(this, arguments);
+  };
+
+  mongoose.__pdTrustedQueryApplied = true;
+};
+
 /**
  * Soften ObjectId casting app-wide: empty / invalid values → null (never throw).
  * Fixes CastError on populate/$in when legacy refs are "" or non-ids like "admin".

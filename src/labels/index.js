@@ -1,6 +1,8 @@
 export const labels = {
   userNotFound: "User not found",
   invalidPassword: "Invalid password",
+  passwordChangedSuccessfully: "Password changed successfully",
+  passwordsDoNotMatch: "Passwords do not match",
   userLoggedInSuccessfully: "User logged in successfully",
   accessDenied: "Access denied",
   userRegisteredSuccessfully: "User registered successfully",

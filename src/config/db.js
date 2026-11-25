@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
-import { applySafeObjectIdCast } from "../utils/objectId.js";
+import {
+  applySafeObjectIdCast,
+  applyTrustedQueryOperators,
+} from "../utils/objectId.js";
 
 const replicaTxnTypes = new Set([
   "ReplicaSetWithPrimary",
@@ -30,6 +33,7 @@ const skipTransactionsOnStandalone = () => {
 
 export default async function connectDB() {
   applySafeObjectIdCast();
+  applyTrustedQueryOperators();
   mongoose.set("strictQuery", true);
   mongoose.set("sanitizeFilter", true);
   await mongoose.connect(process.env.MONGO_URI, {

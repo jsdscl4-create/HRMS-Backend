@@ -18,30 +18,39 @@ const dayStart = (day) => {
   return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
 };
 
-const dayEnd = (day) => {
+/** Next calendar day (YYYY-MM-DD) — exclusive upper bound for date filters. */
+const nextDay = (day) => {
   const [y, m, d] = String(day).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + 1);
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
 };
 
 /**
- * Legacy JS-ERP stores VoucherDate as YYYY-MM-DD string;
- * HRMS schema uses Date. Match both (same idea as old $gte/$lte on strings).
+ * Legacy JS-ERP stores VoucherDate as YYYY-MM-DD string (sometimes with time);
+ * HRMS schema uses Date. Use half-open [from, to+1) so end-day timed strings
+ * like "2026-06-30T00:00:00.000Z" are included when toDay is 2026-06-30.
  */
 export const voucherDateRange = (fromDay, toDay) => {
   const clauses = [];
   if (fromDay && toDay) {
+    const toExclusive = nextDay(toDay);
     clauses.push({
-      VoucherDate: { $gte: String(fromDay), $lte: String(toDay) },
+      VoucherDate: { $gte: String(fromDay), $lt: String(toExclusive) },
     });
     clauses.push({
-      VoucherDate: { $gte: dayStart(fromDay), $lte: dayEnd(toDay) },
+      VoucherDate: { $gte: dayStart(fromDay), $lt: dayStart(toExclusive) },
     });
   } else if (fromDay) {
     clauses.push({ VoucherDate: { $gte: String(fromDay) } });
     clauses.push({ VoucherDate: { $gte: dayStart(fromDay) } });
   } else if (toDay) {
-    clauses.push({ VoucherDate: { $lte: String(toDay) } });
-    clauses.push({ VoucherDate: { $lte: dayEnd(toDay) } });
+    const toExclusive = nextDay(toDay);
+    clauses.push({ VoucherDate: { $lt: String(toExclusive) } });
+    clauses.push({ VoucherDate: { $lt: dayStart(toExclusive) } });
   }
   return clauses.length ? { $or: clauses } : {};
 };

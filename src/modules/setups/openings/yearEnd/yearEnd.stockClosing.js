@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { callGetDataByDateFrYearEnd } from "../../../reports/stockReports/shared/jsErpGetDataByDate.js";
-import { pickStoreId } from "./yearEnd.dates.js";
+import { pickStoreId, toYmd } from "./yearEnd.dates.js";
 
 const num = (value) => {
   const n = Number(value);
@@ -86,9 +86,11 @@ export const computeYearEndStockClosing = async ({
   productsById = new Map(),
   storesById = new Map(),
 }) => {
+  const from = toYmd(startDate) || String(startDate || "").trim().slice(0, 10);
+  const to = toYmd(endDate) || String(endDate || "").trim().slice(0, 10);
   const dump = await callGetDataByDateFrYearEnd({
-    startDate,
-    endDate,
+    startDate: from,
+    endDate: to,
     status: "Post",
     damage: "Fresh",
   });

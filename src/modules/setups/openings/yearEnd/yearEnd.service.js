@@ -17,16 +17,23 @@ import {
   estimateOpeningCounts,
   writeNewYearOpenings,
 } from "./yearEnd.openings.js";
-import { isYmd, nextYearRange } from "./yearEnd.dates.js";
+import { isYmd, nextYearRange, toYmd } from "./yearEnd.dates.js";
 import {
   computeYearEndStockClosing,
   stockRowsToInventoryLines,
 } from "./yearEnd.stockClosing.js";
 
-/** Avoid CastError on Boolean softDelete when querying `$ne: true`. */
+/** Prefer active rows; softDelete is no longer a product concept. */
 const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
 
-const loadYearMeta = async (oldStartDate, oldEndDate) => {
+const normalizeFyRange = (start, end) => ({
+  oldStartDate: toYmd(start) || String(start || "").trim(),
+  oldEndDate: toYmd(end) || String(end || "").trim(),
+});
+
+const loadYearMeta = async (rawStart, rawEnd) => {
+  const oldStartDate = toYmd(rawStart) || String(rawStart || "").trim();
+  const oldEndDate = toYmd(rawEnd) || String(rawEnd || "").trim();
   if (!isYmd(oldStartDate) || !isYmd(oldEndDate)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.yearEndDatesRequired);
   }
@@ -106,7 +113,10 @@ export const yearEndYearsService = async () => {
 };
 
 export const yearEndPreviewService = async (query) => {
-  const { oldStartDate, oldEndDate } = query;
+  const { oldStartDate, oldEndDate } = normalizeFyRange(
+    query.oldStartDate,
+    query.oldEndDate,
+  );
   const metaPack = await loadYearMeta(oldStartDate, oldEndDate);
   const [{ productsById, storesById }, adminAccounts] = await Promise.all([
     loadProductsAndStores(),
@@ -154,8 +164,10 @@ export const yearEndPreviewService = async (query) => {
     stock,
     openingEstimates,
     notes: [
-      "Only Fresh (Post) stock remaining rolls into next-year Opening Inventory.",
+      "Only Fresh (Post) stock remaining rolls into next-year Opening Inventory (includes stock added late in the closed year).",
+      "GL vouchers in the closed year (Date BSON or string) roll into Account/Client/Vendor/Transporter openings.",
       "Balance-sheet accounts with AccountCode starting 1 or 2 roll forward; P&L is not auto-closed into Retained Earnings.",
+      "Re-run commit after late closed-year entries to refresh next-year openings (overwrite).",
       "After commit, set the new year active on Financial Year if required.",
       metaPack.alreadyHasNewInventory || metaPack.alreadyHasNewAccountOpening
         ? "Warning: next-year openings already exist and will be overwritten on commit."
@@ -166,11 +178,13 @@ export const yearEndPreviewService = async (query) => {
 
 export const yearEndCommitService = async (body, userId) => {
   const {
-    oldStartDate,
-    oldEndDate,
     vendorOpeningData = [],
     sundryCreditorAccountData = [],
   } = body;
+  const { oldStartDate, oldEndDate } = normalizeFyRange(
+    body.oldStartDate,
+    body.oldEndDate,
+  );
 
   const metaPack = await loadYearMeta(oldStartDate, oldEndDate);
   const { newStartDate, newEndDate } = metaPack;
@@ -211,31 +225,61 @@ export const yearEndCommitService = async (body, userId) => {
     sundryCreditorAccountData,
   });
 
-  // Ordered steps (clear error if mid-fail). Inventory first, then openings.
-  await OpeningInventory.deleteMany({
-    DateStart: newStartDate,
-    DateEnd: newEndDate,
-  });
-  // Closed until ops set active on /FinancialYear (do not auto-switch FY)
-  const [inventory] = await OpeningInventory.create([
-    {
-      DateStart: newStartDate,
-      DateEnd: newEndDate,
-      InvoetoryData: inventoryLines,
-      Status: "Closed",
-      createdBy: userId,
-    },
-  ]);
+  const writeYearEndDocs = async (session) => {
+    const opts = session ? { session } : {};
+    await OpeningInventory.deleteMany(
+      { DateStart: newStartDate, DateEnd: newEndDate },
+      opts,
+    );
+    // Closed until ops set active on /FinancialYear (do not auto-switch FY)
+    const created = await OpeningInventory.create(
+      [
+        {
+          DateStart: newStartDate,
+          DateEnd: newEndDate,
+          InvoetoryData: inventoryLines,
+          Status: "Closed",
+          createdBy: userId,
+        },
+      ],
+      opts,
+    );
+    const openingStatsInner = await writeNewYearOpenings({
+      newStartDate,
+      newEndDate,
+      accountsData: openings.accountsData,
+      clientData: openings.clientData,
+      vendorData: openings.vendorData,
+      transporterData: openings.transporterData,
+      userId,
+      session,
+    });
+    return { inventory: created[0], openingStats: openingStatsInner };
+  };
 
-  const openingStats = await writeNewYearOpenings({
-    newStartDate,
-    newEndDate,
-    accountsData: openings.accountsData,
-    clientData: openings.clientData,
-    vendorData: openings.vendorData,
-    transporterData: openings.transporterData,
-    userId,
-  });
+  // Prefer atomic txn; fall back when Mongo is not a replica set.
+  let inventory;
+  let openingStats;
+  const session = await mongoose.startSession();
+  try {
+    session.startTransaction();
+    ({ inventory, openingStats } = await writeYearEndDocs(session));
+    await session.commitTransaction();
+  } catch (error) {
+    try {
+      await session.abortTransaction();
+    } catch {
+      /* ignore abort errors */
+    }
+    const message = String(error?.message || error || "");
+    if (/replica set|transaction numbers are only allowed/i.test(message)) {
+      ({ inventory, openingStats } = await writeYearEndDocs(null));
+    } else {
+      throw error;
+    }
+  } finally {
+    session.endSession();
+  }
 
   const stats = {
     inventoryLines: inventoryLines.length,

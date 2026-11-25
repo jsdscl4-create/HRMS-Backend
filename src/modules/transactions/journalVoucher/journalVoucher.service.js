@@ -68,6 +68,19 @@ const assertMonthOpen = async (voucherDate, userId) => {
   }
 };
 
+/** Persist calendar day only (YYYY-MM-DD → UTC midnight Date) — no TZ day-shift. */
+const normalizeVoucherDate = (value) => {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const y = value.getUTCFullYear();
+    const m = String(value.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(value.getUTCDate()).padStart(2, "0");
+    return new Date(`${y}-${m}-${d}T00:00:00.000Z`);
+  }
+  const day = String(value ?? "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return value;
+  return new Date(`${day}T00:00:00.000Z`);
+};
+
 const knockoffMeta = (voucher) => ({
   VoucherNumber: voucher.VoucherNumber,
   VoucherType: "JV",
@@ -75,7 +88,8 @@ const knockoffMeta = (voucher) => ({
 });
 
 export const createJournalVoucherService = async (data, userId) => {
-  await assertMonthOpen(data.VoucherDate, userId);
+  const voucherDate = normalizeVoucherDate(data.VoucherDate);
+  await assertMonthOpen(voucherDate, userId);
   const { TotalDebit, TotalCredit } = assertJvBalance(data.VoucharData);
   // normal JV knockoff: Ref / Slip only (invoice adjust alag API me hai)
   const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
@@ -84,7 +98,7 @@ export const createJournalVoucherService = async (data, userId) => {
   try {
     let created;
     await session.withTransaction(async () => {
-      const prefix = getReceiptMonthPrefix("JV", data.VoucherDate);
+      const prefix = getReceiptMonthPrefix("JV", voucherDate);
       const lastNumber =
         await journalVoucherRepository.findLastJvNumberForMonth(
           prefix,
@@ -92,7 +106,7 @@ export const createJournalVoucherService = async (data, userId) => {
         );
       const VoucherNumber = getNextReceiptVoucherNumber(
         "JV",
-        data.VoucherDate,
+        voucherDate,
         lastNumber,
       );
 
@@ -100,7 +114,7 @@ export const createJournalVoucherService = async (data, userId) => {
         {
           VoucherType: "JV",
           VoucherNumber,
-          VoucherDate: data.VoucherDate,
+          VoucherDate: voucherDate,
           Cheque: data.Cheque || "",
           Remarks: data.Remarks || "",
           Ref: data.Ref || "",
@@ -169,7 +183,9 @@ export const updateJournalVoucherService = async (data, userId) => {
         );
       }
 
-      const nextDate = payload.VoucherDate ?? doc.VoucherDate;
+      const nextDate = normalizeVoucherDate(
+        payload.VoucherDate ?? doc.VoucherDate,
+      );
       await assertMonthOpen(doc.VoucherDate, userId);
       await assertMonthOpen(nextDate, userId);
 
@@ -185,7 +201,7 @@ export const updateJournalVoucherService = async (data, userId) => {
       const { TotalDebit, TotalCredit } = assertJvBalance(rows);
       const invoiceData = buildKnockoffFromVoucharData(rows);
 
-      if (payload.VoucherDate !== undefined) doc.VoucherDate = payload.VoucherDate;
+      if (payload.VoucherDate !== undefined) doc.VoucherDate = nextDate;
       if (payload.Cheque !== undefined) doc.Cheque = payload.Cheque;
       if (payload.Remarks !== undefined) doc.Remarks = payload.Remarks;
       if (payload.Ref !== undefined) doc.Ref = payload.Ref;
