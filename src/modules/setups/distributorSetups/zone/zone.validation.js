@@ -11,9 +11,14 @@ const name = z
   .trim()
   .min(1, "Zone name is required!");
 
-export const createZoneSchema = z.object({ ZoneName: name }).strict();
+const zoneShape = {
+  ZoneName: name,
+  Region: objectId("Region"),
+};
 
-// bulk: { entries: [{ ZoneName }, ...] }
+export const createZoneSchema = z.object(zoneShape).strict();
+
+// bulk: { entries: [{ ZoneName, Region }, ...] }
 export const bulkCreateZoneSchema = z
   .object({
     entries: z
@@ -28,8 +33,15 @@ export const bulkCreateZoneSchema = z
   });
 
 export const updateZoneSchema = z
-  .object({ zoneId: objectId("Zone ID"), ZoneName: name })
-  .strict();
+  .object({
+    zoneId: objectId("Zone ID"),
+    ZoneName: name.optional(),
+    Region: objectId("Region").optional(),
+  })
+  .strict()
+  .refine((d) => d.ZoneName !== undefined || d.Region !== undefined, {
+    message: "At least one field is required",
+  });
 
 export const deleteZoneSchema = z.object({
   zoneId: objectId("Zone ID"),

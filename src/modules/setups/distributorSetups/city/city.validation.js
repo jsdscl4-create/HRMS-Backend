@@ -7,8 +7,7 @@ const objectId = (label) =>
     .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`);
 
 const cityShape = {
-  // region ki _id
-  Region: objectId("Region"),
+  Zone: objectId("Zone"),
   CityName: z
     .string({ message: "City name is required!" })
     .trim()
@@ -17,7 +16,7 @@ const cityShape = {
 
 export const createCitySchema = z.object(cityShape).strict();
 
-// bulk: { entries: [{ Region, CityName }, ...] }
+// bulk: { entries: [{ Zone, CityName }, ...] }
 export const bulkCreateCitySchema = z
   .object({
     entries: z

@@ -47,7 +47,7 @@ export class CityRepository {
 
   async findAll() {
     return await City.find(notDeleted)
-      .populate("Region", "code RegionName")
+      .populate("Zone", "code ZoneName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

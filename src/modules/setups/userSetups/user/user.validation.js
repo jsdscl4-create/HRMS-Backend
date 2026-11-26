@@ -107,7 +107,6 @@ const password = z
 const USER_TYPE = {
   user: "User",
   kpo: "KPO",
-  zsm: "ZSM",
 };
 
 /** Canonicalize legacy Kpo / numeric codes; leave Super Admin and others as-is. */
@@ -117,7 +116,6 @@ const normalizeUserType = (value) => {
   const lower = raw.toLowerCase();
   if (raw === "1" || lower === "kpo") return USER_TYPE.kpo;
   if (raw === "2" || lower === "user") return USER_TYPE.user;
-  if (lower === "zsm") return USER_TYPE.zsm;
   return raw;
 };
 
@@ -129,6 +127,8 @@ const userTypeSchema = z.preprocess(
     .min(1, "User type is required")
     .max(50, "User type is too long"),
 );
+
+const selectableUserTypes = new Set([USER_TYPE.user, USER_TYPE.kpo]);
 
 // ---------- user shape (create me required, update me .partial()) ----------
 const userShape = {
@@ -158,12 +158,23 @@ const userShape = {
   userCloseMonth: mixedList.optional(),
 };
 
-const applyUserTypeRules = (data, ctx) => {
+const applyUserTypeRules = (data, ctx, { enforceSelectable = false } = {}) => {
   const type = normalizeUserType(data.userType);
   if (!type) return;
 
+  if (enforceSelectable && data.userType !== undefined) {
+    if (!selectableUserTypes.has(type)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["userType"],
+        message: "User type must be User or KPO",
+      });
+      return;
+    }
+  }
+
   if (Array.isArray(data.Store)) {
-    if (type === USER_TYPE.kpo || type === USER_TYPE.zsm) {
+    if (type === USER_TYPE.kpo) {
       if (data.Store.length !== 1) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -179,16 +190,6 @@ const applyUserTypeRules = (data, ctx) => {
       });
     }
   }
-
-  if (type === USER_TYPE.zsm) {
-    if (!data.City) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["City"],
-        message: "City is required for ZSM",
-      });
-    }
-  }
 };
 
 // ---------- CREATE ----------
@@ -199,7 +200,9 @@ export const createUserSchema = z
     Cpassword: z.string().optional(), // confirm password, agar frontend bheje
   })
   .strict() // refreshToken, createdBy, updatedBy, createDate jaisi fields reject
-  .superRefine(applyUserTypeRules)
+  .superRefine((data, ctx) =>
+    applyUserTypeRules(data, ctx, { enforceSelectable: true }),
+  )
   .refine((d) => d.Cpassword === undefined || d.Cpassword === d.password, {
     path: ["Cpassword"],
     message: "Passwords do not match",
@@ -224,7 +227,7 @@ export const updateUserSchema = z
   .superRefine((data, ctx) => {
     // Only enforce type rules when userType is present (or Store/City changed with type)
     if (data.userType !== undefined) {
-      applyUserTypeRules(data, ctx);
+      applyUserTypeRules(data, ctx, { enforceSelectable: true });
       return;
     }
     // If Store sent without type, still require min 1 when present

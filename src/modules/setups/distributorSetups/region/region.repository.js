@@ -49,7 +49,6 @@ export class RegionRepository {
 
   async findAll() {
     return await Region.find(notDeleted)
-      .populate("Group", "code GroupName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

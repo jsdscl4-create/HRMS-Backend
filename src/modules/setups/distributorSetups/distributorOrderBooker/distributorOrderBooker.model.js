@@ -8,6 +8,10 @@ const distributorOrderBookerSchema = new mongoose.Schema(
     // backend se auto generate hota hai (01, 02 ...)
     code: { type: String, required: true, unique: true, trim: true },
     OrderBookerName: { ...text, required: true },
+    Zsm: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: REFS.distributorZsm,
+    },
     PhoneNumber: text,
     Cnic: text,
     Address: text,
