@@ -45,7 +45,10 @@ const chqItemSchema = z
       .string({ message: "Invoice is required!" })
       .trim()
       .min(1, "Invoice is required!"),
-    RealizeDate: optStr,
+    RealizeDate: z
+      .string({ message: "RealizeDate is required!" })
+      .trim()
+      .min(1, "RealizeDate is required!"),
     Type: optStr,
   })
   .passthrough();
