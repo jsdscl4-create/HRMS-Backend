@@ -126,9 +126,12 @@ export class PriceListRepository {
     return await this.findDetailedById(id);
   }
 
-  /** Headers only — safe for dropdowns on large DBs. */
+  /** Headers only — Active lists for dropdowns on large DBs. */
   async findOptions() {
-    return await PriceList.find(notDeleted)
+    return await PriceList.find({
+      ...notDeleted,
+      PriceListStatus: "Active",
+    })
       .select(
         "PriceListNumber PriceListName PriceListStatus PriceListDate SchemeDateFrom SchemeDateTo createdAt",
       )

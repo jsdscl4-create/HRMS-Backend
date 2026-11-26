@@ -20,6 +20,7 @@ const orderBookerShape = {
     .string({ message: "Order booker name is required!" })
     .trim()
     .min(1, "Order booker name is required!"),
+  Zsm: z.preprocess(blank, objectId("ZSM").optional()),
   PhoneNumber: optStr("Phone number"),
   Cnic: optStr("Cnic"),
   Address: optStr("Address"),

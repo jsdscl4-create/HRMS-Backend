@@ -72,7 +72,8 @@ const userSchema = new Schema(
         typeof v === "string" && v.trim() ? v.trim().toLowerCase() : undefined,
     },
     password: { type: String, required: true, select: false },
-    isBoss: { type: Schema.Types.Mixed },
+    isBoss: { type: Schema.Types.Mixed, default: false },
+    isDistributor: { type: Boolean, default: false },
     selectRole: { type: String, trim: true },
     Roles: refList(REFS.role), // ab alag Role model ki _id list
     permissionsAssigned: { type: Boolean, default: false },
@@ -81,10 +82,11 @@ const userSchema = new Schema(
     Location: refList(REFS.location, true),
     Store: refList(REFS.store, true),
     Vendor: refList(REFS.vendor, true),
+    City: objectId(REFS.city),
     // Section / Subsection plain strings ki list hain (ObjectId ref nahi)
     Section: {
       type: Array,
-      required: true,
+      default: [],
     },
     Subsection: {
       type: Array,
