@@ -43,3 +43,12 @@ export const updateChartOfAccountSchema = z.object({
 export const deleteChartOfAccountSchema = z.object({
   chartOfAccountId: accountId("Account id is required!"),
 });
+
+export const chartOfAccountBalanceSchema = z.object({
+  chartOfAccountId: accountId("Account id is required!"),
+});
+
+export const toggleChartOfAccountStatusSchema = z.object({
+  chartOfAccountId: accountId("Account id is required!"),
+  isActive: z.boolean({ message: "isActive is required!" }),
+});

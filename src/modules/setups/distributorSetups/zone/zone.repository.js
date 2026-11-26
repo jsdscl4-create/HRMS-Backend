@@ -47,6 +47,7 @@ export class ZoneRepository {
 
   async findAll() {
     return await Zone.find(notDeleted)
+      .populate("Region", "code RegionName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

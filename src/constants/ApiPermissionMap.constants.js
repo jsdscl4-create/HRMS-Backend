@@ -48,6 +48,21 @@ export const apiPermissionMap = [
   entry("/api/chart-of-account/create", ["Add Chart of Accounts"], ["POST"]),
   entry("/api/chart-of-account/update", ["Edit Chart of Accounts"], ["PATCH"]),
   entry("/api/chart-of-account/delete", ["Delete Chart of Accounts"], ["PATCH"]),
+  entry(
+    "/api/chart-of-account/balance",
+    ["Edit Chart of Accounts", "List Chart of Accounts"],
+    ["GET"],
+  ),
+  entry(
+    "/api/chart-of-account/check-balance",
+    ["Edit Chart of Accounts", "List Chart of Accounts"],
+    ["GET"],
+  ),
+  entry(
+    "/api/chart-of-account/toggle-status",
+    ["Edit Chart of Accounts"],
+    ["PATCH"],
+  ),
 
   entry("/api/chq-book", [
     "List Cheque Book",
@@ -112,6 +127,16 @@ export const apiPermissionMap = [
     "Delete Price List",
     "View Price List",
     "Add Price List Bulk",
+    "List Distributor Price List",
+    "Add Distributor Price List",
+    "Edit Distributor Price List",
+    "Delete Distributor Price List",
+    "View Distributor Price List",
+    "List Distributor Setup Price List",
+    "Add Distributor Setup Price List",
+    "Edit Distributor Setup Price List",
+    "Delete Distributor Setup Price List",
+    "View Distributor Setup Price List",
   ]),
 
   entry("/api/customer", [
@@ -432,6 +457,12 @@ export const apiPermissionMap = [
       "View Distributor RC",
       "Post Distributor RC",
       "UnPost Distributor RC",
+      "RC List",
+      "Add RC",
+      "Edit RC",
+      "View RC",
+      "Post RC",
+      "UnPost RC",
     ],
     null,
   ),
@@ -615,6 +646,46 @@ export const apiPermissionMap = [
   entry(
     "/api/reports/account-reports/account-activity",
     ["Account Activity Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/period-activity",
+    ["Period Activity Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/period-activity",
+    ["Period Activity Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/period-expense",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/period-expense",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/period-expense-revenue",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/period-expense-revenue",
+    ["Period Expense And Revenue Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/booker-attendance",
+    ["Booker Wise AttendanceReport"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/booker-attendance",
+    ["Booker Wise AttendanceReport"],
     null,
   ),
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),

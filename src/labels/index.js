@@ -273,6 +273,13 @@ export const labels = {
   chartOfAccountStage3NotFound: "Stage 3 account not found",
   chartOfAccountStageMismatch: "Account stage hierarchy does not match",
   chartOfAccountCodeLimitReached: "Account code limit reached",
+  chartOfAccountBalanceFetchedSuccessfully:
+    "Account balance fetched successfully",
+  chartOfAccountOnlyStage4Toggle: "Only Stage 4 accounts can be deactivated",
+  chartOfAccountBalanceNotZero:
+    "Account cannot be deactivated. Balance is not zero",
+  chartOfAccountActivatedSuccessfully: "Account activated successfully",
+  chartOfAccountDeactivatedSuccessfully: "Account deactivated successfully",
 
   chqBookCreatedSuccessfully: "Cheque book created successfully",
   chqBookUpdatedSuccessfully: "Cheque book updated successfully",
@@ -850,6 +857,26 @@ export const labels = {
     "Account activity report fetched successfully",
   accountActivityLookupsFetchedSuccessfully:
     "Account activity lookups fetched successfully",
+  periodActivityReport: "Period Activity Report",
+  periodActivityFetchedSuccessfully:
+    "Period activity report fetched successfully",
+  periodActivityLookupsFetchedSuccessfully:
+    "Period activity lookups fetched successfully",
+  periodExpenseReport: "Period Expense Report",
+  periodExpenseFetchedSuccessfully:
+    "Period expense report fetched successfully",
+  periodExpenseLookupsFetchedSuccessfully:
+    "Period expense lookups fetched successfully",
+  periodExpenseRevenueReport: "Period Expense And Revenue Report",
+  periodExpenseRevenueFetchedSuccessfully:
+    "Period expense and revenue report fetched successfully",
+  periodExpenseRevenueLookupsFetchedSuccessfully:
+    "Period expense and revenue lookups fetched successfully",
+  bookerAttendanceReport: "Booker Attendance Report",
+  bookerAttendanceFetchedSuccessfully:
+    "Booker attendance report fetched successfully",
+  bookerAttendanceLookupsFetchedSuccessfully:
+    "Booker attendance lookups fetched successfully",
   salesDump: "Sales Dump Data",
   salesDumpFetchedSuccessfully: "Sales dump data fetched successfully",
   salesDumpWithCostFetchedSuccessfully:

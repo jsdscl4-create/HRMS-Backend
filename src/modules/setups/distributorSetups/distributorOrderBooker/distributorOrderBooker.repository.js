@@ -89,6 +89,7 @@ export class DistributorOrderBookerRepository {
 
   async findAll() {
     return await DistributorOrderBooker.find(notDeleted)
+      .populate("Zsm", "code ZsmName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
       .lean();

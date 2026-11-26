@@ -82,8 +82,57 @@ import dashboardRoutes from "./modules/dashboard/dashboard.route.js";
 
 const app = express();
 app.disable("x-powered-by");
-app.use(cors());
-app.use(helmet());
+
+const defaultCorsOrigins = [
+  "https://hrms-git-main-jaffersons.vercel.app",
+  "http://localhost:5173",
+  "http://localhost:5174",
+];
+const corsOrigins = String(process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const allowedOrigins = corsOrigins.length ? corsOrigins : defaultCorsOrigins;
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  // All Vercel preview/production URLs for this org/project
+  if (/^https:\/\/([a-z0-9-]+\.)*vercel\.app$/i.test(origin)) return true;
+  if (/^http:\/\/localhost:\d+$/i.test(origin)) return true;
+  if (/^http:\/\/127\.0\.0\.1:\d+$/i.test(origin)) return true;
+  return false;
+};
+
+const corsOptions = {
+  origin(origin, callback) {
+    // Non-browser / same-origin tools (curl, server-to-server) send no Origin
+    if (isAllowedOrigin(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(null, false);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "ngrok-skip-browser-warning",
+  ],
+  optionsSuccessStatus: 204,
+};
+
+// Must run before helmet / body parsers / routes so OPTIONS preflight succeeds
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
+
+// cross-origin FE (Vite localhost / ngrok) must read API responses
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  }),
+);
 // bulk route ki body badi hoti hai, is liye isay global 10kb parser se pehle parse karo
 app.use("/api/vendor/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/customer/bulk-create", express.json({ limit: "1mb" }));

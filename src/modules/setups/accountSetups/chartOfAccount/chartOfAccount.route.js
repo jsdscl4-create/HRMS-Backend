@@ -2,15 +2,18 @@ import { Router } from "express";
 import { authMiddleware } from "../../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../../middleware/validation.middleware.js";
 import {
+  chartOfAccountBalanceController,
   chartOfAccountListController,
   chartOfAccountStage4Controller,
   createChartOfAccountController,
   deleteChartOfAccountController,
+  toggleChartOfAccountStatusController,
   updateChartOfAccountController,
 } from "./chartOfAccount.controller.js";
 import {
   createChartOfAccountSchema,
   deleteChartOfAccountSchema,
+  toggleChartOfAccountStatusSchema,
   updateChartOfAccountSchema,
 } from "./chartOfAccount.validation.js";
 
@@ -47,6 +50,25 @@ chartOfAccountRoutes.get(
   "/stage4",
   authMiddleware,
   chartOfAccountStage4Controller,
+);
+
+chartOfAccountRoutes.get(
+  "/balance/:id",
+  authMiddleware,
+  chartOfAccountBalanceController,
+);
+
+chartOfAccountRoutes.get(
+  "/check-balance/:id",
+  authMiddleware,
+  chartOfAccountBalanceController,
+);
+
+chartOfAccountRoutes.patch(
+  "/toggle-status",
+  authMiddleware,
+  validationPipe(toggleChartOfAccountStatusSchema),
+  toggleChartOfAccountStatusController,
 );
 
 export default chartOfAccountRoutes;

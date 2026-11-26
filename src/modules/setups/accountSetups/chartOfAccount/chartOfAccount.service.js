@@ -177,3 +177,60 @@ export const chartOfAccountStage4Service = async (access) => {
   const accounts = await chartOfAccountRepository.findStage4();
   return filterAccountsByAccess(accounts, access);
 };
+
+export const chartOfAccountBalanceService = async (chartOfAccountId) => {
+  const record = await chartOfAccountRepository.findById(chartOfAccountId);
+  if (!record || record.softDelete) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chartOfAccountNotFound);
+  }
+  const totals = await chartOfAccountRepository.getAccountBalance(
+    chartOfAccountId,
+  );
+  return {
+    accountId: String(record._id),
+    accountName: record.AccountName,
+    accountCode: record.AccountCode,
+    stage: record.Stage,
+    isActive: record.isActive !== false,
+    totalDebit: totals.totalDebit,
+    totalCredit: totals.totalCredit,
+    balance: totals.balance,
+    canDeactivate: totals.canDeactivate,
+  };
+};
+
+export const toggleChartOfAccountStatusService = async (data, userId) => {
+  const { chartOfAccountId, isActive } = data;
+  const record = await chartOfAccountRepository.findById(chartOfAccountId);
+  if (!record || record.softDelete) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chartOfAccountNotFound);
+  }
+
+  if (String(record.Stage) !== "4") {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.chartOfAccountOnlyStage4Toggle,
+    );
+  }
+
+  const nextActive = Boolean(isActive);
+  if (!nextActive) {
+    const totals = await chartOfAccountRepository.getAccountBalance(
+      chartOfAccountId,
+    );
+    if (!totals.canDeactivate) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.chartOfAccountBalanceNotZero} (${totals.balance})`,
+      );
+    }
+  }
+
+  await chartOfAccountRepository.setActiveById({
+    _id: chartOfAccountId,
+    isActive: nextActive,
+    userId,
+  });
+
+  return await chartOfAccountRepository.findDetailedById(chartOfAccountId);
+};

@@ -11,13 +11,11 @@ const regionShape = {
     .string({ message: "Region name is required!" })
     .trim()
     .min(1, "Region name is required!"),
-  // group ki _id
-  Group: objectId("Group"),
 };
 
 export const createRegionSchema = z.object(regionShape).strict();
 
-// bulk: { entries: [{ RegionName, Group }, ...] }
+// bulk: { entries: [{ RegionName }, ...] }
 export const bulkCreateRegionSchema = z
   .object({
     entries: z

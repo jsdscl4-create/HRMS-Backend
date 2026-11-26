@@ -1,7 +1,6 @@
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
-import { permissionLeaves } from "../../../../constants/permissionLeaves.constants.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { cleanName } from "../../../../utils/index.js";
@@ -13,29 +12,9 @@ const userRepository = new UserRepository();
 const idsOf = (values) =>
   Array.isArray(values) ? values.map((value) => String(value)).filter(Boolean) : [];
 
-const SUPER_ADMIN_USER_TYPE = "Super Admin User";
-
-/** Every permission-tree leaf label — saved into Super Admin Roles. */
-const allPermissionLabels = () => {
-  const names = [];
-  const seen = new Set();
-  for (const leaf of permissionLeaves) {
-    const label = String(leaf?.label ?? "").trim();
-    if (!label || seen.has(label)) continue;
-    seen.add(label);
-    names.push(label);
-  }
-  return names;
-};
-
-const isSuperAdminType = (userType) =>
-  String(userType || "").trim() === SUPER_ADMIN_USER_TYPE;
-
-/** Super Admin → always full Roles list; others keep submitted Roles. */
-const rolesForSave = (userType, Roles) => {
-  if (isSuperAdminType(userType)) return allPermissionLabels();
-  return [...new Set(Array.isArray(Roles) ? Roles : [])];
-};
+/** Persist submitted Roles as-is (no type-based force-all). */
+const rolesForSave = (_userType, Roles) =>
+  [...new Set(Array.isArray(Roles) ? Roles : [])];
 
 /** Attach permission labels + COA ids (same source as login /auth/access). */
 const withRoles = async (user) => {
@@ -112,11 +91,8 @@ export const updateUserService = async (data, userId) => {
 
   const nextType =
     rest.userType !== undefined ? rest.userType : record.userType;
-  const shouldWriteRoles =
-    Roles !== undefined || isSuperAdminType(nextType);
-  const permissions = shouldWriteRoles
-    ? rolesForSave(nextType, Roles ?? [])
-    : null;
+  const permissions =
+    Roles !== undefined ? rolesForSave(nextType, Roles) : null;
 
   const session = await mongoose.startSession();
   try {
