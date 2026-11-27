@@ -775,6 +775,14 @@ export const permissionLeaves = [
     "label": "Manage Leave"
   },
   {
+    "id": "ListEbfProfitDistribute",
+    "label": "List EBF Profit Distribute"
+  },
+  {
+    "id": "DivideEbfProfit",
+    "label": "Divide EBF Profit"
+  },
+  {
     "id": "generatePayroll",
     "label": "Generate Payroll"
   },
@@ -1069,6 +1077,38 @@ export const permissionLeaves = [
   {
     "id": "DistrbutorInvoiceView",
     "label": "View Distributor Invoice"
+  },
+  {
+    "id": "ListDistributorSalesReturn",
+    "label": "List Distributor Sales Return"
+  },
+  {
+    "id": "AddDistributorSalesReturn",
+    "label": "Add Distributor Sales Return"
+  },
+  {
+    "id": "AddDistributorSalesReturnBulk",
+    "label": "Add Distributor Sales Return Bulk"
+  },
+  {
+    "id": "EditDistributorSalesReturn",
+    "label": "Edit Distributor Sales Return"
+  },
+  {
+    "id": "DeleteDistributorSalesReturn",
+    "label": "Delete Distributor Sales Return"
+  },
+  {
+    "id": "ViewDistributorSalesReturn",
+    "label": "View Distributor Sales Return"
+  },
+  {
+    "id": "PostDistributorSalesReturn",
+    "label": "Post Distributor Sales Return"
+  },
+  {
+    "id": "UnPostDistributorSalesReturn",
+    "label": "UnPost Distributor Sales Return"
   },
   {
     "id": "PaymentReciptAdd",

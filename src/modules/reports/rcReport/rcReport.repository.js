@@ -56,9 +56,13 @@ export class RcReportRepository {
       { $unwind: "$RcData" },
       {
         $addFields: {
-          // Live DB uses product/totalBox; new schema uses productId/box.
+          // Live DB uses product/totalBox; new schema uses productId/ctn/box.
           _product: { $ifNull: ["$RcData.product", "$RcData.productId"] },
-          _box: { $ifNull: ["$RcData.totalBox", "$RcData.box"] },
+          _ctn: {
+            $ifNull: ["$RcData.ctn", { $ifNull: ["$RcData.carton", 0] }],
+          },
+          _looseBox: { $ifNull: ["$RcData.box", 0] },
+          _totalBox: { $ifNull: ["$RcData.totalBox", 0] },
         },
       },
     ];
@@ -68,6 +72,7 @@ export class RcReportRepository {
     }
 
     // Legacy: Box is inside group _id — does NOT sum duplicate lines.
+    // Keep ctn/loose/total so service can convert ctn × BoxinCarton → boxes.
     pipeline.push(
       {
         $group: {
@@ -80,7 +85,9 @@ export class RcReportRepository {
             Store: "$Store",
             SalesFlowRef: "$SalesFlowRef",
             Location: "$Location",
-            Box: "$_box",
+            Ctn: "$_ctn",
+            LooseBox: "$_looseBox",
+            TotalBox: "$_totalBox",
           },
         },
       },
@@ -95,7 +102,9 @@ export class RcReportRepository {
           Location: "$_id.Location",
           invoice: "$_id.invoice",
           SalesFlowRef: "$_id.SalesFlowRef",
-          Box: "$_id.Box",
+          Ctn: "$_id.Ctn",
+          LooseBox: "$_id.LooseBox",
+          TotalBox: "$_id.TotalBox",
         },
       },
       {

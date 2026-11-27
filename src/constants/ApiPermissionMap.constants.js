@@ -243,6 +243,61 @@ export const apiPermissionMap = [
     "Edit invoice Opening",
     "Delete invoice Opening",
   ]),
+  entry("/api/ebf-opening", [
+    "List EBF Opening",
+    "Add EBF Opening",
+    "Edit EBF Opening",
+    "Delete EBF Opening",
+  ]),
+  entry("/api/loan-opening", [
+    "List Loan Opening",
+    "Add Loan Opening",
+    "Edit Loan Opening",
+    "Delete Loan Opening",
+  ]),
+  entry("/api/bad-debt-opening", [
+    "List Bad Debt Opening",
+    "Add Bad Debt Opening",
+    "Edit Bad Debt Opening",
+    "Delete Bad Debt Opening",
+  ]),
+  entry("/api/ebf-account", [
+    "List EBF Opening",
+    "Add EBF Opening",
+    "Edit EBF Opening",
+  ]),
+  entry(
+    "/api/ebf-profit-distribute/preview",
+    [
+      "List EBF Profit Distribute",
+      "Divide EBF Profit",
+      "List Payroll",
+      "Generate Payroll",
+      "View Company Policy",
+    ],
+    ["GET"],
+  ),
+  entry(
+    "/api/ebf-profit-distribute/divide",
+    [
+      "Divide EBF Profit",
+      "List EBF Profit Distribute",
+      "List Payroll",
+      "Generate Payroll",
+      "View Company Policy",
+    ],
+    ["POST"],
+  ),
+  entry("/api/loan-account", [
+    "List Loan Opening",
+    "Add Loan Opening",
+    "Edit Loan Opening",
+  ]),
+  entry("/api/bad-debt-account", [
+    "List Bad Debt Opening",
+    "Add Bad Debt Opening",
+    "Edit Bad Debt Opening",
+  ]),
 
   // Transaction / distributor docs — gate GET + writes
   entry(
@@ -290,18 +345,59 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
-    "/api/sales-invoice-return",
+    "/api/sales-invoice-return/create",
+    ["Add SalesReturn", "Add Distributor Sales Return"],
+    ["POST"],
+  ),
+  entry(
+    "/api/sales-invoice-return/bulk-create",
+    ["Add SalesReturn Bulk", "Add Distributor Sales Return Bulk"],
+    ["POST"],
+  ),
+  entry(
+    "/api/sales-invoice-return/update",
+    ["Edit SalesReturn", "Edit Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/delete",
+    ["Delete SalesReturn", "Delete Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/post",
+    ["Post SalesReturn", "Post Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/bulk-post",
+    ["Post SalesReturn", "Post Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/unpost",
+    ["UnPost SalesReturn", "UnPost Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/bulk-unpost",
+    ["UnPost SalesReturn", "UnPost Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/list",
+    ["List SalesReturn", "List Distributor Sales Return"],
+    ["GET"],
+  ),
+  entry(
+    "/api/sales-invoice-return/",
     [
-      "List SalesReturn",
-      "Add SalesReturn",
-      "Edit SalesReturn",
-      "Delete SalesReturn",
       "View SalesReturn",
-      "Post SalesReturn",
-      "UnPost SalesReturn",
-      "Add SalesReturn Bulk",
+      "List SalesReturn",
+      "View Distributor Sales Return",
+      "List Distributor Sales Return",
     ],
-    null,
+    ["GET"],
   ),
   entry(
     "/api/transfer-out",
@@ -481,6 +577,25 @@ export const apiPermissionMap = [
     "/api/distributor-delivery-challan",
     ["Order DC List", "Add Order DC", "Edit Order DC", "View Order DC"],
     null,
+  ),
+  // Sale Order / Invoice forms both load TPSale from this GET.
+  entry(
+    "/api/distributor-sale-invoice/price-list",
+    [
+      "Distributor Invoice List",
+      "Add Distributor Invoice",
+      "View Distributor Invoice",
+      "Distributor SaleOrder List",
+      "Distributor SaleOrder Add",
+      "Distributor SaleOrder Bulk Add",
+      "Distributor SaleOrder View",
+      "Distributor Sale Order Edit",
+      "List Distributor Price List",
+      "View Distributor Price List",
+      "List Price List",
+      "View Price List",
+    ],
+    ["GET"],
   ),
   entry(
     "/api/distributor-sale-invoice",
@@ -787,6 +902,8 @@ const sorted = [...apiPermissionMap].sort(
 
 const OPEN_API_PATHS = new Set(["/api/user/profile"]);
 
+const LIST_OR_VIEW = /^(List|View)\s+/i;
+
 export const resolveApiPermissions = (path, method) => {
   const normalized = String(path || "")
     .split("?")[0]
@@ -798,5 +915,10 @@ export const resolveApiPermissions = (path, method) => {
     if (row.methods && !row.methods.includes(verb)) return false;
     return true;
   });
-  return hit?.anyOf ?? null;
+  const anyOf = hit?.anyOf ?? null;
+  if (!anyOf?.length) return anyOf;
+  // List/View must not authorize POST/PATCH/PUT/DELETE — need Add/Edit/Delete/Post…
+  if (!WRITE.includes(verb)) return anyOf;
+  const writeOnly = anyOf.filter((p) => !LIST_OR_VIEW.test(String(p)));
+  return writeOnly.length ? writeOnly : anyOf;
 };

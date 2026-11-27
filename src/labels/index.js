@@ -338,6 +338,34 @@ export const labels = {
   clientOpeningNotFound: "Client opening not found",
   clientOpeningFetchedSuccessfully: "Client opening fetched successfully",
 
+  ebfProfitMonthInvalid: "Select a valid month (YYYY-MM)",
+  ebfProfitPreviewFetchedSuccessfully: "EBF profit preview loaded successfully",
+  ebfProfitDividedSuccessfully: "EBF profit divided successfully",
+
+  ebfOpeningCreatedSuccessfully: "EBF opening created successfully",
+  ebfOpeningAppendedSuccessfully: "EBF opening updated on the existing year",
+  ebfOpeningUpdatedSuccessfully: "EBF opening updated successfully",
+  ebfOpeningDeletedSuccessfully: "EBF opening deleted successfully",
+  ebfOpeningNotFound: "EBF opening not found",
+  ebfOpeningFetchedSuccessfully: "EBF opening fetched successfully",
+
+  loanOpeningCreatedSuccessfully: "Loan opening created successfully",
+  loanOpeningAppendedSuccessfully: "Loan opening updated on the existing year",
+  loanOpeningUpdatedSuccessfully: "Loan opening updated successfully",
+  loanOpeningDeletedSuccessfully: "Loan opening deleted successfully",
+  loanOpeningNotFound: "Loan opening not found",
+  loanOpeningFetchedSuccessfully: "Loan opening fetched successfully",
+
+  badDebtOpeningCreatedSuccessfully: "Bad debt opening created successfully",
+  badDebtOpeningAppendedSuccessfully:
+    "Bad debt opening updated on the existing year",
+  badDebtOpeningUpdatedSuccessfully: "Bad debt opening updated successfully",
+  badDebtOpeningDeletedSuccessfully: "Bad debt opening deleted successfully",
+  badDebtOpeningNotFound: "Bad debt opening not found",
+  badDebtOpeningFetchedSuccessfully: "Bad debt opening fetched successfully",
+
+  employeeAccountsFetchedSuccessfully: "Employee accounts fetched successfully",
+
   invoiceOpeningCreatedSuccessfully: "Invoice opening created successfully",
   invoiceOpeningAppendedSuccessfully:
     "Invoice opening updated on the existing year",

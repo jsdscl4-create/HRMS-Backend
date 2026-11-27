@@ -30,6 +30,14 @@ import accountOpeningRoutes from "./modules/setups/openings/accountOpening/accou
 import vendorOpeningRoutes from "./modules/setups/openings/vendorOpening/vendorOpening.route.js";
 import clientOpeningRoutes from "./modules/setups/openings/clientOpening/clientOpening.route.js";
 import invoiceOpeningRoutes from "./modules/setups/openings/invoiceOpening/invoiceOpening.route.js";
+import ebfOpeningRoutes from "./modules/setups/openings/ebfOpening/ebfOpening.route.js";
+import loanOpeningRoutes from "./modules/setups/openings/loanOpening/loanOpening.route.js";
+import badDebtOpeningRoutes from "./modules/setups/openings/badDebtOpening/badDebtOpening.route.js";
+import {
+  badDebtAccountRoutes,
+  ebfAccountRoutes,
+  loanAccountRoutes,
+} from "./modules/setups/openings/employeeAccount/employeeAccount.route.js";
 import locationRoutes from "./modules/setups/userSetups/location/location.route.js";
 import storeRoutes from "./modules/setups/userSetups/store/store.route.js";
 import customerRoutes from "./modules/setups/customerSetups/customer/customer.route.js";
@@ -79,6 +87,7 @@ import distributorSaleInvoiceRoutes from "./modules/distributor/saleInvoice/sale
 import smsRoutes from "./modules/sms/realizeCreditSms.route.js";
 import reportsRoutes from "./modules/reports/reports.route.js";
 import dashboardRoutes from "./modules/dashboard/dashboard.route.js";
+import ebfProfitDistributeRoutes from "./modules/hrms/ebfProfitDistribute/ebfProfitDistribute.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -142,6 +151,9 @@ app.use("/api/distributor-zsm/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/vendor-opening", express.json({ limit: "1mb" }));
 app.use("/api/client-opening", express.json({ limit: "1mb" }));
 app.use("/api/invoice-opening", express.json({ limit: "1mb" }));
+app.use("/api/ebf-opening", express.json({ limit: "1mb" }));
+app.use("/api/loan-opening", express.json({ limit: "1mb" }));
+app.use("/api/bad-debt-opening", express.json({ limit: "1mb" }));
 app.use("/api/rc", express.json({ limit: "1mb" }));
 app.use("/api/purchase-invoice", express.json({ limit: "1mb" }));
 app.use("/api/purchase-return/bulk-create", express.json({ limit: "1mb" }));
@@ -237,6 +249,13 @@ app.use("/api/account-opening", accountOpeningRoutes);
 app.use("/api/vendor-opening", vendorOpeningRoutes);
 app.use("/api/client-opening", clientOpeningRoutes);
 app.use("/api/invoice-opening", invoiceOpeningRoutes);
+app.use("/api/ebf-opening", ebfOpeningRoutes);
+app.use("/api/loan-opening", loanOpeningRoutes);
+app.use("/api/bad-debt-opening", badDebtOpeningRoutes);
+app.use("/api/ebf-account", ebfAccountRoutes);
+app.use("/api/loan-account", loanAccountRoutes);
+app.use("/api/bad-debt-account", badDebtAccountRoutes);
+app.use("/api/ebf-profit-distribute", ebfProfitDistributeRoutes);
 app.use("/api/rc", rcRoutes);
 app.use("/api/purchase-invoice", purchaseInvoiceRoutes);
 app.use("/api/purchase-return", purchaseReturnRoutes);
