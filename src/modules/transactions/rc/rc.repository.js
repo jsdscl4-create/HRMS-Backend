@@ -38,7 +38,7 @@ export class RcRepository {
       .populate("Location", "code LocationName")
       .populate(
         "RcData.productId",
-        "code ProductName mastercode TPPurchase BoxinCarton PcsinBox",
+        "code ProductName mastercode TPPurchase OpeningRate BoxinCarton PcsinBox PurchaseDiscountPer SaleTaxPercent RetailPrice",
       )
       .populate("createBy", "firstname");
   }
@@ -106,7 +106,9 @@ export class RcRepository {
       _id: idFilter,
       ...notDeleted,
     })
-      .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
+      .select(
+        "code ProductName TPPurchase OpeningRate BoxinCarton PcsinBox PurchaseDiscountPer SaleTaxPercent RetailPrice",
+      )
       .lean();
   }
 

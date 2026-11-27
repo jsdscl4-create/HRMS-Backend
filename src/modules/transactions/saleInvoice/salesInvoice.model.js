@@ -15,6 +15,8 @@ const salesItemSchema = new Schema(
     },
     totalBox: { type: Number, required: true, min: 0 },
     unit: { type: Number, default: 0, min: 0 },
+    box: { type: Number, default: 0, min: 0 },
+    carton: { type: Number, default: 0, min: 0 },
     TotalValueExclGst: money,
     Gst: money,
     GrossAmntinclGst: money,

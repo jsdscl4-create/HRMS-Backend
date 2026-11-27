@@ -124,13 +124,16 @@ const applyRcStock = async (rows, Store, Location, productMap, session) => {
 
 const reverseRcStock = async (rows, Store, Location, productMap, session) => {
   for (const row of rows) {
+    const line = normalizeRcLine(row);
     const { product, totalBoxes } = lineProduct(row, productMap);
+    const packing = calcTotalBoxes(line, product);
     const existing = await findRcStock(product, Store, Location, session);
     const available = Number(existing?.TotalQuantity) || 0;
     if (!existing || available < totalBoxes) {
+      const code = product.code ? ` [${product.code}]` : "";
       throw new AppError(
         HTTP_STATUS.BAD_REQUEST,
-        `${labels.rcStockNotAvailable}: ${product.ProductName}. Required: ${totalBoxes} boxes, Available: ${available}`,
+        `${labels.rcStockNotAvailable}: ${product.ProductName}${code}. Required: ${totalBoxes} boxes (carton ${packing.ctn} × ${packing.boxInCtn} + box ${packing.box}), Available: ${available}`,
       );
     }
     const newQty = available - totalBoxes;

@@ -19,6 +19,8 @@ const salesLineSchema = z
       .number({ message: "Total box must be a number" })
       .positive("Total box must be greater than 0"),
     unit: num("Unit"),
+    box: num("Box"),
+    carton: num("Carton"),
     TotalValueExclGst: num("Total value excl gst"),
     Gst: num("Gst"),
     GrossAmntinclGst: num("Gross amount incl gst"),

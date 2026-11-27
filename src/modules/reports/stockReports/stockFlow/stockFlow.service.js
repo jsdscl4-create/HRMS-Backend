@@ -1,6 +1,7 @@
 import { AppError } from "../../../../errors/AppError.js";
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { labels } from "../../../../labels/index.js";
+import { addDays, fyJuly1FromDay } from "../../../../utils/date.js";
 import { asNum, round2 } from "../../../../utils/number.js";
 import { idOf } from "../../../../utils/objectId.js";
 import { sumStockFlowTotals } from "../../../../utils/stockFlow.js";
@@ -22,19 +23,17 @@ const pack = (value) => {
   return Number.isFinite(n) && n > 0 ? n : 1;
 };
 
+/** Calendar-safe FY start / day-before (avoid local/UTC Date shift). */
 const fyStartFromDate = (dateStr) => {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return null;
-  const year = d.getFullYear();
-  const month = d.getMonth() + 1;
-  return month >= 7 ? `${year}-07-01` : `${year - 1}-07-01`;
+  const day = String(dateStr || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  return fyJuly1FromDay(day);
 };
 
 const dayBefore = (dateStr) => {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return null;
-  d.setDate(d.getDate() - 1);
-  return d.toISOString().split("T")[0];
+  const day = String(dateStr || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  return addDays(day, -1);
 };
 
 const rowKey = (storeId, productId) =>
@@ -47,6 +46,8 @@ const emptyBucket = (storeId, productId) => ({
   rcThroughStart: 0,
   rcPeriod: 0,
   purchasePeriod: 0,
+  saleThroughStart: 0,
+  salePeriod: 0,
   dcThroughStart: 0,
   dcPeriod: 0,
   sretThroughStart: 0,
@@ -57,11 +58,19 @@ const emptyBucket = (storeId, productId) => ({
   adjAddThroughStart: 0,
   adjLessPeriod: 0,
   adjAddPeriod: 0,
+  toutThroughStart: 0,
+  toutPeriod: 0,
+  tinThroughStart: 0,
+  tinPeriod: 0,
+  replThroughStart: 0,
+  replPeriod: 0,
 });
 
 /**
  * Stock Flow — store × product grain.
- * Formula: Opening + RC + SaleReturn − DC − PurchaseReturn + AdjustIn − AdjustOut = Closing
+ * Fresh: Opening + RC + SaleReturn + TransferIn − Sale − DC − PurchaseReturn
+ *   − TransferOut − Replacement(productTo out) + AdjustIn − AdjustOut = Closing
+ * Damage: Replacement(productFrom) adds into damage stock.
  * Purchase Box is display-only and never enters opening/closing.
  */
 export const stockFlowReportService = async (filters) => {
@@ -155,6 +164,16 @@ export const stockFlowReportService = async (filters) => {
     b.purchasePeriod += q(row.period);
   }
 
+  for (const row of buckets.sales || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.saleThroughStart += q(row.throughStart);
+    b.salePeriod += q(row.period);
+  }
+
   for (const row of buckets.dc || []) {
     const sid = row._id?.storeId;
     const pid = row._id?.productId;
@@ -197,6 +216,38 @@ export const stockFlowReportService = async (filters) => {
     b.adjAddPeriod += q(row.periodAdd);
   }
 
+  for (const row of buckets.transferOut || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.toutThroughStart += q(row.throughStart);
+    b.toutPeriod += q(row.period);
+  }
+
+  for (const row of buckets.transferIn || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.tinThroughStart += q(row.throughStart);
+    b.tinPeriod += q(row.period);
+  }
+
+  for (const row of buckets.replacement || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.replThroughStart += q(row.throughStart);
+    b.replPeriod += q(row.period);
+  }
+
+  const replacementAdds = buckets.replacementMode === "damageIn";
+
   const missingStoreIds = [...storeIdSet].filter((id) => !storeMap.has(id));
   if (missingStoreIds.length) {
     const extra = await repo.findStoresByIds(missingStoreIds);
@@ -213,29 +264,42 @@ export const stockFlowReportService = async (filters) => {
     const pcs = asNum(product?.PcsinBox) || 1;
     const boxInCarton = pack(product?.BoxinCarton);
 
+    const replOpen = b.replThroughStart || 0;
     const openingBalance =
       (b.openingQty || 0) +
       (b.rcThroughStart || 0) +
-      (b.sretThroughStart || 0) -
+      (b.sretThroughStart || 0) +
+      (b.tinThroughStart || 0) -
+      (b.saleThroughStart || 0) -
       (b.dcThroughStart || 0) -
-      (b.pretThroughStart || 0) +
+      (b.pretThroughStart || 0) -
+      (b.toutThroughStart || 0) +
+      (replacementAdds ? replOpen : -replOpen) +
       (b.adjAddThroughStart || 0) -
       (b.adjLessThroughStart || 0);
 
     const rc = b.rcPeriod || 0;
     const purchased = b.purchasePeriod || 0;
+    const sold = b.salePeriod || 0;
     const dc = b.dcPeriod || 0;
     const saleReturn = b.sretPeriod || 0;
     const purchaseReturn = b.pretPeriod || 0;
     const adjustIn = b.adjAddPeriod || 0;
     const adjustOut = b.adjLessPeriod || 0;
+    const transferOut = b.toutPeriod || 0;
+    const transferIn = b.tinPeriod || 0;
+    const replacement = b.replPeriod || 0;
 
     const closingBalance =
       openingBalance +
       rc +
-      saleReturn -
+      saleReturn +
+      transferIn -
+      sold -
       dc -
-      purchaseReturn +
+      purchaseReturn -
+      transferOut +
+      (replacementAdds ? replacement : -replacement) +
       adjustIn -
       adjustOut;
 
@@ -243,11 +307,15 @@ export const stockFlowReportService = async (filters) => {
       openingBalance,
       rc,
       purchased,
+      sold,
       dc,
       saleReturn,
       purchaseReturn,
       adjustIn,
       adjustOut,
+      transferOut,
+      transferIn,
+      replacement,
       closingBalance,
     ].some((n) => q(n) !== 0);
     if (!hasData) continue;
@@ -277,6 +345,9 @@ export const stockFlowReportService = async (filters) => {
     const rcBoxes = round2(rc);
     const rcCarton = round2(rc / boxInCarton);
     const rcUnit = round2(pcs * rc);
+    const saleBoxes = round2(sold);
+    const saleCarton = round2(sold / boxInCarton);
+    const saleUnit = round2(pcs * sold);
     const dcBoxes = round2(dc);
     const dcCarton = round2(dc / boxInCarton);
     const dcUnit = round2(pcs * dc);
@@ -292,6 +363,18 @@ export const stockFlowReportService = async (filters) => {
     const adjLessBoxes = round2(adjustOut);
     const adjLessCarton = round2(adjustOut / boxInCarton);
     const adjLessUnit = round2(pcs * adjustOut);
+    const transferOutBoxes = round2(transferOut);
+    const transferOutCarton = round2(transferOut / boxInCarton);
+    const transferOutUnit = round2(pcs * transferOut);
+    const transferInBoxes = round2(transferIn);
+    const transferInCarton = round2(transferIn / boxInCarton);
+    const transferInUnit = round2(pcs * transferIn);
+    const replacementBoxes = round2(replacement);
+    const replacementCarton = round2(replacement / boxInCarton);
+    const replacementUnit = round2(pcs * replacement);
+    const totalPurchaseBoxes = round2(purchased + rc);
+    const totalPurchaseCarton = round2(purchased / boxInCarton + rc / boxInCarton);
+    const totalPurchaseUnit = round2(pcs * purchased + pcs * rc);
     const remainingBoxes = round2(closingBalance);
     const remainingCarton = round2(closingBalance / boxInCarton);
     const remainingUnit = round2(closingBalance * pcs);
@@ -375,22 +458,21 @@ export const stockFlowReportService = async (filters) => {
       closingCarton: remainingCarton,
       closingUnit: remainingUnit,
 
-      // Old UI columns not in new formula — keep 0 so table stays stable
-      totalPurchaseBoxes: 0,
-      totalPurchaseCarton: 0,
-      totalPurchaseUnit: 0,
-      transferInBoxes: 0,
-      transferInCarton: 0,
-      transferInUnit: 0,
-      saleBoxes: 0,
-      saleCarton: 0,
-      saleUnit: 0,
-      replacementBoxes: 0,
-      replacementCarton: 0,
-      replacementUnit: 0,
-      transferOutBoxes: 0,
-      transferOutCarton: 0,
-      transferOutUnit: 0,
+      totalPurchaseBoxes,
+      totalPurchaseCarton,
+      totalPurchaseUnit,
+      transferInBoxes,
+      transferInCarton,
+      transferInUnit,
+      saleBoxes,
+      saleCarton,
+      saleUnit,
+      replacementBoxes,
+      replacementCarton,
+      replacementUnit,
+      transferOutBoxes,
+      transferOutCarton,
+      transferOutUnit,
     });
   }
 
@@ -417,12 +499,17 @@ export const stockFlowReportService = async (filters) => {
       storeCount: storeIdSet.size,
       rcGroups: (buckets.rc || []).length,
       purchaseGroups: (buckets.purchase || []).length,
+      salesGroups: (buckets.sales || []).length,
       dcGroups: (buckets.dc || []).length,
       salesReturnGroups: (buckets.salesReturn || []).length,
       purchaseReturnGroups: (buckets.purchaseReturn || []).length,
       adjustmentGroups: (buckets.adjustment || []).length,
+      transferOutGroups: (buckets.transferOut || []).length,
+      transferInGroups: (buckets.transferIn || []).length,
+      replacementGroups: (buckets.replacement || []).length,
+      replacementMode: buckets.replacementMode || "freshOut",
       formula:
-        "Opening + RC + SaleReturn - DC - PurchaseReturn + AdjustIn - AdjustOut = Closing (Purchase Box display-only, PostStatus true)",
+        "Fresh: Opening + RC + SaleReturn + TransferIn - Sale - DC - PurchaseReturn - TransferOut - Replacement(productTo) + AdjustIn - AdjustOut = Closing. Damage: Replacement(productFrom) adds. Purchase Box display-only.",
       ms: Date.now() - t0,
       products: rows.length,
       counts: {
