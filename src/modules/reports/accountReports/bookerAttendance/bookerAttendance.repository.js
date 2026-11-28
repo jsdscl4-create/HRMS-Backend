@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { oidList } from "../../../../utils/reportLookups.js";
+import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
 import { Attandance } from "./bookerAttendance.model.js";
 
@@ -36,6 +37,23 @@ export class BookerAttendanceRepository {
         { projection: { OrderBookerName: 1, code: 1 } },
       )
       .sort({ OrderBookerName: 1 })
+      .toArray();
+  }
+
+  /** Distributors with assigned order booker (for attendance filter). */
+  async findDistributors() {
+    return Distributor.collection
+      .find(
+        { softDelete: mongoose.trusted({ $ne: true }) },
+        {
+          projection: {
+            DistrbutorName: 1,
+            DistrbutorSystemCode: 1,
+            OrderBooker: 1,
+          },
+        },
+      )
+      .sort({ DistrbutorName: 1 })
       .toArray();
   }
 

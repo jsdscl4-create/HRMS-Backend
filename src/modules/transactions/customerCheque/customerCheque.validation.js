@@ -1,4 +1,5 @@
 import z from "zod";
+import { isValidBankName } from "../../../utils/validateBankName.js";
 
 const objectId = (label) =>
   z
@@ -39,7 +40,11 @@ const chqItemSchema = z
     BankName: z
       .string({ message: "BankName is required!" })
       .trim()
-      .min(1, "BankName is required!"),
+      .min(1, "BankName is required!")
+      .refine(isValidBankName, {
+        message:
+          "BankName cannot be empty, N/A, Null, Empty, or Undefined",
+      }),
     staus: optStr,
     Invoice: z
       .string({ message: "Invoice is required!" })
