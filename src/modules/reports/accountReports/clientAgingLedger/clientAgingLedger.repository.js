@@ -12,9 +12,11 @@ import {
   storeMatch,
 } from "../../../../utils/reportLookups.js";
 import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.model.js";
+import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { PaymentReceived } from "../../../transactions/paymentReceived/paymentReceived.model.js";
+import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { InvoicePaymentAgingRepository } from "../../salesReports/invoicePaymentAging/invoicePaymentAging.repository.js";
 import { loadKnockoffPool } from "./clientAgingLedger.knockoffPool.js";
 import {
@@ -67,22 +69,41 @@ export class ClientAgingLedgerRepository {
   chequeRepo = new InvoicePaymentAgingRepository();
   ledgerRepo = new ClientLedgerRepository();
 
-  /** Only distributors are reported. id → { name, code }, limited to `ids` when given. */
-  async findDistributors(ids = []) {
+  /**
+   * Customers + distributors for the report.
+   * id → { name, code }, limited to `ids` when given.
+   */
+  async findParties(ids = []) {
     const filter = ids.length ? { _id: { $in: oidList(ids) } } : {};
-    const docs = await Distributor.collection
-      .find(filter)
-      .project({ DistrbutorName: 1, OldCode: 1, DistrbutorSystemCode: 1 })
-      .toArray();
-    return new Map(
-      docs.map((doc) => [
-        String(doc._id),
-        {
-          name: doc.DistrbutorName || "",
-          code: doc.OldCode || doc.DistrbutorSystemCode || "",
-        },
-      ]),
-    );
+    const [customers, distributors] = await Promise.all([
+      Customer.collection
+        .find(filter)
+        .project({ CutomerName: 1, code: 1, SalesFlowRef: 1 })
+        .toArray(),
+      Distributor.collection
+        .find(filter)
+        .project({ DistrbutorName: 1, OldCode: 1, DistrbutorSystemCode: 1 })
+        .toArray(),
+    ]);
+    const parties = new Map();
+    for (const doc of customers) {
+      parties.set(String(doc._id), {
+        name: doc.CutomerName || "",
+        code: doc.code || doc.SalesFlowRef || "",
+      });
+    }
+    for (const doc of distributors) {
+      parties.set(String(doc._id), {
+        name: doc.DistrbutorName || "",
+        code: doc.OldCode || doc.DistrbutorSystemCode || "",
+      });
+    }
+    return parties;
+  }
+
+  /** @deprecated Use findParties — kept for callers that still expect the old name. */
+  findDistributors(ids = []) {
+    return this.findParties(ids);
   }
 
   async findStoreNames(storeIds) {
@@ -100,6 +121,53 @@ export class ClientAgingLedgerRepository {
     return new Map(
       [...stores].map(([id, doc]) => [id, doc.StoreName || doc.code || id]),
     );
+  }
+
+  /** Open posted customer sales invoices from the aging start to `endDate`. */
+  async findSalesInvoices({ endDate, stores, clients }) {
+    const clientValues = clients.length ? oidList(clients) : null;
+    const docs = await SalesInvoice.collection
+      .find({
+        SalesInvoiceDate: {
+          $gte: clientAgingLedgerAgingStart,
+          $lte: String(endDate),
+        },
+        PostStatus: { $in: [true, "true"] },
+        ...storeMatch(stores),
+        ...(clientValues ? { Client: { $in: clientValues } } : {}),
+      })
+      .project({
+        SalesInvoice: 1,
+        SalesFlowRef: 1,
+        Client: 1,
+        Store: 1,
+        TotalAmount: 1,
+        RecivedAmount: 1,
+        RemainingAmount: 1,
+      })
+      .toArray();
+
+    const rows = [];
+    for (const doc of docs) {
+      const total = asNum(doc.TotalAmount);
+      const received = asNum(doc.RecivedAmount);
+      if (total === received) continue;
+      const remaining =
+        doc.RemainingAmount != null
+          ? asNum(doc.RemainingAmount)
+          : total - received;
+      rows.push({
+        clientId: text(doc.Client),
+        storeId: text(doc.Store),
+        remaining,
+        refs: [
+          ...new Set(
+            [text(doc.SalesFlowRef), text(doc.SalesInvoice)].filter(Boolean),
+          ),
+        ],
+      });
+    }
+    return rows;
   }
 
   /** Open posted distributor invoices from the aging start to `endDate`. */

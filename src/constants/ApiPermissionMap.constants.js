@@ -10,6 +10,16 @@
 
 const WRITE = ["POST", "PATCH", "PUT", "DELETE"];
 
+/** Realize feature leaves — enough alone for every API that feature calls. */
+export const REALIZE_FEATURE_LEAVES = [
+  "Sales Invoice Realize",
+  "Realize Payment",
+];
+
+const withRealize = (...leaves) => [
+  ...new Set([...leaves.flat(), ...REALIZE_FEATURE_LEAVES]),
+];
+
 const entry = (prefix, anyOf, methods = WRITE) => ({
   prefix,
   anyOf: Array.isArray(anyOf) ? anyOf : [anyOf],
@@ -330,7 +340,7 @@ export const apiPermissionMap = [
   ),
   entry(
     "/api/sales-invoice",
-    [
+    withRealize(
       "List Sales",
       "Add Sales",
       "Edit Sales",
@@ -340,8 +350,7 @@ export const apiPermissionMap = [
       "UnPost Sales",
       "Add Sales Bulk",
       "Add Remarks",
-      "Sales Invoice Realize",
-    ],
+    ),
     null,
   ),
   entry(
@@ -452,9 +461,15 @@ export const apiPermissionMap = [
     ],
     null,
   ),
+  // Realize leaf alone is enough (FEATURE_API_GRANTS + map).
+  entry(
+    "/api/cash-receipt/create",
+    withRealize("Add Cash Receipt"),
+    ["POST"],
+  ),
   entry(
     "/api/cash-receipt",
-    [
+    withRealize(
       "List Cash Receipt Voucher",
       "Add Cash Receipt",
       "Edit Cash Receipt",
@@ -462,7 +477,7 @@ export const apiPermissionMap = [
       "View Cash Receipt",
       "Post Cash Receipt",
       "UnPost Cash Receipt",
-    ],
+    ),
     null,
   ),
   entry(
@@ -519,20 +534,62 @@ export const apiPermissionMap = [
   ),
   entry(
     "/api/payment-received",
-    [
+    withRealize(
       "Payment Receipt List",
       "Add Payment Receipt",
       "Edit Payment Receipt",
       "View Payment Receipt",
-      "Realize Payment",
       "Payment Recipt Edit",
+    ),
+    null,
+  ),
+  entry(
+    "/api/adjust-voucher/invoice-adjust-jv",
+    ["Invoice Adjust"],
+    ["POST"],
+  ),
+  entry(
+    "/api/adjust-voucher/adjust",
+    [
+      "Knockoff",
+      "Distributor Knockoff",
+      "Transaction Knockoff",
+    ],
+    ["POST"],
+  ),
+  entry(
+    "/api/adjust-voucher/knockoff-data",
+    [
+      "Knockoff",
+      "Distributor Knockoff",
+      "Transaction Knockoff",
+    ],
+    ["GET"],
+  ),
+  entry(
+    "/api/adjust-voucher",
+    [
+      "Knockoff",
+      "Distributor Knockoff",
+      "Transaction Knockoff",
+      "Invoice Adjust",
     ],
     null,
   ),
-  entry("/api/adjust-voucher", ["Knockoff"], null),
+  // Realize also creates customer cheques.
+  entry(
+    "/api/customer-cheque/create",
+    withRealize("Add Customer Cheque"),
+    ["POST"],
+  ),
+  entry(
+    "/api/customer-cheque/bulk-create",
+    withRealize("Add Customer Cheque"),
+    ["POST"],
+  ),
   entry(
     "/api/customer-cheque",
-    [
+    withRealize(
       "List Customer Cheque",
       "Add Customer Cheque",
       "Delete Customer Cheque",
@@ -541,7 +598,7 @@ export const apiPermissionMap = [
       "Cheque register",
       "Cheque Deposit",
       "Chq Cleare",
-    ],
+    ),
     null,
   ),
   entry(
