@@ -341,6 +341,16 @@ export const labels = {
   ebfProfitMonthInvalid: "Select a valid month (YYYY-MM)",
   ebfProfitPreviewFetchedSuccessfully: "EBF profit preview loaded successfully",
   ebfProfitDividedSuccessfully: "EBF profit divided successfully",
+  ebfProfitExpRequired:
+    "Set EBF Profit Exp account in Administrative before dividing profit",
+  ebfPayableRequired:
+    "Set EBF Account in Administrative before dividing profit",
+  ebfProfitNoShare: "No employee with positive Net EBF to share profit",
+  ebfProfitEmployeeAccountMissing:
+    "Some employees with profit have no Employee EBF Account",
+  ebfProfitNotSaved: "Divide profit for this month before creating JV",
+  ebfProfitJvAlreadyExists: "JV already created for this month",
+  ebfProfitJvCreatedSuccessfully: "EBF profit JV created successfully",
 
   ebfOpeningCreatedSuccessfully: "EBF opening created successfully",
   ebfOpeningAppendedSuccessfully: "EBF opening updated on the existing year",

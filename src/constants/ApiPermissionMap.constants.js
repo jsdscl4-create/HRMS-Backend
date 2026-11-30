@@ -14,6 +14,7 @@ const WRITE = ["POST", "PATCH", "PUT", "DELETE"];
 export const REALIZE_FEATURE_LEAVES = [
   "Sales Invoice Realize",
   "Realize Payment",
+  "Distributor Realize Payment",
 ];
 
 const withRealize = (...leaves) => [
@@ -298,6 +299,17 @@ export const apiPermissionMap = [
     ],
     ["POST"],
   ),
+  entry(
+    "/api/ebf-profit-distribute/create-jv",
+    [
+      "Divide EBF Profit",
+      "List EBF Profit Distribute",
+      "List Payroll",
+      "Generate Payroll",
+      "View Company Policy",
+    ],
+    ["POST"],
+  ),
   entry("/api/loan-account", [
     "List Loan Opening",
     "Add Loan Opening",
@@ -540,6 +552,11 @@ export const apiPermissionMap = [
       "Edit Payment Receipt",
       "View Payment Receipt",
       "Payment Recipt Edit",
+      "Distributor Payment Receipt List",
+      "Add Distributor Payment Receipt",
+      "Edit Distributor Payment Receipt",
+      "View Distributor Payment Receipt",
+      "Distributor Realize Payment",
     ),
     null,
   ),

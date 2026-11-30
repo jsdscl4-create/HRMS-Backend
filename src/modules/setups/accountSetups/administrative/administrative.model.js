@@ -31,6 +31,7 @@ const administrativeSchema = new mongoose.Schema(
     shortageAccount: accountRef,
     loanAccount: accountRef,
     ebfAccount: accountRef,
+    ebfProfitExp: accountRef,
     badDebtAccount: accountRef,
     customers: accountRef,
     purchaseDiscount: accountRef,

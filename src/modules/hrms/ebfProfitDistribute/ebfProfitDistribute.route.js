@@ -5,10 +5,12 @@ import {
   validationPipe,
 } from "../../../middleware/validation.middleware.js";
 import {
+  createEbfProfitJvController,
   divideEbfProfitDistributeController,
   previewEbfProfitDistributeController,
 } from "./ebfProfitDistribute.controller.js";
 import {
+  createEbfProfitJvSchema,
   divideEbfProfitSchema,
   previewEbfProfitSchema,
 } from "./ebfProfitDistribute.validation.js";
@@ -27,6 +29,13 @@ ebfProfitDistributeRoutes.post(
   authMiddleware,
   validationPipe(divideEbfProfitSchema),
   divideEbfProfitDistributeController,
+);
+
+ebfProfitDistributeRoutes.post(
+  "/create-jv",
+  authMiddleware,
+  validationPipe(createEbfProfitJvSchema),
+  createEbfProfitJvController,
 );
 
 export default ebfProfitDistributeRoutes;

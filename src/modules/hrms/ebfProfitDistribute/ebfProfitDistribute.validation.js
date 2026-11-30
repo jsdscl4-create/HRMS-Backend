@@ -18,3 +18,9 @@ export const divideEbfProfitSchema = z
     save: z.boolean().optional().default(true),
   })
   .strict();
+
+export const createEbfProfitJvSchema = z
+  .object({
+    month: monthSchema,
+  })
+  .strict();

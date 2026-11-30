@@ -39,6 +39,7 @@ export const updateAdministrativeSchema = z
     shortageAccount: objectId("Shortage Account"),
     loanAccount: objectId("Loan Account"),
     ebfAccount: objectId("EBF Account"),
+    ebfProfitExp: objectId("EBF Profit Exp"),
     badDebtAccount: objectId("Bad Debt Account"),
     customers: objectId("Customers"),
     purchaseDiscount: objectId("Purchase Discount"),
