@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
+import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
 import { CustomerChqReceived } from "./customerCheque.model.js";
 
 const withDetails = (query) =>
@@ -14,6 +15,23 @@ const withDetails = (query) =>
     .populate("createdBy", "firstname");
 
 export class CustomerChequeRepository {
+  /**
+   * Resolve SalesInvoice doc by SalesFlowRef OR SalesInvoice number.
+   * Storage must always prefer SalesInvoice number.
+   */
+  async findSalesInvoiceByRefOrNo(refOrNo, session) {
+    const key = String(refOrNo ?? "").trim();
+    if (!key) return null;
+    return (
+      (await SalesInvoice.findOne({ SalesFlowRef: key }).session(
+        session ?? null,
+      )) ||
+      (await SalesInvoice.findOne({ SalesInvoice: key }).session(
+        session ?? null,
+      ))
+    );
+  }
+
   async create(data, session) {
     const [created] = await CustomerChqReceived.create([data], { session });
     return created;

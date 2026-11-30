@@ -30,6 +30,64 @@ const normalizeStatus = (value) => {
   return raw;
 };
 
+const isAdvanceOrUnrealize = (value) => {
+  const ref = String(value || "")
+    .trim()
+    .toLowerCase();
+  return ref === "advance" || ref === "unrealize";
+};
+
+const lineTypeOf = (row) =>
+  String(row?.Type || row?.type || "")
+    .trim();
+
+/** Raw key from FE: Invoice | invoice | SalesFlowRef | SalesInvoice */
+const rawInvoiceKeyOf = (row) =>
+  String(
+    row?.Invoice ??
+      row?.invoice ??
+      row?.SalesFlowRef ??
+      row?.SalesInvoice ??
+      "",
+  ).trim();
+
+/**
+ * SalesFlowRef (or SalesInvoice) aaye → DB me SalesInvoice number save.
+ * Target field: grouped.items.Invoice / table.Invoice (never leave SalesFlowRef).
+ */
+const resolveSalesInvoiceNo = async (rawKey, type, cache, session) => {
+  const key = String(rawKey ?? "").trim();
+  if (!key) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.customerChequeSalesInvoiceUnresolved,
+    );
+  }
+  if (isAdvanceOrUnrealize(key)) return key;
+
+  const kind = String(type || "")
+    .trim()
+    .toLowerCase();
+  // Opening: Invoice number as-is (not SalesFlowRef).
+  if (kind === "opening") return key;
+
+  if (cache.has(key)) return cache.get(key);
+
+  // Prefer SalesFlowRef match, else SalesInvoice number match.
+  const invoice =
+    await customerChequeRepository.findSalesInvoiceByRefOrNo(key, session);
+  const salesInvoiceNo = String(invoice?.SalesInvoice || "").trim();
+  if (!salesInvoiceNo) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.customerChequeSalesInvoiceUnresolved,
+    );
+  }
+  cache.set(key, salesInvoiceNo);
+  cache.set(salesInvoiceNo, salesInvoiceNo);
+  return salesInvoiceNo;
+};
+
 const buildGroupedFromTable = (table = [], fallbackStatus = "Pending") => {
   const map = new Map();
 
@@ -60,17 +118,72 @@ const chqKnockoffMeta = (doc, chq) => ({
   Ref: chq,
 });
 
-const normalizeDoc = (data, userId) => {
-  const table = data.table || [];
+const normalizeDoc = async (data, userId, session) => {
+  const cache = new Map();
   const status = normalizeStatus(data.status) || "Pending";
-  const grouped =
-    Array.isArray(data.grouped) && data.grouped.length
-      ? data.grouped.map((g) => ({
-          ...g,
-          status: normalizeStatus(g.status) || status,
-          knockoffReversed: false,
-        }))
-      : buildGroupedFromTable(table, status);
+
+  const invoiceArray = [];
+  for (const row of data.invoiceArray || []) {
+    const type = lineTypeOf(row);
+    const salesInvoiceNo = await resolveSalesInvoiceNo(
+      rawInvoiceKeyOf(row) || row?.invoice,
+      type,
+      cache,
+      session,
+    );
+    invoiceArray.push({
+      ...row,
+      invoice: salesInvoiceNo,
+      Type: type,
+    });
+  }
+
+  const table = [];
+  for (const row of data.table || []) {
+    const type = lineTypeOf(row);
+    const salesInvoiceNo = await resolveSalesInvoiceNo(
+      rawInvoiceKeyOf(row),
+      type,
+      cache,
+      session,
+    );
+    table.push({
+      ...row,
+      Invoice: salesInvoiceNo,
+      Type: type,
+    });
+  }
+
+  let grouped;
+  if (Array.isArray(data.grouped) && data.grouped.length) {
+    grouped = [];
+    for (const group of data.grouped) {
+      const items = [];
+      for (const item of group.items || []) {
+        const type = lineTypeOf(item);
+        // SalesFlowRef in → SalesInvoice number out on grouped.items.Invoice
+        const salesInvoiceNo = await resolveSalesInvoiceNo(
+          rawInvoiceKeyOf(item),
+          type,
+          cache,
+          session,
+        );
+        items.push({
+          ...item,
+          Invoice: salesInvoiceNo,
+          Type: type,
+        });
+      }
+      grouped.push({
+        ...group,
+        status: normalizeStatus(group.status) || status,
+        knockoffReversed: false,
+        items,
+      });
+    }
+  } else {
+    grouped = buildGroupedFromTable(table, status);
+  }
 
   return {
     Code1: String(data.Code1 || "").trim(),
@@ -78,7 +191,7 @@ const normalizeDoc = (data, userId) => {
     Customer: data.Customer,
     Store: data.Store,
     status,
-    invoiceArray: data.invoiceArray || [],
+    invoiceArray,
     table,
     grouped,
     knockoffReversed: false,
@@ -131,6 +244,82 @@ const assertMonthOpen = async (date, userId) => {
   if (isMonthClosed(date, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
+};
+
+/**
+ * Received / Deposit / Clear (and any status update): force SalesInvoice number
+ * on table + grouped.items + invoiceArray. Fixes old docs that still store SalesFlowRef.
+ */
+const ensureDocInvoiceNos = async (doc, session, chqFilter = null) => {
+  const cache = new Map();
+  const targetChq = chqFilter ? String(chqFilter).trim() : null;
+
+  const nextInvoiceArray = [];
+  for (const row of doc.invoiceArray || []) {
+    const plain = row.toObject?.() || row;
+    const type = lineTypeOf(plain);
+    const salesInvoiceNo = await resolveSalesInvoiceNo(
+      rawInvoiceKeyOf(plain) || plain.invoice,
+      type,
+      cache,
+      session,
+    );
+    nextInvoiceArray.push({
+      ...plain,
+      invoice: salesInvoiceNo,
+      Type: type || plain.Type || "",
+    });
+  }
+  doc.invoiceArray = nextInvoiceArray;
+
+  const nextTable = [];
+  for (const row of doc.table || []) {
+    const plain = row.toObject?.() || row;
+    if (targetChq && String(plain.chq || "").trim() !== targetChq) {
+      nextTable.push(plain);
+      continue;
+    }
+    const type = lineTypeOf(plain);
+    const salesInvoiceNo = await resolveSalesInvoiceNo(
+      rawInvoiceKeyOf(plain),
+      type,
+      cache,
+      session,
+    );
+    nextTable.push({
+      ...plain,
+      Invoice: salesInvoiceNo,
+      Type: type || plain.Type || "",
+    });
+  }
+  doc.table = nextTable;
+
+  const nextGrouped = [];
+  for (const group of doc.grouped || []) {
+    const plain = group.toObject?.() || group;
+    if (targetChq && String(plain.chq || "").trim() !== targetChq) {
+      nextGrouped.push(plain);
+      continue;
+    }
+    const items = [];
+    for (const item of plain.items || []) {
+      const itemPlain = item.toObject?.() || item;
+      const type = lineTypeOf(itemPlain);
+      const salesInvoiceNo = await resolveSalesInvoiceNo(
+        rawInvoiceKeyOf(itemPlain),
+        type,
+        cache,
+        session,
+      );
+      items.push({
+        ...itemPlain,
+        Invoice: salesInvoiceNo,
+        Type: type || itemPlain.Type || "",
+      });
+    }
+    nextGrouped.push({ ...plain, items });
+  }
+  doc.grouped = nextGrouped;
 };
 
 const setStatusOnDoc = (doc, status, chqFilter, extra = {}) => {
@@ -291,12 +480,13 @@ export const createCustomerChequeService = async (data, userId) => {
     await session.withTransaction(async () => {
       const lastCode =
         await customerChequeRepository.findLastCode1(session);
-      const payload = normalizeDoc(
+      const payload = await normalizeDoc(
         {
           ...data,
           Code1: String(data.Code1 || "").trim() || getNextCode(lastCode),
         },
         userId,
+        session,
       );
       const created = await customerChequeRepository.create(payload, session);
       await applyChequeKnockoff(created, session);
@@ -328,14 +518,18 @@ export const bulkCreateCustomerChequeService = async (data, userId) => {
     let createdIds = [];
     await session.withTransaction(async () => {
       let lastCode = await customerChequeRepository.findLastCode1(session);
-      const docs = customerCheques.map((item) => {
+      const docs = [];
+      for (const item of customerCheques) {
         const provided = String(item.Code1 || "").trim();
         if (!provided) lastCode = getNextCode(lastCode);
-        return normalizeDoc(
-          { ...item, Code1: provided || lastCode },
-          userId,
+        docs.push(
+          await normalizeDoc(
+            { ...item, Code1: provided || lastCode },
+            userId,
+            session,
+          ),
         );
-      });
+      }
       const created = await customerChequeRepository.createMany(docs, session);
       for (const doc of created) {
         await applyChequeKnockoff(doc, session);
@@ -379,6 +573,9 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
           labels.customerChequeNotFound,
         );
       }
+
+      // Received / Deposit / Clear / rollback — always persist SalesInvoice no
+      await ensureDocInvoiceNos(doc, session, chqFilter);
 
       const targets = getTargetGroups(doc, chqFilter);
 

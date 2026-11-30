@@ -9,6 +9,7 @@ import { Role } from "../modules/setups/userSetups/user/userRole.model.js";
 import { expandFeaturePermissions } from "./permissionFeatureExpand.js";
 
 export const SUPER_ADMIN_USER_TYPE = "Super Admin User";
+export const ADMIN_SELECT_ROLE = "Admin";
 
 const idsOf = (values) =>
   (Array.isArray(values) ? values : [])
@@ -77,7 +78,7 @@ export const loadUserAccess = async (userId) => {
   const [user, role] = await Promise.all([
     UserModel.findById(userId)
       .select(
-        "userType isBoss isDistributor ChartOfAccounts Store City permissionsAssigned softDelete Roles",
+        "userType selectRole isBoss isDistributor ChartOfAccounts Store City permissionsAssigned softDelete Roles",
       )
       .lean(),
     Role.findOne({ userId }).select("permissions").lean(),
@@ -99,7 +100,10 @@ export const loadUserAccess = async (userId) => {
   }
 
   const userType = String(user.userType || "").trim();
-  const isSuperAdmin = userType === SUPER_ADMIN_USER_TYPE;
+  const selectRole = String(user.selectRole || "").trim();
+  const isAdminRole = selectRole === ADMIN_SELECT_ROLE;
+  const isSuperAdmin =
+    userType === SUPER_ADMIN_USER_TYPE || isAdminRole;
 
   let fromRole = permissionNames(role?.permissions);
   // Legacy: User.Roles held Role document ObjectIds instead of labels.
@@ -119,13 +123,13 @@ export const loadUserAccess = async (userId) => {
     }
   }
   const fromUser = permissionNames(user.Roles);
-  // Super Admin → every permission leaf in Roles (persisted + returned).
+  // Super Admin / Admin → every permission leaf in Roles (persisted + returned).
   // Normal users: merge Role doc + legacy user.Roles (union, not either/or).
   const permissions = isSuperAdmin
     ? allPermissionLabels()
     : [...new Set([...fromRole, ...fromUser])];
 
-  // Keep Role document in sync so Super Admin Roles hold every route permission.
+  // Keep Role document in sync so Admin Roles hold every route permission.
   if (isSuperAdmin) {
     const existing = new Set(fromRole);
     const missing = permissions.some((label) => !existing.has(label));
@@ -160,7 +164,8 @@ export const loadUserAccess = async (userId) => {
 
 export const isSuperAdminUser = (userOrAccess) =>
   Boolean(userOrAccess?.isSuperAdmin) ||
-  String(userOrAccess?.userType || "").trim() === SUPER_ADMIN_USER_TYPE;
+  String(userOrAccess?.userType || "").trim() === SUPER_ADMIN_USER_TYPE ||
+  String(userOrAccess?.selectRole || "").trim() === ADMIN_SELECT_ROLE;
 
 export const userHasPermission = (userOrAccess, ...keys) => {
   if (isSuperAdminUser(userOrAccess)) return true;

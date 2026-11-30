@@ -26,8 +26,13 @@ const invoiceSchema = z
       .min(1, "invoice is required!"),
     Amount: num("Amount"),
     Type: optStr,
+    type: optStr,
   })
-  .passthrough();
+  .passthrough()
+  .transform((row) => ({
+    ...row,
+    Type: String(row.Type || row.type || "").trim(),
+  }));
 
 const chqItemSchema = z
   .object({
@@ -55,8 +60,13 @@ const chqItemSchema = z
       .trim()
       .min(1, "RealizeDate is required!"),
     Type: optStr,
+    type: optStr,
   })
-  .passthrough();
+  .passthrough()
+  .transform((row) => ({
+    ...row,
+    Type: String(row.Type || row.type || "").trim(),
+  }));
 
 const groupedSchema = z
   .object({
