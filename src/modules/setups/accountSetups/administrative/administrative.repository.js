@@ -22,6 +22,8 @@ const populateAccounts = (query) =>
     { path: "transporter", select: "AccountName AccountCode Stage" },
     { path: "shortageAccount", select: "AccountName AccountCode Stage" },
     { path: "loanAccount", select: "AccountName AccountCode Stage" },
+    { path: "ebfAccount", select: "AccountName AccountCode Stage" },
+    { path: "badDebtAccount", select: "AccountName AccountCode Stage" },
     { path: "customers", select: "AccountName AccountCode Stage" },
     { path: "purchaseDiscount", select: "AccountName AccountCode Stage" },
     { path: "subDistributionPromotion", select: "AccountName AccountCode Stage" },

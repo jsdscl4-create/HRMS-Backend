@@ -76,6 +76,8 @@ export const createBankReceiptService = async (data, userId) => {
           VoucherDate: data.VoucherDate,
           PaidTo: data.PaidTo || "",
           Type: data.Type || "Online",
+          // Bank Receipt saves as posted (same as Cash Receipt create).
+          status: true,
           VoucherMainAccount: data.VoucherMainAccount,
           VoucharData: data.VoucharData,
           TotalDebit,

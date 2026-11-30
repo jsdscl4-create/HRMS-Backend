@@ -4,6 +4,7 @@ import { validationPipe } from "../../../../middleware/validation.middleware.js"
 import {
   chartOfAccountBalanceController,
   chartOfAccountListController,
+  chartOfAccountListForReportsController,
   chartOfAccountStage4Controller,
   createChartOfAccountController,
   deleteChartOfAccountController,
@@ -44,6 +45,12 @@ chartOfAccountRoutes.get(
   "/list",
   authMiddleware,
   chartOfAccountListController,
+);
+
+chartOfAccountRoutes.get(
+  "/list-for-reports",
+  authMiddleware,
+  chartOfAccountListForReportsController,
 );
 
 chartOfAccountRoutes.get(

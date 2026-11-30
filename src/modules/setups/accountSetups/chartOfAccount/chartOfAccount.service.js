@@ -173,6 +173,18 @@ export const chartOfAccountListService = async (access) => {
   return filterAccountsByAccess(accounts, access);
 };
 
+/**
+ * Full COA for report account dropdowns (includes control accounts like
+ * Transport Payable). Entry/voucher screens must keep using the access-filtered
+ * list + filterPostingAccounts instead.
+ */
+export const chartOfAccountListForReportsService = async () => {
+  const accounts = await chartOfAccountRepository.findAll();
+  return (Array.isArray(accounts) ? accounts : []).filter(
+    (account) => !account?.softDelete,
+  );
+};
+
 export const chartOfAccountStage4Service = async (access) => {
   const accounts = await chartOfAccountRepository.findStage4();
   return filterAccountsByAccess(accounts, access);

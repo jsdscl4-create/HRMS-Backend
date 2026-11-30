@@ -30,6 +30,8 @@ const administrativeSchema = new mongoose.Schema(
     transporter: accountRef,
     shortageAccount: accountRef,
     loanAccount: accountRef,
+    ebfAccount: accountRef,
+    badDebtAccount: accountRef,
     customers: accountRef,
     purchaseDiscount: accountRef,
     subDistributionPromotion: accountRef,

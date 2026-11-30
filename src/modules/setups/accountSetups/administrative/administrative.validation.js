@@ -38,6 +38,8 @@ export const updateAdministrativeSchema = z
     transporter: objectId("Transporter"),
     shortageAccount: objectId("Shortage Account"),
     loanAccount: objectId("Loan Account"),
+    ebfAccount: objectId("EBF Account"),
+    badDebtAccount: objectId("Bad Debt Account"),
     customers: objectId("Customers"),
     purchaseDiscount: objectId("Purchase Discount"),
     subDistributionPromotion: objectId("Sub Distribution Promotion"),
