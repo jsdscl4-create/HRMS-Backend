@@ -1435,6 +1435,26 @@ export const permissionLeaves = [
     "label": "UnPost Stock Adjustment"
   },
   {
+    "id": "AddPhysicalVsSystemStock",
+    "label": "Add Physical Stock vs System Stock"
+  },
+  {
+    "id": "EditPhysicalVsSystemStock",
+    "label": "Edit Physical Stock vs System Stock"
+  },
+  {
+    "id": "DeletePhysicalVsSystemStock",
+    "label": "Delete Physical Stock vs System Stock"
+  },
+  {
+    "id": "ListPhysicalVsSystemStock",
+    "label": "List Physical Stock vs System Stock"
+  },
+  {
+    "id": "ViewPhysicalVsSystemStock",
+    "label": "View Physical Stock vs System Stock"
+  },
+  {
     "id": "AddCashReceipt",
     "label": "Add Cash Receipt"
   },

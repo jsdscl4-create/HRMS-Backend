@@ -36,6 +36,8 @@ const refNoOf = (item) =>
   cleanText(item?.InvoiceRef) ||
   cleanText(item?.SalesFlowRef) ||
   cleanText(item?.Ref) ||
+  // Cash/Bank receipt Advance lines store marker in ClientRef2.
+  cleanText(item?.ClientRef2) ||
   cleanText(item?.Cheque) ||
   cleanText(item?.ChqNumber) ||
   cleanText(item?.Chq);
@@ -55,6 +57,7 @@ export const generalLedgerReportService = async (body, user) => {
     toAccountCode = "",
     accountIds = [],
     storeIds = [],
+    stage = "0",
   } = body;
 
   const allowedAccountIds = allowedAccountIdsOf(user);
@@ -64,6 +67,7 @@ export const generalLedgerReportService = async (body, user) => {
     toAccountCode,
     accountIds,
     allowedAccountIds,
+    stage,
   });
 
   if (!accounts.length) {
@@ -83,7 +87,10 @@ export const generalLedgerReportService = async (body, user) => {
 
   const resolvedAccountIds = accounts.map((acc) => String(acc._id));
   const accountSet = new Set(resolvedAccountIds);
-  const storeSet = storeIds.length ? new Set(storeIds.map(String)) : null;
+  // Include Head Office ("0") with any department filter — blank-store CR/BR Advance.
+  const storeSet = storeIds.length
+    ? new Set([...storeIds.map(String), "0"])
+    : null;
 
   const firstOpening = await repo.findOpeningForStart(startDate);
   const fyStart = firstOpening?.DateStart || startDate;

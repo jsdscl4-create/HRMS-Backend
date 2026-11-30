@@ -48,6 +48,14 @@ export class PaymentReceivedRepository {
     return await withDetails(PaymentReceived.findById(_id)).lean();
   }
 
+  /** GL / voucher click may pass posted Voucher._id instead of PaymentReceived._id. */
+  async findDetailedByVoucherId(voucherId) {
+    if (!voucherId) return null;
+    return await withDetails(
+      PaymentReceived.findOne({ Voucher: voucherId }),
+    ).lean();
+  }
+
   async findAll() {
     return await withDetails(
       PaymentReceived.find({}).sort({ createdAt: -1 }),

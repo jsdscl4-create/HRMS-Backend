@@ -341,6 +341,16 @@ export const labels = {
   ebfProfitMonthInvalid: "Select a valid month (YYYY-MM)",
   ebfProfitPreviewFetchedSuccessfully: "EBF profit preview loaded successfully",
   ebfProfitDividedSuccessfully: "EBF profit divided successfully",
+  ebfProfitExpRequired:
+    "Set EBF Profit Exp account in Administrative before dividing profit",
+  ebfPayableRequired:
+    "Set EBF Account in Administrative before dividing profit",
+  ebfProfitNoShare: "No employee with positive Net EBF to share profit",
+  ebfProfitEmployeeAccountMissing:
+    "Some employees with profit have no Employee EBF Account",
+  ebfProfitNotSaved: "Divide profit for this month before creating JV",
+  ebfProfitJvAlreadyExists: "JV already created for this month",
+  ebfProfitJvCreatedSuccessfully: "EBF profit JV created successfully",
 
   ebfOpeningCreatedSuccessfully: "EBF opening created successfully",
   ebfOpeningAppendedSuccessfully: "EBF opening updated on the existing year",
@@ -656,6 +666,8 @@ export const labels = {
     "VoucherMainAccount and Account are required to clear cheque",
   customerChequeClearAmountInvalid: "Clear amount must be greater than 0",
   customerChequeVoucherExists: "Bank receipt voucher already exists",
+  customerChequeSalesInvoiceUnresolved:
+    "SalesInvoice number could not be resolved from SalesFlowRef",
 
   salesFlowRefRequired: "SalesFlowRef is required",
   salesFlowRefAlreadyExists: "SalesFlowRef already exists",
@@ -922,4 +934,21 @@ export const labels = {
   investmentReportGeneratedSuccessfully:
     "Investment report generated successfully",
   investmentReportNotFound: "No investment report saved for today",
+
+  physicalVsSystemStock: "Physical Stock vs System Stock",
+  physicalVsSystemStockCreatedSuccessfully:
+    "Physical stock vs system stock saved successfully",
+  physicalVsSystemStockUpdatedSuccessfully:
+    "Physical stock vs system stock updated successfully",
+  physicalVsSystemStockDeletedSuccessfully:
+    "Physical stock vs system stock deleted successfully",
+  physicalVsSystemStockFetchedSuccessfully:
+    "Physical stock vs system stock fetched successfully",
+  physicalVsSystemStockNotFound: "Record not found",
+  physicalVsSystemStockDateRequired: "DocumentDate is required",
+  physicalVsSystemStockLocationRequired: "Location is required",
+  physicalVsSystemStockStoreRequired: "Store is required",
+  physicalVsSystemStockStockDataRequired: "StockData is required",
+  physicalVsSystemStockPostedCannotEdit: "Posted records cannot be edited",
+  physicalVsSystemStockPostedCannotDelete: "Posted records cannot be deleted",
 }

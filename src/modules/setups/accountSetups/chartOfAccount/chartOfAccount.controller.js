@@ -4,6 +4,7 @@ import { catchAsync } from "../../../../utils/catchAsync.js";
 import { sendResponse } from "../../../../utils/sendResponse.js";
 import {
   chartOfAccountBalanceService,
+  chartOfAccountListForReportsService,
   chartOfAccountListService,
   chartOfAccountStage4Service,
   createChartOfAccountService,
@@ -50,6 +51,17 @@ export const chartOfAccountListController = catchAsync(async (req, res) => {
     data: accounts,
   });
 });
+
+export const chartOfAccountListForReportsController = catchAsync(
+  async (_req, res) => {
+    const accounts = await chartOfAccountListForReportsService();
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.chartOfAccountFetchedSuccessfully,
+      data: accounts,
+    });
+  },
+);
 
 export const chartOfAccountStage4Controller = catchAsync(async (req, res) => {
   const accounts = await chartOfAccountStage4Service(req.user);

@@ -1,11 +1,15 @@
 import mongoose from "mongoose";
 import EmployeeEBFAccountModal from "../../../model/employeeEbfAccount.model.js";
 import EmployeeLoanAccountModal from "../../../model/employeeLoanAccount.model.js";
+import UserModel from "../../../model/user.model.js";
 import { Voucher } from "../../../model/voucher.model.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
+import { AdministrativeRepository } from "../../setups/accountSetups/administrative/administrative.repository.js";
 import { AccountOpening } from "../../setups/openings/accountOpening/accountOpening.model.js";
 import { voucherDateRange } from "../../reports/accountReports/clientLedger/clientLedger.repository.js";
 import EbfProfitDistribute from "./ebfProfitDistribute.model.js";
+
+const administrativeRepository = new AdministrativeRepository();
 
 const AGG = { allowDiskUse: true };
 const HR_EMPLOYEES = "hremployees";
@@ -62,23 +66,83 @@ export class EbfProfitDistributeRepository {
     return EbfProfitDistribute.findOne({
       month: String(month || "").trim(),
       ...notDeleted,
-    }).lean();
+    })
+      .populate("voucher", "VoucherNumber VoucherType VoucherDate status")
+      .lean();
+  }
+
+  async findSavedByMonthSession(month, session) {
+    return EbfProfitDistribute.findOne({
+      month: String(month || "").trim(),
+      softDelete: { $ne: true },
+    })
+      .session(session ?? null)
+      .lean();
   }
 
   async upsertDistribute(data) {
+    const $set = {
+      month: data.month,
+      profitAmount: data.profitAmount,
+      employees: data.employees,
+      softDelete: false,
+      createdBy: data.userId,
+    };
+    if (data.voucher !== undefined) {
+      $set.voucher = data.voucher || null;
+    }
+    const options = { upsert: true, new: true };
+    if (data.session) options.session = data.session;
     return EbfProfitDistribute.findOneAndUpdate(
       { month: data.month },
-      {
-        $set: {
-          month: data.month,
-          profitAmount: data.profitAmount,
-          employees: data.employees,
-          softDelete: false,
-          createdBy: data.userId,
-        },
-      },
-      { upsert: true, new: true },
+      { $set },
+      options,
     ).lean();
+  }
+
+  async findAdministrative() {
+    return administrativeRepository.findOne();
+  }
+
+  async findUserCloseMonths(userId) {
+    const user = await UserModel.findById(userId)
+      .select("userCloseMonth")
+      .lean();
+    return user?.userCloseMonth || [];
+  }
+
+  async findLastJvNumberForMonth(prefix, session) {
+    const last = await Voucher.findOne(
+      {
+        VoucherType: "JV",
+        VoucherNumber: mongoose.trusted({
+          $regex: `^${prefix}`,
+        }),
+      },
+      { VoucherNumber: 1 },
+    )
+      .sort({ VoucherNumber: -1 })
+      .session(session ?? null)
+      .lean();
+    return last?.VoucherNumber;
+  }
+
+  async findVoucherById(_id, session) {
+    if (!_id) return null;
+    return Voucher.findById(_id).session(session ?? null);
+  }
+
+  async createVoucher(data, session) {
+    const [created] = await Voucher.create([data], { session });
+    return created;
+  }
+
+  async updateVoucherById(_id, data, session) {
+    return Voucher.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+      runValidators: true,
+    });
   }
 
   async listEbfAccounts() {
@@ -161,6 +225,17 @@ export class EbfProfitDistributeRepository {
       .lean();
   }
 
+  async findEmployeeOpening(collectionName, day) {
+    const value = String(day || "").trim();
+    const name = String(collectionName || "").trim();
+    if (!value || !name) return null;
+    return mongoose.connection.db.collection(name).findOne({
+      DateStart: { $lte: value },
+      DateEnd: { $gte: value },
+      softDelete: { $ne: true },
+    });
+  }
+
   async sumByAccountUntil(toDay, accountIds = []) {
     const ids = [
       ...new Set(
@@ -185,6 +260,56 @@ export class EbfProfitDistributeRepository {
       {
         $group: {
           _id: { $toString: "$VoucharData.Account" },
+          Debit: { $sum: toAmountExpr("$VoucharData.Debit") },
+          Credit: { $sum: toAmountExpr("$VoucharData.Credit") },
+        },
+      },
+    ];
+
+    return Voucher.collection.aggregate(pipeline, AGG).toArray();
+  }
+
+  /**
+   * Per-employee EBF / Loan lines are tagged on voucher rows via
+   * VoucharData.EBF / VoucharData.Loan (= EmployeeEBFAccount / EmployeeLoanAccount _id).
+   * When an opening exists, pass fromDay = opening.DateStart to avoid double-count.
+   */
+  async sumByEmployeeFieldUntil(
+    toDay,
+    field,
+    employeeAccountIds = [],
+    fromDay = "1970-01-01",
+  ) {
+    const key = String(field || "").trim();
+    const ids = [
+      ...new Set(
+        (employeeAccountIds || [])
+          .map((id) => String(id || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!toDay || !key || !ids.length) return [];
+
+    const objectIds = ids.map(toObjectId).filter(Boolean);
+    const matchValues = [...ids, ...objectIds];
+    const start = String(fromDay || "1970-01-01").trim() || "1970-01-01";
+
+    const pipeline = [
+      {
+        $match: {
+          ...voucherDateRange(start, toDay),
+          status: { $in: ["Post", true, "true"] },
+        },
+      },
+      { $unwind: "$VoucharData" },
+      {
+        $match: {
+          [`VoucharData.${key}`]: { $in: matchValues },
+        },
+      },
+      {
+        $group: {
+          _id: { $toString: `$VoucharData.${key}` },
           Debit: { $sum: toAmountExpr("$VoucharData.Debit") },
           Credit: { $sum: toAmountExpr("$VoucharData.Credit") },
         },

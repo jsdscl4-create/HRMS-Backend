@@ -263,8 +263,14 @@ export const paymentReceivedListService = async (query = {}) => {
 };
 
 export const paymentReceivedDetailService = async (paymentReceivedId) => {
-  const doc =
+  let doc =
     await paymentReceivedRepository.findDetailedById(paymentReceivedId);
+  if (!doc) {
+    doc =
+      await paymentReceivedRepository.findDetailedByVoucherId(
+        paymentReceivedId,
+      );
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.paymentReceivedNotFound);
   }

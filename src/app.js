@@ -72,6 +72,7 @@ import salesInvoiceReturnRoutes from "./modules/transactions/saleInvoiceReturn/s
 import transferInRoutes from "./modules/transactions/transferIn/transferIn.route.js";
 import transferOutRoutes from "./modules/transactions/transferOut/transferOut.route.js";
 import stockAdjustmentRoutes from "./modules/transactions/stockAdjustment/stockAdjustment.route.js";
+import physicalVsSystemStockRoutes from "./modules/transactions/physicalVsSystemStock/physicalVsSystemStock.route.js";
 import stockReplacementRoutes from "./modules/transactions/stockReplacement/stockReplacement.route.js";
 import bankPaymentRoutes from "./modules/transactions/bankPayment/bankPayment.route.js";
 import cashPaymentRoutes from "./modules/transactions/cashPayment/cashPayment.route.js";
@@ -264,6 +265,7 @@ app.use("/api/sales-invoice-return", salesInvoiceReturnRoutes);
 app.use("/api/transfer-in", transferInRoutes);
 app.use("/api/transfer-out", transferOutRoutes);
 app.use("/api/stock-adjustment", stockAdjustmentRoutes);
+app.use("/api/physical-vs-system-stock", physicalVsSystemStockRoutes);
 app.use("/api/stock-replacement", stockReplacementRoutes);
 app.use("/api/bank-payment", bankPaymentRoutes);
 app.use("/api/cash-payment", cashPaymentRoutes);
