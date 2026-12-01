@@ -946,9 +946,28 @@ export const labels = {
     "Physical stock vs system stock fetched successfully",
   physicalVsSystemStockNotFound: "Record not found",
   physicalVsSystemStockDateRequired: "DocumentDate is required",
+  physicalVsSystemStockDateAlreadyExists:
+    "Physical stock for this date already exists — open it and update instead",
   physicalVsSystemStockLocationRequired: "Location is required",
   physicalVsSystemStockStoreRequired: "Store is required",
   physicalVsSystemStockStockDataRequired: "StockData is required",
   physicalVsSystemStockPostedCannotEdit: "Posted records cannot be edited",
   physicalVsSystemStockPostedCannotDelete: "Posted records cannot be deleted",
+
+  orderBookerTarget: "Order Booker Target",
+  orderBookerTargetCreatedSuccessfully:
+    "Order booker target saved successfully",
+  orderBookerTargetUpdatedSuccessfully:
+    "Order booker target updated successfully",
+  orderBookerTargetDeletedSuccessfully:
+    "Order booker target deleted successfully",
+  orderBookerTargetFetchedSuccessfully:
+    "Order booker target fetched successfully",
+  orderBookerTargetNotFound: "Record not found",
+  orderBookerTargetMonthRequired: "Month is required",
+  orderBookerTargetBookerRequired: "OrderBooker is required",
+  orderBookerTargetDataRequired: "TargetData is required",
+  orderBookerTargetAlreadyUpload: "This Booker Target Already Upload",
+  orderBookerTargetDuplicateProduct:
+    "Duplicate product in TargetData — each product can be added only once",
 }

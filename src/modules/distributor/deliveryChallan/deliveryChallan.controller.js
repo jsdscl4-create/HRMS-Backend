@@ -5,6 +5,7 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   cancelDeliveryChallanService,
   createDeliveryChallanService,
+  deliveryChallanDeliveredByDistributorService,
   deliveryChallanDetailService,
   deliveryChallanListService,
   openOrdersForDeliveryService,
@@ -59,6 +60,19 @@ export const openOrdersForDeliveryController = catchAsync(async (req, res) => {
     data,
   });
 });
+
+export const deliveryChallanDeliveredByDistributorController = catchAsync(
+  async (req, res) => {
+    const data = await deliveryChallanDeliveredByDistributorService(
+      req.params.distributorId,
+    );
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.deliveryChallanFetchedSuccessfully,
+      data,
+    });
+  },
+);
 
 export const updateDeliveryChallanBiltyController = catchAsync(
   async (req, res) => {

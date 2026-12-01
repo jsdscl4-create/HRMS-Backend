@@ -38,8 +38,20 @@ const requireCreateFields = (DocumentDate, Location, Store, StockData) => {
   }
 };
 
+const normalizeDocumentDate = (value) => text(value).slice(0, 10);
+
+const assertUniqueDocumentDate = async (documentDate, excludeId) => {
+  const clash = await repo.findByDocumentDate(documentDate, excludeId);
+  if (clash) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.physicalVsSystemStockDateAlreadyExists,
+    );
+  }
+};
+
 export const createPhysicalVsSystemStockService = async (body, files, userId) => {
-  const DocumentDate = text(body.DocumentDate);
+  const DocumentDate = normalizeDocumentDate(body.DocumentDate);
   const Location = text(body.Location);
   const Remarks = text(body.Remarks);
   const FyStart = text(body.FyStart);
@@ -48,6 +60,7 @@ export const createPhysicalVsSystemStockService = async (body, files, userId) =>
   const StockData = parseJsonField(body.StockData);
 
   requireCreateFields(DocumentDate, Location, Store, StockData);
+  await assertUniqueDocumentDate(DocumentDate);
 
   const uploaded = await imagesFromFiles(files);
   const fromBody = imagesFromBody(body.Images);
@@ -104,7 +117,9 @@ export const updatePhysicalVsSystemStockService = async (
     );
   }
 
-  const DocumentDate = text(body.DocumentDate) || existing.DocumentDate;
+  const DocumentDate =
+    normalizeDocumentDate(body.DocumentDate) ||
+    normalizeDocumentDate(existing.DocumentDate);
   const Location = text(body.Location) || existing.Location;
   const Remarks =
     body.Remarks != null ? text(body.Remarks) : existing.Remarks;
@@ -117,12 +132,19 @@ export const updatePhysicalVsSystemStockService = async (
       ? parseJsonField(body.StockData)
       : existing.StockData;
 
+  if (!DocumentDate) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.physicalVsSystemStockDateRequired,
+    );
+  }
   if (!Array.isArray(StockData) || !StockData.length) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.physicalVsSystemStockStockDataRequired,
     );
   }
+  await assertUniqueDocumentDate(DocumentDate, existing._id);
 
   const uploaded = await imagesFromFiles(files);
   const keepImages = imagesFromBody(body.KeepImages);

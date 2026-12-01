@@ -84,6 +84,7 @@ import adjustVoucherRoutes from "./modules/transactions/adjustVoucher/adjustVouc
 import customerChequeRoutes from "./modules/transactions/customerCheque/customerCheque.route.js";
 import saleOrderRoutes from "./modules/distributor/saleOrder/saleOrder.route.js";
 import deliveryChallanRoutes from "./modules/distributor/deliveryChallan/deliveryChallan.route.js";
+import orderBookerTargetRoutes from "./modules/distributor/orderBookerTarget/orderBookerTarget.route.js";
 import distributorSaleInvoiceRoutes from "./modules/distributor/saleInvoice/saleInvoice.route.js";
 import smsRoutes from "./modules/sms/realizeCreditSms.route.js";
 import reportsRoutes from "./modules/reports/reports.route.js";
@@ -277,6 +278,8 @@ app.use("/api/adjust-voucher", adjustVoucherRoutes);
 app.use("/api/customer-cheque", customerChequeRoutes);
 app.use("/api/distributor-sale-order", saleOrderRoutes);
 app.use("/api/distributor-delivery-challan", deliveryChallanRoutes);
+app.use("/api/order-booker-target", orderBookerTargetRoutes);
+app.use("/api/Target", orderBookerTargetRoutes);
 app.use("/api/distributor-sale-invoice", distributorSaleInvoiceRoutes);
 app.use("/api/Sms", smsRoutes);
 app.use("/api/reports", reportsRoutes);

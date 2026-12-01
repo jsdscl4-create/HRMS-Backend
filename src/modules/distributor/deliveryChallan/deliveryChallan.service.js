@@ -286,6 +286,17 @@ export const deliveryChallanListService = async (query = {}) => {
   });
 };
 
+export const deliveryChallanDeliveredByDistributorService = async (
+  distributorId,
+) => {
+  const dist =
+    await deliveryChallanRepository.findDistributorById(distributorId);
+  if (!dist) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
+  }
+  return deliveryChallanRepository.findDeliveredByDistributor(distributorId);
+};
+
 export const deliveryChallanDetailService = async (deliveryChallanId) => {
   const doc =
     await deliveryChallanRepository.findDetailedById(deliveryChallanId);

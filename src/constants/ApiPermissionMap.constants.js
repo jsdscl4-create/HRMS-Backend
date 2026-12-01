@@ -495,6 +495,28 @@ export const apiPermissionMap = [
     ],
     null,
   ),
+  entry(
+    "/api/order-booker-target",
+    [
+      "List Order Booker Target",
+      "Add Order Booker Target",
+      "Edit Order Booker Target",
+      "Delete Order Booker Target",
+      "View Order Booker Target",
+    ],
+    null,
+  ),
+  entry(
+    "/api/Target",
+    [
+      "List Order Booker Target",
+      "Add Order Booker Target",
+      "Edit Order Booker Target",
+      "Delete Order Booker Target",
+      "View Order Booker Target",
+    ],
+    null,
+  ),
   // Realize leaf alone is enough (FEATURE_API_GRANTS + map).
   entry(
     "/api/cash-receipt/create",

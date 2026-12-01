@@ -96,6 +96,26 @@ export class DeliveryChallanRepository {
     return await withDetails(OrderDc.find({}).sort({ createdAt: -1 })).lean();
   }
 
+  /** Delivered DCs for one distributor (invoice form DC picker). */
+  async findDeliveredByDistributor(distributorId) {
+    const oid = toObjectId(distributorId);
+    if (!oid) return [];
+    return await OrderDc.find({
+      Distrbutor: oid,
+      PostStatus: "Delivered",
+    })
+      .select(
+        "DCCode DCDate Store Distrbutor PostStatus Biltytype BiltyAmount BiltyNumber DCData",
+      )
+      .populate("Store", "code StoreName")
+      .populate(
+        "DCData.product",
+        "code ProductCode ProductName OpeningRate RetailPrice",
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+
   listFilter(search) {
     const filter = {};
     const text = String(search || "").trim();

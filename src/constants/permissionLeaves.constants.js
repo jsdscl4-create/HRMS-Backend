@@ -1455,6 +1455,26 @@ export const permissionLeaves = [
     "label": "View Physical Stock vs System Stock"
   },
   {
+    "id": "AddOrderBookerTarget",
+    "label": "Add Order Booker Target"
+  },
+  {
+    "id": "EditOrderBookerTarget",
+    "label": "Edit Order Booker Target"
+  },
+  {
+    "id": "DeleteOrderBookerTarget",
+    "label": "Delete Order Booker Target"
+  },
+  {
+    "id": "ListOrderBookerTarget",
+    "label": "List Order Booker Target"
+  },
+  {
+    "id": "ViewOrderBookerTarget",
+    "label": "View Order Booker Target"
+  },
+  {
     "id": "AddCashReceipt",
     "label": "Add Cash Receipt"
   },

@@ -35,6 +35,7 @@ const PhysicalVsSystemStockSchema = new mongoose.Schema(
 );
 
 PhysicalVsSystemStockSchema.index({ DocumentNumber: 1 });
+PhysicalVsSystemStockSchema.index({ DocumentDate: 1 }, { unique: true });
 
 export const PhysicalVsSystemStock = mongoose.model(
   REFS.physicalVsSystemStock,
