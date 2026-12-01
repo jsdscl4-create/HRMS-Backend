@@ -45,6 +45,7 @@ const emptyBucket = (storeId, productId) => ({
   openingQty: 0,
   rcThroughStart: 0,
   rcPeriod: 0,
+  purchaseThroughStart: 0,
   purchasePeriod: 0,
   saleThroughStart: 0,
   salePeriod: 0,
@@ -66,12 +67,17 @@ const emptyBucket = (storeId, productId) => ({
   replPeriod: 0,
 });
 
+/** Stock-in switched from Purchase Invoice → RC on this date (New Stock Flow). */
+const RC_STOCK_IN_CUTOVER = "2026-09-15";
+const PURCHASE_OPEN_LAST_DAY = "2026-09-14";
+
 /**
- * Stock Flow — store × product grain.
+ * Stock Flow — store × product grain (aligned with NewStockFlowReportController).
+ * Opening stock-in: Purchase before 2026-09-15, RC from 2026-09-15 onward.
+ * Period Remaining: RC (not purchase). Purchase Box is period display only.
  * Fresh: Opening + RC + SaleReturn + TransferIn − Sale − DC − PurchaseReturn
  *   − TransferOut − Replacement(productTo out) + AdjustIn − AdjustOut = Closing
  * Damage: Replacement(productFrom) adds into damage stock.
- * Purchase Box is display-only and never enters opening/closing.
  */
 export const stockFlowReportService = async (filters) => {
   const t0 = Date.now();
@@ -90,9 +96,8 @@ export const stockFlowReportService = async (filters) => {
   }
 
   const dayBeforeStart = dayBefore(startDate);
-  const hasOpeningWindow = Boolean(dayBeforeStart && dayBeforeStart >= fyStart);
 
-  const openingDoc = await repo.findOpeningForFy(fyStart);
+  const openingDoc = await repo.findOpeningForStart(startDate);
   const preFrom = openingDoc?.DateStart || fyStart;
   const openingLines = Array.isArray(openingDoc?.InvoetoryData)
     ? openingDoc.InvoetoryData
@@ -102,9 +107,20 @@ export const stockFlowReportService = async (filters) => {
   const periodTo = endDate;
   const rangeEnd = endDate;
   const throughStartFrom = preFrom;
-  const throughStartTo = hasOpeningWindow
-    ? dayBeforeStart
-    : dayBefore(fyStart);
+  const throughStartTo =
+    dayBeforeStart && dayBeforeStart >= String(preFrom) ? dayBeforeStart : null;
+
+  // Before 15 Sep 2026 stock-in is purchase invoice; from that date it is RC.
+  const purchaseOpenTo =
+    throughStartTo && throughStartTo < PURCHASE_OPEN_LAST_DAY
+      ? throughStartTo
+      : throughStartTo
+        ? PURCHASE_OPEN_LAST_DAY
+        : null;
+  const rcOpenFrom =
+    throughStartFrom > RC_STOCK_IN_CUTOVER
+      ? throughStartFrom
+      : RC_STOCK_IN_CUTOVER;
 
   const [buckets, products, stores] = await Promise.all([
     repo.loadBuckets({
@@ -116,6 +132,8 @@ export const stockFlowReportService = async (filters) => {
       periodFrom,
       periodTo,
       damage,
+      rcOpenFrom,
+      purchaseOpenTo,
     }),
     repo.findProducts(),
     repo.findStoresByIds(storeIds),
@@ -161,6 +179,7 @@ export const stockFlowReportService = async (filters) => {
     if (sid) storeIdSet.add(String(sid));
     const b = ensure(sid, pid);
     if (!b) continue;
+    b.purchaseThroughStart += q(row.throughStart);
     b.purchasePeriod += q(row.period);
   }
 
@@ -267,6 +286,7 @@ export const stockFlowReportService = async (filters) => {
     const replOpen = b.replThroughStart || 0;
     const openingBalance =
       (b.openingQty || 0) +
+      (b.purchaseThroughStart || 0) +
       (b.rcThroughStart || 0) +
       (b.sretThroughStart || 0) +
       (b.tinThroughStart || 0) -
@@ -490,10 +510,12 @@ export const stockFlowReportService = async (filters) => {
     totals: sumStockFlowTotals(rows),
     meta: {
       fyStart,
+      openingBookStart: preFrom,
       dayBeforeStart,
-      hasOpeningWindow,
       throughStartFrom,
       throughStartTo,
+      rcOpenFrom,
+      purchaseOpenTo,
       periodFrom,
       periodTo,
       storeCount: storeIdSet.size,
@@ -509,7 +531,7 @@ export const stockFlowReportService = async (filters) => {
       replacementGroups: (buckets.replacement || []).length,
       replacementMode: buckets.replacementMode || "freshOut",
       formula:
-        "Fresh: Opening + RC + SaleReturn + TransferIn - Sale - DC - PurchaseReturn - TransferOut - Replacement(productTo) + AdjustIn - AdjustOut = Closing. Damage: Replacement(productFrom) adds. Purchase Box display-only.",
+        "Opening uses purchase before 2026-09-15 and RC from 2026-09-15. Remaining adds RC, not purchase invoices. Fresh: Opening + RC + SaleReturn + TransferIn - Sale - DC - PurchaseReturn - TransferOut - Replacement(productTo) + AdjustIn - AdjustOut = Closing.",
       ms: Date.now() - t0,
       products: rows.length,
       counts: {

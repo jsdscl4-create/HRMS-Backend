@@ -281,17 +281,23 @@ const productIdOk = {
 };
 
 export const StockFlowRepository = {
-  findOpeningForFy: async (fyStart) => {
+  /** Opening book that covers the report start date (same as New Stock Flow). */
+  findOpeningForStart: async (startDate) => {
+    const day = String(startDate || "").slice(0, 10);
     // DateStart/DateEnd are strings — operators need mongoose.trusted (Mongoose 9).
     const docs = await OpeningInventory.find({
-      DateStart: mongoose.trusted({ $lte: fyStart }),
-      DateEnd: mongoose.trusted({ $gte: fyStart }),
+      DateStart: mongoose.trusted({ $lte: day }),
+      DateEnd: mongoose.trusted({ $gte: day }),
     })
       .select("DateStart DateEnd InvoetoryData")
       .sort({ DateStart: -1 })
       .lean();
     return docs[0] || null;
   },
+
+  /** @deprecated Prefer findOpeningForStart — kept for callers still on FY key. */
+  findOpeningForFy: async (fyStart) =>
+    StockFlowRepository.findOpeningForStart(fyStart),
 
   findProducts: () =>
     Sku.find({})
@@ -324,9 +330,16 @@ export const StockFlowRepository = {
     periodFrom,
     periodTo,
     damage,
+    /** RC opening window start (cutover 2026-09-15). */
+    rcOpenFrom,
+    /** Purchase opening window end (day before RC cutover). */
+    purchaseOpenTo,
   }) => {
     const wantFresh = damage === "Fresh";
     const wantDamageOnly = damage === "Damage";
+
+    const rcThroughFrom = rcOpenFrom || throughStartFrom;
+    const purchaseThroughTo = purchaseOpenTo || null;
 
     const rcPostedMatch = { PostStatus: { $ne: "false" } };
     // Legacy typo "Deliverd" + current enum "Delivered"
@@ -336,9 +349,7 @@ export const StockFlowRepository = {
     const returnPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
     };
-    const purchasePostedMatch = {
-      PostStatus: { $in: [true, "true", "True"] },
-    };
+    // Purchase — no PostStatus filter (same as New Stock Flow / Inventory Valuation)
     const salesPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
     };
@@ -428,10 +439,11 @@ export const StockFlowRepository = {
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
+            // Opening stock-in via RC only from cutover (2026-09-15) onward
             throughStart: bucketSum(
               "$_rcDate",
               "$_rcBox",
-              throughStartFrom,
+              rcThroughFrom,
               throughStartTo,
             ),
             period: bucketSum("$_rcDate", "$_rcBox", periodFrom, periodTo),
@@ -439,14 +451,13 @@ export const StockFlowRepository = {
         },
       ]),
 
-      // Purchase Box — period only, display only
+      // Purchase — opening stock-in before RC cutover + period display column
       agg(PurchaseInvoice, [
         {
           $match: {
-            ...purchasePostedMatch,
             ...storeMatch(storeIds),
             PurchaseInvoiceDate: {
-              $gte: String(periodFrom),
+              $gte: String(preFrom),
               $lte: `${periodTo}\uffff`,
             },
           },
@@ -459,7 +470,7 @@ export const StockFlowRepository = {
         },
         {
           $match: {
-            _piDate: { $gte: periodFrom, $lte: periodTo },
+            _piDate: { $gte: preFrom, $lte: periodTo },
             _storeId: { $ne: "" },
           },
         },
@@ -474,77 +485,85 @@ export const StockFlowRepository = {
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
-            period: { $sum: "$_piBox" },
+            throughStart: bucketSum(
+              "$_piDate",
+              "$_piBox",
+              throughStartFrom,
+              purchaseThroughTo,
+            ),
+            period: bucketSum("$_piDate", "$_piBox", periodFrom, periodTo),
           },
         },
       ]),
 
-      // Sales Invoice — Sale Boxes column (display; closing still uses DC)
-      agg(SalesInvoice, [
-        {
-          $match: {
-            ...salesPostedMatch,
-            ...storeMatch(storeIds),
-          },
-        },
-        {
-          $addFields: {
-            _siDate: ymd("$SalesInvoiceDate"),
-            _storeId: storeIdExpr,
-          },
-        },
-        {
-          $match: {
-            _siDate: { $gte: preFrom, $lte: rangeEnd },
-            _storeId: { $ne: "" },
-          },
-        },
-        { $unwind: "$SalesData" },
-        {
-          $addFields: {
-            _productId: productIdExpr("$SalesData.product"),
-          },
-        },
-        { $match: productIdOk },
-        {
-          $lookup: {
-            from: "products",
-            let: {
-              pid: {
-                $convert: {
-                  input: "$_productId",
-                  to: "objectId",
-                  onError: null,
-                  onNull: null,
-                },
+      // Sales Invoice — company stores sell by invoice (skip for Damage-only view)
+      wantDamageOnly
+        ? Promise.resolve([])
+        : agg(SalesInvoice, [
+            {
+              $match: {
+                ...salesPostedMatch,
+                ...storeMatch(storeIds),
               },
             },
-            pipeline: [
-              { $match: { $expr: { $eq: ["$_id", "$$pid"] } } },
-              { $project: { BoxinCarton: 1 } },
-              { $limit: 1 },
-            ],
-            as: "_prod",
-          },
-        },
-        {
-          $addFields: {
-            _siBox: salesInvoiceBoxExpr,
-          },
-        },
-        {
-          $group: {
-            _id: { storeId: "$_storeId", productId: "$_productId" },
-            throughStart: bucketSum(
-              "$_siDate",
-              "$_siBox",
-              throughStartFrom,
-              throughStartTo,
-            ),
-            period: bucketSum("$_siDate", "$_siBox", periodFrom, periodTo),
-          },
-        },
-      ]),
+            {
+              $addFields: {
+                _siDate: ymd("$SalesInvoiceDate"),
+                _storeId: storeIdExpr,
+              },
+            },
+            {
+              $match: {
+                _siDate: { $gte: preFrom, $lte: rangeEnd },
+                _storeId: { $ne: "" },
+              },
+            },
+            { $unwind: "$SalesData" },
+            {
+              $addFields: {
+                _productId: productIdExpr("$SalesData.product"),
+              },
+            },
+            { $match: productIdOk },
+            {
+              $lookup: {
+                from: "products",
+                let: {
+                  pid: {
+                    $convert: {
+                      input: "$_productId",
+                      to: "objectId",
+                      onError: null,
+                      onNull: null,
+                    },
+                  },
+                },
+                pipeline: [
+                  { $match: { $expr: { $eq: ["$_id", "$$pid"] } } },
+                  { $project: { BoxinCarton: 1 } },
+                  { $limit: 1 },
+                ],
+                as: "_prod",
+              },
+            },
+            {
+              $addFields: {
+                _siBox: salesInvoiceBoxExpr,
+              },
+            },
+            {
+              $group: {
+                _id: { storeId: "$_storeId", productId: "$_productId" },
+                throughStart: bucketSum(
+                  "$_siDate",
+                  "$_siBox",
+                  throughStartFrom,
+                  throughStartTo,
+                ),
+                period: bucketSum("$_siDate", "$_siBox", periodFrom, periodTo),
+              },
+            },
+          ]),
 
       agg(OrderDc, [
         { $match: { ...dcDeliveredMatch, ...storeMatch(storeIds) } },

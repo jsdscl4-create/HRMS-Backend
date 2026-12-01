@@ -27,6 +27,10 @@ const emptyTotals = () => ({
   balanceAfterPayment: 0,
 });
 
+/** Drop rows where Aging Remaining is zero (keep abs(aging) > 1). */
+const hasAgingRemaining = (row) =>
+  Math.abs(Number(row.agingRemaining || 0)) > 1;
+
 export const invoicePaymentAgingService = async (body = {}) => {
   const { startDate, endDate, stores } = body;
 
@@ -63,13 +67,13 @@ export const invoicePaymentAgingService = async (body = {}) => {
     repo.findClients(invoices),
   ]);
 
-  const rows = invoices
+  const built = invoices
     .sort(
       (a, b) =>
         String(a.date).localeCompare(String(b.date)) ||
         String(a.invoice).localeCompare(String(b.invoice)),
     )
-    .map((invoice, index) => {
+    .map((invoice) => {
       const paid = entriesFor(invoice.refs, payments).sort(
         (a, b) => a.at - b.at || a.voucher.localeCompare(b.voucher),
       );
@@ -84,7 +88,6 @@ export const invoicePaymentAgingService = async (body = {}) => {
       );
 
       return {
-        index: index + 1,
         type: invoice.type,
         date: invoice.date,
         invoice: invoice.invoice,
@@ -103,7 +106,10 @@ export const invoicePaymentAgingService = async (body = {}) => {
         chqAmount,
         balanceAfterPayment: money(invoice.totalAmount - voucherPayment),
       };
-    });
+    })
+    .filter(hasAgingRemaining);
+
+  const rows = built.map((row, index) => ({ ...row, index: index + 1 }));
 
   const totals = emptyTotals();
   for (const row of rows) {
@@ -113,7 +119,7 @@ export const invoicePaymentAgingService = async (body = {}) => {
   }
 
   return {
-    hasData: true,
+    hasData: rows.length > 0,
     meta,
     rows,
     totals,
