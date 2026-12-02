@@ -275,17 +275,13 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
-    // Posted vouchers only (bool true or legacy "Post"/"true").
-    const postedStatusMatch = {
-      status: { $in: [true, "Post", "post", "True", "true", 1, "1"] },
-    };
-
-    // Account first (selective), then exact VoucherDate day filter
+    // Old GernalLager includes ALL vouchers (posted + unposted / status "false").
+    // Filtering to posted-only dropped opening by unposted before-period lines
+    // and hid period CPs like CP2026110017 (status stored as string "false").
     const pipeline = [
       {
         $match: {
           softDelete: { $ne: true },
-          ...postedStatusMatch,
           "VoucharData.Account": { $in: accountMatchIds },
         },
       },
@@ -345,11 +341,11 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
+    // Same as period lines: include unposted (legacy status "false" / false).
     const pipeline = [
       {
         $match: {
           softDelete: { $ne: true },
-          status: { $in: [true, "Post", "post", "True", "true", 1, "1"] },
           "VoucharData.Account": { $in: accountMatchIds },
         },
       },

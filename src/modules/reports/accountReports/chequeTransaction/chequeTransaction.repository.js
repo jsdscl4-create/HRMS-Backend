@@ -253,12 +253,16 @@ export class ChequeTransactionRepository {
               onNull: "",
             },
           },
+          // Old ChqTransictionReportPopup resolveStoreName:
+          // item.StoreId || item.Store || invoice.Store — NEVER document Store.
+          // Falling back to "$Store" wrongly tagged unresolved lines as CBL02/NFLFSD
+          // and dropped them from a CBL01 filter (97 → 83, −11,832).
           storeId: {
             $convert: {
               input: {
                 $ifNull: [
                   "$grouped.items.StoreId",
-                  { $ifNull: ["$grouped.items.Store", "$Store"] },
+                  { $ifNull: ["$grouped.items.Store", ""] },
                 ],
               },
               to: "string",
@@ -357,8 +361,9 @@ export class ChequeTransactionRepository {
     }
 
     return rows.map((row) => {
+      // Old popup: item.staus || item.status || groupedStatus (line first).
       const status = normalizeChequeStatus(
-        row.groupStatus || row.itemStatus || "Pending",
+        row.itemStatus || row.groupStatus || "Pending",
       );
       const chqDate = text(row.chqDate).slice(0, 10);
       const realizeRaw = text(row.realizeDateRaw).slice(0, 10);

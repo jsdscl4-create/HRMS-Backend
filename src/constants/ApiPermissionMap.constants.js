@@ -826,6 +826,11 @@ export const apiPermissionMap = [
     ["GET", "POST"],
   ),
   entry(
+    "/api/reports/account-reports/employee-ledger",
+    ["Employee Ledger Report"],
+    ["GET", "POST"],
+  ),
+  entry(
     "/api/reports/account-reports/reconciliation",
     ["Reconciliation"],
     ["GET"],
@@ -943,6 +948,7 @@ export const apiPermissionMap = [
       "Sales Dump Data With Cost",
       "Order Booker Achievement",
       "General Ledger",
+      "Employee Ledger Report",
       "Tax Report",
       "Trial Balances",
       "Investment Report Between",

@@ -335,7 +335,17 @@ export class PurchaseReportRepository {
           discount: { $sum: "$allocatedDisc" },
           advanceTax: { $sum: "$allocatedAdvanceTax" },
           grossAmount: { $sum: num("$lines.GrossAmount") },
-          netAmount: { $sum: num("$lines.netAmunt") },
+          // Old popup Net = Gross − line Gst − line discount (not header).
+          netAmount: {
+            $sum: {
+              $subtract: [
+                {
+                  $subtract: [num("$lines.GrossAmount"), num("$lines.Gst")],
+                },
+                num("$lines.discount"),
+              ],
+            },
+          },
           inclGstAmnt: { $sum: num("$lines.inclGstAmnt") },
           valueAfterDiscount: { $sum: num("$lines.ValueAfterDiscout") },
           valueWithGst: { $sum: num("$lines.ValuewithGst") },
@@ -401,6 +411,14 @@ export class PurchaseReportRepository {
       },
       {
         $addFields: {
+          // Old popup Net = Gross − line Gst − line discount (before header
+          // GST/Discount are substituted into the display columns).
+          netAmount: {
+            $subtract: [
+              { $subtract: ["$grossAmount", "$gst"] },
+              "$discount",
+            ],
+          },
           gst: {
             $cond: [{ $gt: ["$gst", 0] }, "$gst", "$headerGST"],
           },

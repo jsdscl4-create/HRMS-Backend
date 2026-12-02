@@ -13,7 +13,11 @@ const savedInvestmentReportSchema = new mongoose.Schema(
     totals: { type: mongoose.Schema.Types.Mixed, default: {} },
     generatedBy: { type: String, trim: true, default: "" },
   },
-  { timestamps: true, collection: "saved-investment-reports" },
+  // Must match JS-ERP SavedInvestmentReportModal default collection
+  // (`savedinvestmentreports`). The earlier `saved-investment-reports`
+  // name left this model empty while Between / old reports read the legacy
+  // collection — causing "No saved Investment Report found".
+  { timestamps: true, collection: "savedinvestmentreports" },
 );
 
 export const SavedInvestmentReport = mongoose.model(

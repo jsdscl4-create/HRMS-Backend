@@ -768,6 +768,16 @@ export const labels = {
     "General ledger report fetched successfully",
   generalLedgerDatesRequired: "startDate and endDate are required",
 
+  employeeLedgerReport: "Employee Ledger Report",
+  employeeLedgerReportFetchedSuccessfully:
+    "Employee ledger report fetched successfully",
+  employeeSubLedgerFetchedSuccessfully:
+    "Employee sub-ledger fetched successfully",
+  employeeLedgerDatesRequired: "startDate and endDate are required",
+  employeeLedgerInvalidType: "type must be EBF, Loan, BadDebt, or All.",
+  employeeSubLedgerInvalidType:
+    "Type must be EBF, Loan, Advance, or BadDebt.",
+
   trialBalanceReport: "Trial Balance",
   trialBalanceReportFetchedSuccessfully:
     "Trial balance report fetched successfully",

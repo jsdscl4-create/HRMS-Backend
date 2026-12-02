@@ -75,9 +75,9 @@ const PURCHASE_OPEN_LAST_DAY = "2026-09-14";
  * Stock Flow — store × product grain (aligned with NewStockFlowReportController).
  * Opening stock-in: Purchase before 2026-09-15, RC from 2026-09-15 onward.
  * Period Remaining: RC (not purchase). Purchase Box is period display only.
- * Fresh: Opening + RC + SaleReturn + TransferIn − Sale − DC − PurchaseReturn
- *   − TransferOut − Replacement(productTo out) + AdjustIn − AdjustOut = Closing
- * Damage: Replacement(productFrom) adds into damage stock.
+ * Formula (NewStockFlow): Opening + RC + TransferIn + SaleReturn − DC − Sale
+ *   − TransferOut − Replacement(productFrom/totalBoxesTo) − PurchaseReturn
+ *   + AdjustIn − AdjustOut = Closing
  */
 export const stockFlowReportService = async (filters) => {
   const t0 = Date.now();
@@ -122,25 +122,37 @@ export const stockFlowReportService = async (filters) => {
       ? throughStartFrom
       : RC_STOCK_IN_CUTOVER;
 
-  const [buckets, products, stores] = await Promise.all([
-    repo.loadBuckets({
-      storeIds,
-      preFrom,
-      rangeEnd,
-      throughStartFrom,
-      throughStartTo,
-      periodFrom,
-      periodTo,
-      damage,
-      rcOpenFrom,
-      purchaseOpenTo,
-    }),
+  // Resolve stores first so we can skip unused Sale/DC scans (non-PCL speed).
+  const [products, stores] = await Promise.all([
     repo.findProducts(),
     repo.findStoresByIds(storeIds),
   ]);
-
   const productMap = new Map(products.map((p) => [String(p._id), p]));
   const storeMap = new Map(stores.map((s) => [String(s._id), s]));
+
+  // PCL (StockWithoutTax) sells via DC; company/non-PCL via Sales Invoice.
+  // When the selection is uniform, skip the unused heavy aggregate.
+  const storeFlags = stores.map((s) => Boolean(s.StockWithoutTax));
+  const allPcl = storeFlags.length > 0 && storeFlags.every(Boolean);
+  const allNonPcl = storeFlags.length > 0 && storeFlags.every((f) => !f);
+  const skipSales = allPcl;
+  const skipDc = allNonPcl;
+
+  const buckets = await repo.loadBuckets({
+    storeIds,
+    preFrom,
+    rangeEnd,
+    throughStartFrom,
+    throughStartTo,
+    periodFrom,
+    periodTo,
+    damage,
+    rcOpenFrom,
+    purchaseOpenTo,
+    skipSales,
+    skipDc,
+  });
+
   const byKey = new Map();
   const storeIdSet = new Set(storeIds.map(String));
 
@@ -265,8 +277,6 @@ export const stockFlowReportService = async (filters) => {
     b.replPeriod += q(row.period);
   }
 
-  const replacementAdds = buckets.replacementMode === "damageIn";
-
   const missingStoreIds = [...storeIdSet].filter((id) => !storeMap.has(id));
   if (missingStoreIds.length) {
     const extra = await repo.findStoresByIds(missingStoreIds);
@@ -283,18 +293,18 @@ export const stockFlowReportService = async (filters) => {
     const pcs = asNum(product?.PcsinBox) || 1;
     const boxInCarton = pack(product?.BoxinCarton);
 
-    const replOpen = b.replThroughStart || 0;
+    // NewStockFlow formula: always subtract replacement (productFrom / totalBoxesTo)
     const openingBalance =
       (b.openingQty || 0) +
       (b.purchaseThroughStart || 0) +
       (b.rcThroughStart || 0) +
-      (b.sretThroughStart || 0) +
-      (b.tinThroughStart || 0) -
+      (b.tinThroughStart || 0) +
+      (b.sretThroughStart || 0) -
       (b.saleThroughStart || 0) -
       (b.dcThroughStart || 0) -
-      (b.pretThroughStart || 0) -
-      (b.toutThroughStart || 0) +
-      (replacementAdds ? replOpen : -replOpen) +
+      (b.toutThroughStart || 0) -
+      (b.replThroughStart || 0) -
+      (b.pretThroughStart || 0) +
       (b.adjAddThroughStart || 0) -
       (b.adjLessThroughStart || 0);
 
@@ -313,13 +323,13 @@ export const stockFlowReportService = async (filters) => {
     const closingBalance =
       openingBalance +
       rc +
-      saleReturn +
-      transferIn -
-      sold -
+      transferIn +
+      saleReturn -
       dc -
-      purchaseReturn -
-      transferOut +
-      (replacementAdds ? replacement : -replacement) +
+      sold -
+      transferOut -
+      replacement -
+      purchaseReturn +
       adjustIn -
       adjustOut;
 
@@ -530,8 +540,10 @@ export const stockFlowReportService = async (filters) => {
       transferInGroups: (buckets.transferIn || []).length,
       replacementGroups: (buckets.replacement || []).length,
       replacementMode: buckets.replacementMode || "freshOut",
+      skipSales,
+      skipDc,
       formula:
-        "Opening uses purchase before 2026-09-15 and RC from 2026-09-15. Remaining adds RC, not purchase invoices. Fresh: Opening + RC + SaleReturn + TransferIn - Sale - DC - PurchaseReturn - TransferOut - Replacement(productTo) + AdjustIn - AdjustOut = Closing.",
+        "Opening uses purchase before 2026-09-15 and RC from 2026-09-15. Remaining adds RC, not purchase. Opening + RC + TransferIn + SaleReturn - DC - Sale - TransferOut - Replacement - PurchaseReturn + AdjustIn - AdjustOut = Closing.",
       ms: Date.now() - t0,
       products: rows.length,
       counts: {
