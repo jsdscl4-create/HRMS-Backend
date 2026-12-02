@@ -38,10 +38,27 @@ export const authMiddleware = async (req, _res, next) => {
     ...access,
   };
 
+  const path = String(req.originalUrl || req.url || "")
+    .split("?")[0]
+    .replace(/\/+$/, "");
+
+  // Phone order-booker JWTs are valid but often have no User collection row.
+  const isOrderBooker = Boolean(
+    payload.OrderBookerID || payload.OrderBookerName || payload.code,
+  );
+  const orderBookerPost =
+    req.method === "POST" &&
+    (path === "/api/Attandance" || path === "/api/distributor/attandance");
+  const orderBookerGet =
+    req.method === "GET" &&
+    (path === "/api/Attandance/today" ||
+      path === "/api/distributor/attandance/today");
+  if (isOrderBooker && (orderBookerPost || orderBookerGet)) {
+    req.user.isOrderBooker = true;
+    return next();
+  }
+
   if (!isSuperAdminUser(req.user)) {
-    const path = String(req.originalUrl || req.url || "")
-      .split("?")[0]
-      .replace(/\/+$/, "");
     const needed = resolveApiPermissions(path, req.method);
     if (needed?.length && !userHasPermission(req.user, ...needed)) {
       throw new AppError(HTTP_STATUS.FORBIDDEN, labels.accessDenied);

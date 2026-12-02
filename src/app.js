@@ -86,6 +86,7 @@ import saleOrderRoutes from "./modules/distributor/saleOrder/saleOrder.route.js"
 import deliveryChallanRoutes from "./modules/distributor/deliveryChallan/deliveryChallan.route.js";
 import orderBookerTargetRoutes from "./modules/distributor/orderBookerTarget/orderBookerTarget.route.js";
 import distributorSaleInvoiceRoutes from "./modules/distributor/saleInvoice/saleInvoice.route.js";
+import attandanceRoutes from "./modules/distributor/attandance/attandance.route.js";
 import smsRoutes from "./modules/sms/realizeCreditSms.route.js";
 import reportsRoutes from "./modules/reports/reports.route.js";
 import dashboardRoutes from "./modules/dashboard/dashboard.route.js";
@@ -188,6 +189,8 @@ app.use("/api/customer-cheque/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/distributor-sale-order", express.json({ limit: "1mb" }));
 app.use("/api/distributor-delivery-challan", express.json({ limit: "1mb" }));
 app.use("/api/distributor-sale-invoice", express.json({ limit: "1mb" }));
+app.use("/api/Attandance", express.json({ limit: "10mb" }));
+app.use("/api/distributor/attandance", express.json({ limit: "10mb" }));
 app.use("/api/Sms", express.json({ limit: "1mb" }));
 app.use("/api/reports", express.json({ limit: "1mb" }));
 app.use("/api/Dashboard", express.json({ limit: "1mb" }));
@@ -281,6 +284,9 @@ app.use("/api/distributor-delivery-challan", deliveryChallanRoutes);
 app.use("/api/order-booker-target", orderBookerTargetRoutes);
 app.use("/api/Target", orderBookerTargetRoutes);
 app.use("/api/distributor-sale-invoice", distributorSaleInvoiceRoutes);
+/** Legacy Attandance spelling — mobile + admin location extractor. */
+app.use("/api/Attandance", attandanceRoutes);
+app.use("/api/distributor/attandance", attandanceRoutes);
 app.use("/api/Sms", smsRoutes);
 app.use("/api/reports", reportsRoutes);
 app.use("/api/Dashboard", dashboardRoutes);

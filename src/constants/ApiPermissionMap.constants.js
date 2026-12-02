@@ -951,6 +951,19 @@ export const apiPermissionMap = [
     ["Booker Wise AttendanceReport"],
     null,
   ),
+  entry(
+    "/api/Attandance/SortAttandance",
+    ["Booker Attendance", "Booker Wise AttendanceReport"],
+    ["GET"],
+  ),
+  entry(
+    "/api/distributor/attandance/SortAttandance",
+    ["Booker Attendance", "Booker Wise AttendanceReport"],
+    ["GET"],
+  ),
+  entry("/api/Attandance", ["Booker Attendance"], null),
+  entry("/api/distributor/attandance", ["Booker Attendance"], null),
+
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
