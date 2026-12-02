@@ -860,6 +860,16 @@ export const apiPermissionMap = [
     ["Vendor Wise Client Ledger"],
     ["GET"],
   ),
+  entry(
+    "/api/reports/account-reports/store-wise-client-ledger",
+    [
+      "Store Wise Client Ledger Detail",
+      "Store Wise Client Ledger Summary",
+      "StoreWiseClientLedgerDetail",
+      "StoreWiseClientLedgerSummary",
+    ],
+    ["GET", "POST"],
+  ),
   entry("/api/reports/account-reports/log-report", ["Log Report"], ["GET"]),
   entry(
     "/api/reports/cheque-transaction",

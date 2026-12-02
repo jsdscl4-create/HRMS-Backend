@@ -805,6 +805,14 @@ export const labels = {
   visitReportOrderNotFound: "Order not found",
   visitReportAddressUpdatedSuccessfully: "Visit address updated successfully",
 
+  storeWiseClientLedgerDetail: "Store Wise Client Ledger Detail",
+  storeWiseClientLedgerSummary: "Store Wise Client Ledger Summary",
+  storeWiseClientLedgerFetchedSuccessfully:
+    "Store wise client ledger fetched successfully",
+  storeWiseClientLedgerRequiredFields:
+    "Store, start date and end date are required",
+  storeWiseClientLedgerStoreNotFound: "Store not found",
+
   taxReport: "Tax Report",
   taxReportFetchedSuccessfully: "Tax report fetched successfully",
 

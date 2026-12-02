@@ -22,6 +22,7 @@ import reconciliationRoutes from "./reconciliation/reconciliation.route.js";
 import taxReportRoutes from "./taxReport/taxReport.route.js";
 import transporterLedgerRoutes from "./transporterLedger/transporterLedger.route.js";
 import vendorWiseClientLedgerRoutes from "./vendorWiseClientLedger/vendorWiseClientLedger.route.js";
+import storeWiseClientLedgerRoutes from "./storeWiseClientLedger/storeWiseClientLedger.route.js";
 import logReportRoutes from "./logReport/logReport.route.js";
 import voucherInvoiceRefRoutes from "./voucherInvoiceRef/voucherInvoiceRef.route.js";
 
@@ -51,6 +52,10 @@ accountReportsRoutes.use("/transporter-ledger", transporterLedgerRoutes);
 accountReportsRoutes.use(
   "/vendor-wise-client-ledger",
   vendorWiseClientLedgerRoutes,
+);
+accountReportsRoutes.use(
+  "/store-wise-client-ledger",
+  storeWiseClientLedgerRoutes,
 );
 accountReportsRoutes.use("/log-report", logReportRoutes);
 accountReportsRoutes.use("/cheque-transaction", chequeTransactionRoutes);

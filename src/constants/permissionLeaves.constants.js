@@ -1663,6 +1663,14 @@ export const permissionLeaves = [
     "label": "Client Ledger"
   },
   {
+    "id": "StoreWiseClientLedgerDetail",
+    "label": "Store Wise Client Ledger Detail"
+  },
+  {
+    "id": "StoreWiseClientLedgerSummary",
+    "label": "Store Wise Client Ledger Summary"
+  },
+  {
     "id": "VendorWiseClientLedger",
     "label": "Vendor Wise Client Ledger"
   },
