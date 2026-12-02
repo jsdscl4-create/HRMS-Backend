@@ -800,6 +800,12 @@ export const labels = {
   taxReportFetchedSuccessfully: "Tax report fetched successfully",
 
   cashBook: "Cash Book",
+  orderBookerWiseInvoice: "Order Booker Wise Invoice",
+  orderBookerWiseInvoiceFetchedSuccessfully:
+    "Order booker wise invoice report fetched successfully",
+  orderBookerWiseInvoiceDatesRequired: "startDate and endDate are required",
+  orderBookerWiseInvoiceClientNotFound: "Distributor / client not found",
+  orderBookerWiseInvoiceBookerNotFound: "Order booker not found",
   cashBookFetchedSuccessfully: "Cash book fetched successfully",
   cashBookAccountsFetchedSuccessfully: "Cash accounts fetched successfully",
   cashBookAccountNotFound: "Cash account not found",

@@ -816,6 +816,16 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/reports/account-reports/order-booker-wise-invoice",
+    [
+      "Order Booker Wise Invoice",
+      "Booker Wise Invoice",
+      "OrderBooker Wise Invoice",
+      "OrderBookerWiseInvoice",
+    ],
+    ["GET", "POST"],
+  ),
+  entry(
     "/api/reports/account-reports/tax-report",
     ["Tax Report"],
     ["POST"],
@@ -963,6 +973,8 @@ export const apiPermissionMap = [
       "Booker Attendance",
       "Booker Wise AttendanceReport",
       "Order Booker Wise Invoice",
+      "Booker Wise Invoice",
+      "OrderBooker Wise Invoice",
       "Payment Realize Report",
       "Transporter Ledger",
       "Period Activity Report",
