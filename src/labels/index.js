@@ -796,6 +796,15 @@ export const labels = {
   orderReport: "Order Report",
   orderReportFetchedSuccessfully: "Order report fetched successfully",
 
+  visitReport: "Visit Report",
+  visitReportFetchedSuccessfully: "Visit report fetched successfully",
+  visitReportRequiredFields: "OrderBooker, startDate and endDate are required",
+  visitReportBookerNotFound: "Order booker not found",
+  visitReportOrderIdRequired: "Order id is required",
+  visitReportAddressRequired: "Address is required",
+  visitReportOrderNotFound: "Order not found",
+  visitReportAddressUpdatedSuccessfully: "Visit address updated successfully",
+
   taxReport: "Tax Report",
   taxReportFetchedSuccessfully: "Tax report fetched successfully",
 

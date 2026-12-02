@@ -1691,6 +1691,10 @@ export const permissionLeaves = [
     "label": "Order Report"
   },
   {
+    "id": "VisitReport",
+    "label": "Visit Report"
+  },
+  {
     "id": "GeneralLedger",
     "label": "General Ledger"
   },
