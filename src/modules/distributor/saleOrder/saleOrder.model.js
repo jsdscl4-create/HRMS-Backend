@@ -46,6 +46,26 @@ const DistributorSaleOrderSchema = new Schema(
     },
     latitude: { type: String, trim: true },
     longitude: { type: String, trim: true },
+    location: {
+      latitude: { type: String, trim: true },
+      longitude: { type: String, trim: true },
+      accuracy: { type: Schema.Types.Mixed },
+      capturedAt: { type: String, trim: true },
+    },
+    Visit: { type: Schema.Types.Mixed, default: false },
+    orderThroughPhone: { type: Schema.Types.Mixed, default: false },
+    Images: [
+      {
+        filename: { type: String, trim: true },
+        type: { type: String, trim: true },
+        uri: { type: String, trim: true },
+      },
+    ],
+    Address: { type: String, trim: true, default: "" },
+    AddressExtracted: { type: String, trim: true, default: "" },
+    OrderBookerId: { type: Schema.Types.Mixed },
+    DistrbutorName: { type: String, trim: true },
+    SaleOrderDate: { type: String, trim: true },
     Distrbutor: {
       type: Schema.Types.ObjectId,
       ref: REFS.distributor,
@@ -66,7 +86,7 @@ const DistributorSaleOrderSchema = new Schema(
     type: { type: String, trim: true },
     createdBy: { type: Schema.Types.ObjectId, ref: REFS.user },
   },
-  { timestamps: true, collection: "distributorsaleorders" },
+  { timestamps: true, collection: "distributorsaleorders", strict: false },
 );
 
 export const DistributorSaleOrder = mongoose.model(

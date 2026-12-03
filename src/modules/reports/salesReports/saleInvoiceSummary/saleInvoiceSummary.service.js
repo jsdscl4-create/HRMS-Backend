@@ -76,8 +76,12 @@ const geoName = (row) => ({
 const mapInvoiceRow = (row, index, summary) => {
   const clientName = clientNameOf(row);
   const { city, zone, region } = geoName(row);
+  // Distributor / return: keep stored total (return = negated net, old ProductAmount).
+  // Invoice-wise sales: Gross − discount − GST − TTS ± freight (old popup Total).
   const totalAmount =
-    summary === "invoiceWiseWithGst" || row.source === "distributor"
+    summary === "invoiceWiseWithGst" ||
+    row.source === "distributor" ||
+    row.source === "return"
       ? money(row.totalAmount)
       : columnTotal(row);
   return {
@@ -409,12 +413,8 @@ const groupRows = (rows, summary) => {
 };
 
 const buildInvoiceSummary = async (filters, summary, meta) => {
-  const [salesRows, distributorRows] = await Promise.all([
-    repo.findSalesInvoiceRows(filters),
-    repo.findDistributorInvoiceRows(filters),
-  ]);
-
-  const merged = [...salesRows, ...distributorRows];
+  // One parallel fetch: sales + distributor, shared cost rates, no SalesData over wire.
+  const merged = await repo.findInvoiceRows(filters);
   if (!merged.length) {
     return {
       hasData: false,
@@ -425,7 +425,7 @@ const buildInvoiceSummary = async (filters, summary, meta) => {
     };
   }
 
-  await repo.attachDimensions(merged);
+  await repo.attachDimensions(merged, summary);
   const mapped = merged
     .sort(
       (a, b) =>
@@ -477,8 +477,11 @@ const buildProductSummary = async (filters, summary, meta) => {
     };
   }
 
-  await repo.attachDimensions(lineRows);
-  await repo.attachProducts(lineRows);
+  // Only hydrate masters this summary actually shows (skip geo/booker/location).
+  await Promise.all([
+    repo.attachDimensions(lineRows, summary),
+    repo.attachProducts(lineRows),
+  ]);
 
   const mapped = lineRows.map((row, index) => mapProductLineRow(row, index));
   const rows = groupProductRows(mapped, summary);

@@ -768,6 +768,16 @@ export const labels = {
     "General ledger report fetched successfully",
   generalLedgerDatesRequired: "startDate and endDate are required",
 
+  employeeLedgerReport: "Employee Ledger Report",
+  employeeLedgerReportFetchedSuccessfully:
+    "Employee ledger report fetched successfully",
+  employeeSubLedgerFetchedSuccessfully:
+    "Employee sub-ledger fetched successfully",
+  employeeLedgerDatesRequired: "startDate and endDate are required",
+  employeeLedgerInvalidType: "type must be EBF, Loan, BadDebt, or All.",
+  employeeSubLedgerInvalidType:
+    "Type must be EBF, Loan, Advance, or BadDebt.",
+
   trialBalanceReport: "Trial Balance",
   trialBalanceReportFetchedSuccessfully:
     "Trial balance report fetched successfully",
@@ -786,10 +796,33 @@ export const labels = {
   orderReport: "Order Report",
   orderReportFetchedSuccessfully: "Order report fetched successfully",
 
+  visitReport: "Visit Report",
+  visitReportFetchedSuccessfully: "Visit report fetched successfully",
+  visitReportRequiredFields: "OrderBooker, startDate and endDate are required",
+  visitReportBookerNotFound: "Order booker not found",
+  visitReportOrderIdRequired: "Order id is required",
+  visitReportAddressRequired: "Address is required",
+  visitReportOrderNotFound: "Order not found",
+  visitReportAddressUpdatedSuccessfully: "Visit address updated successfully",
+
+  storeWiseClientLedgerDetail: "Store Wise Client Ledger Detail",
+  storeWiseClientLedgerSummary: "Store Wise Client Ledger Summary",
+  storeWiseClientLedgerFetchedSuccessfully:
+    "Store wise client ledger fetched successfully",
+  storeWiseClientLedgerRequiredFields:
+    "Store, start date and end date are required",
+  storeWiseClientLedgerStoreNotFound: "Store not found",
+
   taxReport: "Tax Report",
   taxReportFetchedSuccessfully: "Tax report fetched successfully",
 
   cashBook: "Cash Book",
+  orderBookerWiseInvoice: "Order Booker Wise Invoice",
+  orderBookerWiseInvoiceFetchedSuccessfully:
+    "Order booker wise invoice report fetched successfully",
+  orderBookerWiseInvoiceDatesRequired: "startDate and endDate are required",
+  orderBookerWiseInvoiceClientNotFound: "Distributor / client not found",
+  orderBookerWiseInvoiceBookerNotFound: "Order booker not found",
   cashBookFetchedSuccessfully: "Cash book fetched successfully",
   cashBookAccountsFetchedSuccessfully: "Cash accounts fetched successfully",
   cashBookAccountNotFound: "Cash account not found",
@@ -946,9 +979,28 @@ export const labels = {
     "Physical stock vs system stock fetched successfully",
   physicalVsSystemStockNotFound: "Record not found",
   physicalVsSystemStockDateRequired: "DocumentDate is required",
+  physicalVsSystemStockDateAlreadyExists:
+    "Physical stock for this date already exists — open it and update instead",
   physicalVsSystemStockLocationRequired: "Location is required",
   physicalVsSystemStockStoreRequired: "Store is required",
   physicalVsSystemStockStockDataRequired: "StockData is required",
   physicalVsSystemStockPostedCannotEdit: "Posted records cannot be edited",
   physicalVsSystemStockPostedCannotDelete: "Posted records cannot be deleted",
+
+  orderBookerTarget: "Order Booker Target",
+  orderBookerTargetCreatedSuccessfully:
+    "Order booker target saved successfully",
+  orderBookerTargetUpdatedSuccessfully:
+    "Order booker target updated successfully",
+  orderBookerTargetDeletedSuccessfully:
+    "Order booker target deleted successfully",
+  orderBookerTargetFetchedSuccessfully:
+    "Order booker target fetched successfully",
+  orderBookerTargetNotFound: "Record not found",
+  orderBookerTargetMonthRequired: "Month is required",
+  orderBookerTargetBookerRequired: "OrderBooker is required",
+  orderBookerTargetDataRequired: "TargetData is required",
+  orderBookerTargetAlreadyUpload: "This Booker Target Already Upload",
+  orderBookerTargetDuplicateProduct:
+    "Duplicate product in TargetData — each product can be added only once",
 }

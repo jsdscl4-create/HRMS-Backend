@@ -1455,6 +1455,26 @@ export const permissionLeaves = [
     "label": "View Physical Stock vs System Stock"
   },
   {
+    "id": "AddOrderBookerTarget",
+    "label": "Add Order Booker Target"
+  },
+  {
+    "id": "EditOrderBookerTarget",
+    "label": "Edit Order Booker Target"
+  },
+  {
+    "id": "DeleteOrderBookerTarget",
+    "label": "Delete Order Booker Target"
+  },
+  {
+    "id": "ListOrderBookerTarget",
+    "label": "List Order Booker Target"
+  },
+  {
+    "id": "ViewOrderBookerTarget",
+    "label": "View Order Booker Target"
+  },
+  {
     "id": "AddCashReceipt",
     "label": "Add Cash Receipt"
   },
@@ -1611,6 +1631,10 @@ export const permissionLeaves = [
     "label": "Stock Flow Report"
   },
   {
+    "id": "DistributorStockFlow",
+    "label": "Distributor Stock Flow Report"
+  },
+  {
     "id": "InventoryValuation",
     "label": "Inventory Valuation"
   },
@@ -1643,6 +1667,14 @@ export const permissionLeaves = [
     "label": "Client Ledger"
   },
   {
+    "id": "StoreWiseClientLedgerDetail",
+    "label": "Store Wise Client Ledger Detail"
+  },
+  {
+    "id": "StoreWiseClientLedgerSummary",
+    "label": "Store Wise Client Ledger Summary"
+  },
+  {
     "id": "VendorWiseClientLedger",
     "label": "Vendor Wise Client Ledger"
   },
@@ -1671,8 +1703,16 @@ export const permissionLeaves = [
     "label": "Order Report"
   },
   {
+    "id": "VisitReport",
+    "label": "Visit Report"
+  },
+  {
     "id": "GeneralLedger",
     "label": "General Ledger"
+  },
+  {
+    "id": "EmployeeLedgerReport",
+    "label": "Employee Ledger Report"
   },
   {
     "id": "TaxReport",

@@ -94,204 +94,52 @@ const lineBoxExpr = (totalBoxPath, boxPath) => ({
   },
 });
 
-/**
- * RC lines: new schema is ctn/box; old is carton/totalBox.
- * totalBoxes = (ctn × BoxinCarton) + box; if that is 0, fall back to totalBox.
- */
-const rcLineBoxesExpr = {
-  $let: {
-    vars: {
-      bic: toDouble({
-        $ifNull: [{ $arrayElemAt: ["$_prod.BoxinCarton", 0] }, 0],
-      }),
-      ctn: toDouble({
-        $ifNull: ["$RcData.ctn", { $ifNull: ["$RcData.carton", 0] }],
-      }),
-      box: toDouble({ $ifNull: ["$RcData.box", 0] }),
-      tb: toDouble({ $ifNull: ["$RcData.totalBox", 0] }),
-    },
-    in: {
-      $let: {
-        vars: {
-          computed: {
-            $add: [
-              {
-                $multiply: [
-                  "$$ctn",
-                  { $cond: [{ $gt: ["$$bic", 0] }, "$$bic", 0] },
-                ],
-              },
-              "$$box",
-            ],
-          },
-        },
-        in: {
-          $cond: [
-            { $gt: [{ $abs: "$$computed" }, 0] },
-            "$$computed",
-            "$$tb",
-          ],
-        },
-      },
-    },
-  },
-};
-
-const rcProductExpr = {
-  $ifNull: ["$RcData.product", "$RcData.productId"],
-};
+/** Match NewStockFlowReportController: prefer totalBox, else box (no product $lookup). */
+const rcBoxExpr = lineBoxExpr("$RcData.totalBox", "$RcData.box");
 const purchaseBoxExpr = lineBoxExpr(
   "$PurchaseData.totalBox",
   "$PurchaseData.box",
 );
-/**
- * Sales invoice lines: prefer totalBox (canonical saved qty).
- * Else (carton|ctn × BoxinCarton) + box — covers rows that only kept carton/box.
- */
-const salesInvoiceBoxExpr = {
-  $let: {
-    vars: {
-      bic: toDouble({
-        $ifNull: [{ $arrayElemAt: ["$_prod.BoxinCarton", 0] }, 0],
-      }),
-      ctn: toDouble({
-        $ifNull: [
-          "$SalesData.carton",
-          { $ifNull: ["$SalesData.ctn", 0] },
-        ],
-      }),
-      box: toDouble({ $ifNull: ["$SalesData.box", 0] }),
-      tb: toDouble({ $ifNull: ["$SalesData.totalBox", 0] }),
-    },
-    in: {
-      $let: {
-        vars: {
-          computed: {
-            $add: [
-              {
-                $multiply: [
-                  "$$ctn",
-                  { $cond: [{ $gt: ["$$bic", 0] }, "$$bic", 0] },
-                ],
-              },
-              "$$box",
-            ],
-          },
-        },
-        in: {
-          $cond: [
-            { $gt: [{ $abs: "$$tb" }, 0] },
-            "$$tb",
-            "$$computed",
-          ],
-        },
-      },
-    },
-  },
-};
+const saleBoxExpr = lineBoxExpr("$SalesData.totalBox", "$SalesData.box");
 const salesReturnBoxExpr = lineBoxExpr(
-  "$_returnLines.totalBox",
-  "$_returnLines.box",
+  "$SalesReturnData.totalBox",
+  "$SalesReturnData.box",
 );
 const purchaseReturnBoxExpr = lineBoxExpr(
   "$PurchaseReturnData.totalBox",
   "$PurchaseReturnData.box",
 );
-const transferOutBoxExpr = lineBoxExpr(
-  "$TransferData.totalBox",
-  "$TransferData.box",
-);
-const transferInBoxExpr = lineBoxExpr(
-  "$TransferData.totalBox",
-  "$TransferData.box",
-);
-const replacementFromBoxExpr = lineBoxExpr(
-  "$ReplacementData.totalBoxesFrom",
-  "$ReplacementData.boxFrom",
-);
-const replacementToBoxExpr = lineBoxExpr(
-  "$ReplacementData.totalBoxesTo",
-  "$ReplacementData.boxTo",
-);
-
-/** Match docs that touch any selected store on From or To. */
-const transferStoreTouchMatch = (storeIds) => {
-  const ids = idVariants(storeIds);
-  if (!ids.length) return {};
-  return {
-    $or: [{ StoreFrom: { $in: ids } }, { StoreTo: { $in: ids } }],
-  };
-};
-
-const storeIdInFilter = (storeIds, fieldPath) => {
-  const ids = (Array.isArray(storeIds) ? storeIds : [])
-    .map((id) => String(id || "").trim())
-    .filter(Boolean);
-  if (!ids.length) return {};
-  return { [fieldPath]: { $in: ids } };
-};
-
-/** Merge parallel store×product bucket rows (throughStart + period). */
-const mergeQtyBuckets = (...lists) => {
-  const map = new Map();
-  for (const list of lists) {
-    for (const row of list || []) {
-      const sid = String(row?._id?.storeId || "");
-      const pid = String(row?._id?.productId || "");
-      if (!sid || !pid) continue;
-      const key = `${sid}::${pid}`;
-      const cur = map.get(key) || {
-        _id: { storeId: sid, productId: pid },
-        throughStart: 0,
-        period: 0,
-      };
-      cur.throughStart += Number(row.throughStart) || 0;
-      cur.period += Number(row.period) || 0;
-      map.set(key, cur);
-    }
-  }
-  return [...map.values()];
-};
-
-const transferGroupStages = (boxField, throughStartFrom, throughStartTo, periodFrom, periodTo) => [
-  { $unwind: "$TransferData" },
-  {
-    $addFields: {
-      _productId: productIdExpr("$TransferData.product"),
-      _xferBox: boxField,
-    },
-  },
-  { $match: productIdOk },
-  {
-    $group: {
-      _id: { storeId: "$_storeId", productId: "$_productId" },
-      throughStart: bucketSum(
-        "$_xferDate",
-        "$_xferBox",
-        throughStartFrom,
-        throughStartTo,
-      ),
-      period: bucketSum("$_xferDate", "$_xferBox", periodFrom, periodTo),
-    },
-  },
-];
+const transferBoxExpr = toDouble("$TransferData.totalBox");
+/** New controller: productFrom + totalBoxesTo, always subtracts. */
+const replacementBoxExpr = toDouble("$ReplacementData.totalBoxesTo");
 
 const productIdOk = {
   _productId: { $nin: [null, "", "null", "undefined"] },
 };
 
+/** Early string-date bounds for indexed fields (avoid full collection scan). */
+const earlyDateMatch = (field, from, to) => {
+  if (!from || !to) return {};
+  return { [field]: { $gte: String(from), $lte: `${String(to)}\uffff` } };
+};
+
 export const StockFlowRepository = {
-  findOpeningForFy: async (fyStart) => {
-    // DateStart/DateEnd are strings — operators need mongoose.trusted (Mongoose 9).
+  /** Opening book that covers the report start date (same as New Stock Flow). */
+  findOpeningForStart: async (startDate) => {
+    const day = String(startDate || "").slice(0, 10);
     const docs = await OpeningInventory.find({
-      DateStart: mongoose.trusted({ $lte: fyStart }),
-      DateEnd: mongoose.trusted({ $gte: fyStart }),
+      DateStart: mongoose.trusted({ $lte: day }),
+      DateEnd: mongoose.trusted({ $gte: day }),
     })
       .select("DateStart DateEnd InvoetoryData")
       .sort({ DateStart: -1 })
       .lean();
     return docs[0] || null;
   },
+
+  /** @deprecated Prefer findOpeningForStart */
+  findOpeningForFy: async (fyStart) =>
+    StockFlowRepository.findOpeningForStart(fyStart),
 
   findProducts: () =>
     Sku.find({})
@@ -302,18 +150,18 @@ export const StockFlowRepository = {
 
   findStoresByIds: async (storeIds = []) => {
     const filter = objectIdIn(storeIds);
-    // No valid ids in a non-empty list → empty result (avoid CastError).
     if (!filter) {
       if (storeIds.length) return [];
-      return Store.find({}).select("StoreName code").lean();
+      return Store.find({}).select("StoreName code StockWithoutTax").lean();
     }
-    return Store.find({ _id: filter }).select("StoreName code").lean();
+    return Store.find({ _id: filter })
+      .select("StoreName code StockWithoutTax")
+      .lean();
   },
 
   /**
-   * Parallel movement buckets grouped by { storeId, productId }.
-   * throughStart = preFrom → day before startDate (opening roll-forward).
-   * period = startDate → endDate (display columns + closing period moves).
+   * Parallel movement buckets — aligned with NewStockFlowReportController.
+   * Optimized: no per-line product $lookup; 2 transfer pipelines; early date match.
    */
   loadBuckets: async ({
     storeIds,
@@ -324,19 +172,25 @@ export const StockFlowRepository = {
     periodFrom,
     periodTo,
     damage,
+    rcOpenFrom,
+    purchaseOpenTo,
+    /** When true (PCL / StockWithoutTax), skip Sales Invoice aggs. */
+    skipSales = false,
+    /** When true (non-PCL company stores), skip DC aggs. */
+    skipDc = false,
   }) => {
     const wantFresh = damage === "Fresh";
     const wantDamageOnly = damage === "Damage";
 
+    const rcThroughFrom = rcOpenFrom || throughStartFrom;
+    const purchaseThroughTo = purchaseOpenTo || null;
+
     const rcPostedMatch = { PostStatus: { $ne: "false" } };
-    // Legacy typo "Deliverd" + current enum "Delivered"
+    // New controller: Invoiced + Deliverd (legacy typo). Keep Delivered too.
     const dcDeliveredMatch = {
       PostStatus: { $in: ["Invoiced", "Deliverd", "Delivered"] },
     };
     const returnPostedMatch = {
-      PostStatus: { $in: [true, "true", "True"] },
-    };
-    const purchasePostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
     };
     const salesPostedMatch = {
@@ -345,25 +199,19 @@ export const StockFlowRepository = {
     const adjPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
     };
-    const transferOutPostedMatch = {
-      PostStatus: { $in: [true, "true", "True"] },
-    };
-    // Transfer In: boolean posted + legacy "Received"
-    const transferInPostedMatch = {
-      PostStatus: {
-        $in: [true, "true", "True", "Received", "received"],
-      },
+    // New: $nin false (includes Received / true / Post)
+    const transferPostedMatch = {
+      PostStatus: { $nin: [false, "false", "False"] },
     };
     const replacementPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
     };
 
-    const salesReturnCondition =
-      wantFresh
-        ? { Condition: { $ne: "Damage" } }
-        : wantDamageOnly
-          ? { Condition: "Damage" }
-          : {};
+    const salesReturnCondition = wantFresh
+      ? { Condition: { $ne: "Damage" } }
+      : wantDamageOnly
+        ? { Condition: "Damage" }
+        : {};
 
     const agg = (Model, pipeline) =>
       Model.collection.aggregate(pipeline, AGG_OPTS).toArray();
@@ -376,15 +224,19 @@ export const StockFlowRepository = {
       salesReturn,
       purchaseReturn,
       adjustment,
-      transferOutFromTout,
-      transferInFromTout,
-      transferInFromTin,
-      transferOutFromTin,
-      replacementFresh,
-      replacementDamage,
+      transferOut,
+      transferIn,
+      replacement,
     ] = await Promise.all([
+      // RC — opening from cutover; period remaining uses RC
       agg(Rc, [
-        { $match: { ...rcPostedMatch, ...storeMatch(storeIds) } },
+        {
+          $match: {
+            ...rcPostedMatch,
+            ...storeMatch(storeIds),
+            ...earlyDateMatch("RcDate", preFrom, rangeEnd),
+          },
+        },
         { $addFields: { _rcDate: ymd("$RcDate"), _storeId: storeIdExpr } },
         {
           $match: {
@@ -395,43 +247,20 @@ export const StockFlowRepository = {
         { $unwind: "$RcData" },
         {
           $addFields: {
-            _productId: productIdExpr(rcProductExpr),
+            _productId: productIdExpr({
+              $ifNull: ["$RcData.product", "$RcData.productId"],
+            }),
+            _rcBox: rcBoxExpr,
           },
         },
         { $match: productIdOk },
-        {
-          $lookup: {
-            from: "products",
-            let: {
-              pid: {
-                $convert: {
-                  input: "$_productId",
-                  to: "objectId",
-                  onError: null,
-                  onNull: null,
-                },
-              },
-            },
-            pipeline: [
-              { $match: { $expr: { $eq: ["$_id", "$$pid"] } } },
-              { $project: { BoxinCarton: 1 } },
-              { $limit: 1 },
-            ],
-            as: "_prod",
-          },
-        },
-        {
-          $addFields: {
-            _rcBox: rcLineBoxesExpr,
-          },
-        },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
             throughStart: bucketSum(
               "$_rcDate",
               "$_rcBox",
-              throughStartFrom,
+              rcThroughFrom,
               throughStartTo,
             ),
             period: bucketSum("$_rcDate", "$_rcBox", periodFrom, periodTo),
@@ -439,16 +268,12 @@ export const StockFlowRepository = {
         },
       ]),
 
-      // Purchase Box — period only, display only
+      // Purchase — opening before cutover + period display (no PostStatus filter)
       agg(PurchaseInvoice, [
         {
           $match: {
-            ...purchasePostedMatch,
             ...storeMatch(storeIds),
-            PurchaseInvoiceDate: {
-              $gte: String(periodFrom),
-              $lte: `${periodTo}\uffff`,
-            },
+            ...earlyDateMatch("PurchaseInvoiceDate", preFrom, periodTo),
           },
         },
         {
@@ -459,7 +284,7 @@ export const StockFlowRepository = {
         },
         {
           $match: {
-            _piDate: { $gte: periodFrom, $lte: periodTo },
+            _piDate: { $gte: preFrom, $lte: periodTo },
             _storeId: { $ne: "" },
           },
         },
@@ -474,136 +299,136 @@ export const StockFlowRepository = {
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
-            period: { $sum: "$_piBox" },
+            throughStart: bucketSum(
+              "$_piDate",
+              "$_piBox",
+              throughStartFrom,
+              purchaseThroughTo,
+            ),
+            period: bucketSum("$_piDate", "$_piBox", periodFrom, periodTo),
           },
         },
       ]),
 
-      // Sales Invoice — Sale Boxes column (display; closing still uses DC)
-      agg(SalesInvoice, [
-        {
-          $match: {
-            ...salesPostedMatch,
-            ...storeMatch(storeIds),
-          },
-        },
-        {
-          $addFields: {
-            _siDate: ymd("$SalesInvoiceDate"),
-            _storeId: storeIdExpr,
-          },
-        },
-        {
-          $match: {
-            _siDate: { $gte: preFrom, $lte: rangeEnd },
-            _storeId: { $ne: "" },
-          },
-        },
-        { $unwind: "$SalesData" },
-        {
-          $addFields: {
-            _productId: productIdExpr("$SalesData.product"),
-          },
-        },
-        { $match: productIdOk },
-        {
-          $lookup: {
-            from: "products",
-            let: {
-              pid: {
-                $convert: {
-                  input: "$_productId",
-                  to: "objectId",
-                  onError: null,
-                  onNull: null,
-                },
+      // Sales — company / non-PCL path (skip for Damage-only or PCL-only runs)
+      wantDamageOnly || skipSales
+        ? Promise.resolve([])
+        : agg(SalesInvoice, [
+            {
+              $match: {
+                ...salesPostedMatch,
+                ...storeMatch(storeIds),
+                ...earlyDateMatch("SalesInvoiceDate", preFrom, rangeEnd),
               },
             },
-            pipeline: [
-              { $match: { $expr: { $eq: ["$_id", "$$pid"] } } },
-              { $project: { BoxinCarton: 1 } },
-              { $limit: 1 },
-            ],
-            as: "_prod",
-          },
-        },
-        {
-          $addFields: {
-            _siBox: salesInvoiceBoxExpr,
-          },
-        },
-        {
-          $group: {
-            _id: { storeId: "$_storeId", productId: "$_productId" },
-            throughStart: bucketSum(
-              "$_siDate",
-              "$_siBox",
-              throughStartFrom,
-              throughStartTo,
-            ),
-            period: bucketSum("$_siDate", "$_siBox", periodFrom, periodTo),
-          },
-        },
-      ]),
+            {
+              $addFields: {
+                _saleDate: ymd("$SalesInvoiceDate"),
+                _storeId: storeIdExpr,
+              },
+            },
+            {
+              $match: {
+                _saleDate: { $gte: preFrom, $lte: rangeEnd },
+                _storeId: { $ne: "" },
+              },
+            },
+            { $unwind: "$SalesData" },
+            {
+              $addFields: {
+                _productId: productIdExpr("$SalesData.product"),
+                _saleBox: saleBoxExpr,
+              },
+            },
+            {
+              $match: {
+                ...productIdOk,
+                _saleBox: { $gt: 0 },
+              },
+            },
+            {
+              $group: {
+                _id: { storeId: "$_storeId", productId: "$_productId" },
+                throughStart: bucketSum(
+                  "$_saleDate",
+                  "$_saleBox",
+                  throughStartFrom,
+                  throughStartTo,
+                ),
+                period: bucketSum(
+                  "$_saleDate",
+                  "$_saleBox",
+                  periodFrom,
+                  periodTo,
+                ),
+              },
+            },
+          ]),
 
-      agg(OrderDc, [
-        { $match: { ...dcDeliveredMatch, ...storeMatch(storeIds) } },
-        { $addFields: { _dcDate: ymd("$DCDate"), _storeId: storeIdExpr } },
-        {
-          $match: {
-            _dcDate: { $gte: preFrom, $lte: rangeEnd },
-            _storeId: { $ne: "" },
-          },
-        },
-        { $unwind: "$DCData" },
-        {
-          $addFields: {
-            _productId: productIdExpr("$DCData.product"),
-            _dcBox: toDouble("$DCData.DeliveredBox"),
-          },
-        },
-        {
-          $match: {
-            ...productIdOk,
-            _dcBox: { $gt: 0 },
-          },
-        },
-        {
-          $group: {
-            _id: { storeId: "$_storeId", productId: "$_productId" },
-            throughStart: bucketSum(
-              "$_dcDate",
-              "$_dcBox",
-              throughStartFrom,
-              throughStartTo,
-            ),
-            period: bucketSum("$_dcDate", "$_dcBox", periodFrom, periodTo),
-          },
-        },
-      ]),
+      // DC — distributor / PCL path (skip when non-PCL only)
+      skipDc
+        ? Promise.resolve([])
+        : agg(OrderDc, [
+            {
+              $match: {
+                ...dcDeliveredMatch,
+                ...storeMatch(storeIds),
+                ...earlyDateMatch("DCDate", preFrom, rangeEnd),
+              },
+            },
+            {
+              $addFields: {
+                _dcDate: ymd("$DCDate"),
+                _storeId: storeIdExpr,
+              },
+            },
+            {
+              $match: {
+                _dcDate: { $gte: preFrom, $lte: rangeEnd },
+                _storeId: { $ne: "" },
+              },
+            },
+            { $unwind: "$DCData" },
+            {
+              $addFields: {
+                _productId: productIdExpr("$DCData.product"),
+                _dcBox: toDouble("$DCData.DeliveredBox"),
+              },
+            },
+            {
+              $match: {
+                ...productIdOk,
+                _dcBox: { $gt: 0 },
+              },
+            },
+            {
+              $group: {
+                _id: { storeId: "$_storeId", productId: "$_productId" },
+                throughStart: bucketSum(
+                  "$_dcDate",
+                  "$_dcBox",
+                  throughStartFrom,
+                  throughStartTo,
+                ),
+                period: bucketSum("$_dcDate", "$_dcBox", periodFrom, periodTo),
+              },
+            },
+          ]),
 
-      // Sales Return — SalesData if present, else SalesReturnData
+      // Sales Return — New: SalesReturnData only + posted
       agg(SalesInvoiceReturn, [
         {
           $match: {
-            $and: [
-              storeMatch(storeIds),
-              returnPostedMatch,
-              salesReturnCondition,
-            ].filter((part) => Object.keys(part).length),
+            ...storeMatch(storeIds),
+            ...returnPostedMatch,
+            ...salesReturnCondition,
+            ...earlyDateMatch("SalesInvoiceReturnDate", preFrom, rangeEnd),
           },
         },
         {
           $addFields: {
             _srd: ymd("$SalesInvoiceReturnDate"),
             _storeId: storeIdExpr,
-            _returnLines: {
-              $cond: [
-                { $gt: [{ $size: { $ifNull: ["$SalesData", []] } }, 0] },
-                "$SalesData",
-                { $ifNull: ["$SalesReturnData", []] },
-              ],
-            },
           },
         },
         {
@@ -612,10 +437,10 @@ export const StockFlowRepository = {
             _storeId: { $ne: "" },
           },
         },
-        { $unwind: "$_returnLines" },
+        { $unwind: "$SalesReturnData" },
         {
           $addFields: {
-            _productId: productIdExpr("$_returnLines.product"),
+            _productId: productIdExpr("$SalesReturnData.product"),
             _sretBox: salesReturnBoxExpr,
           },
         },
@@ -634,12 +459,13 @@ export const StockFlowRepository = {
         },
       ]),
 
+      // Purchase Return — Fresh lines only
       agg(PurchaseReturn, [
         {
           $match: {
-            $and: [storeMatch(storeIds), returnPostedMatch].filter(
-              (part) => Object.keys(part).length,
-            ),
+            ...storeMatch(storeIds),
+            ...returnPostedMatch,
+            ...earlyDateMatch("PurchaseReturnDate", preFrom, rangeEnd),
           },
         },
         {
@@ -680,9 +506,9 @@ export const StockFlowRepository = {
       agg(StockAdjustment, [
         {
           $match: {
-            $and: [adjPostedMatch, storeMatch(storeIds)].filter(
-              (part) => Object.keys(part).length,
-            ),
+            ...adjPostedMatch,
+            ...storeMatch(storeIds),
+            ...earlyDateMatch("AdjustmentDate", preFrom, rangeEnd),
           },
         },
         {
@@ -702,10 +528,10 @@ export const StockFlowRepository = {
           $addFields: {
             _productId: productIdExpr({
               $ifNull: [
-                "$AdjustmentData.product",
+                "$AdjustmentData.productName",
                 {
                   $ifNull: [
-                    "$AdjustmentData.productName",
+                    "$AdjustmentData.product",
                     "$AdjustmentData.Product",
                   ],
                 },
@@ -745,253 +571,149 @@ export const StockFlowRepository = {
         },
       ]),
 
-      // Transfer Out doc → stock OUT (Internal: StoreFrom, External: StoreTo)
+      // Transfer Out — New: StoreFrom only, PostStatus $nin false
       agg(InventoryTransferOut, [
         {
           $match: {
-            $and: [
-              transferOutPostedMatch,
-              transferStoreTouchMatch(storeIds),
-            ].filter((part) => Object.keys(part).length),
+            ...transferPostedMatch,
+            ...storeMatch(storeIds, "StoreFrom"),
+            ...earlyDateMatch("TransferOutDate", preFrom, rangeEnd),
           },
         },
         {
           $addFields: {
-            _xferDate: ymd("$TransferOutDate"),
+            _toutDate: ymd("$TransferOutDate"),
             _storeId: {
-              $cond: [
-                { $eq: ["$TransferType", "Internal Transfer"] },
-                { $toString: { $ifNull: ["$StoreFrom", ""] } },
-                { $toString: { $ifNull: ["$StoreTo", ""] } },
-              ],
+              $toString: { $ifNull: ["$StoreFrom", ""] },
             },
           },
         },
         {
           $match: {
-            $and: [
-              { _xferDate: { $gte: preFrom, $lte: rangeEnd } },
-              { _storeId: { $ne: "" } },
-              storeIdInFilter(storeIds, "_storeId"),
-            ].filter((part) => Object.keys(part).length),
+            _toutDate: { $gte: preFrom, $lte: rangeEnd },
+            _storeId: { $ne: "" },
           },
         },
-        ...transferGroupStages(
-          transferOutBoxExpr,
-          throughStartFrom,
-          throughStartTo,
-          periodFrom,
-          periodTo,
-        ),
+        { $unwind: "$TransferData" },
+        {
+          $addFields: {
+            _productId: productIdExpr("$TransferData.product"),
+            _toutBox: transferBoxExpr,
+          },
+        },
+        { $match: productIdOk },
+        {
+          $group: {
+            _id: { storeId: "$_storeId", productId: "$_productId" },
+            throughStart: bucketSum(
+              "$_toutDate",
+              "$_toutBox",
+              throughStartFrom,
+              throughStartTo,
+            ),
+            period: bucketSum("$_toutDate", "$_toutBox", periodFrom, periodTo),
+          },
+        },
       ]),
 
-      // Transfer Out doc → stock IN at StoreTo (Internal only)
-      agg(InventoryTransferOut, [
+      // Transfer In — New: StoreTo; throughStart only when Received
+      agg(InventoryTransferIn, [
         {
           $match: {
-            $and: [
-              transferOutPostedMatch,
-              { TransferType: "Internal Transfer" },
-              transferStoreTouchMatch(storeIds),
-            ].filter((part) => Object.keys(part).length),
+            ...transferPostedMatch,
+            ...storeMatch(storeIds, "StoreTo"),
+            ...earlyDateMatch("TransferInDate", preFrom, rangeEnd),
           },
         },
         {
           $addFields: {
-            _xferDate: ymd("$TransferOutDate"),
-            _storeId: { $toString: { $ifNull: ["$StoreTo", ""] } },
+            _tinDate: ymd("$TransferInDate"),
+            _storeId: {
+              $toString: { $ifNull: ["$StoreTo", ""] },
+            },
           },
         },
         {
           $match: {
-            $and: [
-              { _xferDate: { $gte: preFrom, $lte: rangeEnd } },
-              { _storeId: { $ne: "" } },
-              storeIdInFilter(storeIds, "_storeId"),
-            ].filter((part) => Object.keys(part).length),
+            _tinDate: { $gte: preFrom, $lte: rangeEnd },
+            _storeId: { $ne: "" },
           },
         },
-        ...transferGroupStages(
-          transferOutBoxExpr,
-          throughStartFrom,
-          throughStartTo,
-          periodFrom,
-          periodTo,
-        ),
-      ]),
-
-      // Transfer In doc → stock IN at StoreTo (posted or legacy Received)
-      agg(InventoryTransferIn, [
-        {
-          $match: {
-            $and: [
-              transferInPostedMatch,
-              transferStoreTouchMatch(storeIds),
-            ].filter((part) => Object.keys(part).length),
-          },
-        },
+        { $unwind: "$TransferData" },
         {
           $addFields: {
-            _xferDate: ymd("$TransferInDate"),
-            _storeId: { $toString: { $ifNull: ["$StoreTo", ""] } },
+            _productId: productIdExpr("$TransferData.product"),
+            _tinBox: transferBoxExpr,
           },
         },
+        { $match: productIdOk },
         {
-          $match: {
-            $and: [
-              { _xferDate: { $gte: preFrom, $lte: rangeEnd } },
-              { _storeId: { $ne: "" } },
-              storeIdInFilter(storeIds, "_storeId"),
-            ].filter((part) => Object.keys(part).length),
-          },
-        },
-        ...transferGroupStages(
-          transferInBoxExpr,
-          throughStartFrom,
-          throughStartTo,
-          periodFrom,
-          periodTo,
-        ),
-      ]),
-
-      // Transfer In doc → stock OUT at StoreFrom (Internal / legacy with From)
-      agg(InventoryTransferIn, [
-        {
-          $match: {
-            $and: [
-              transferInPostedMatch,
-              transferStoreTouchMatch(storeIds),
+          $group: {
+            _id: { storeId: "$_storeId", productId: "$_productId" },
+            throughStart: bucketSum(
+              "$_tinDate",
               {
-                StoreFrom: {
-                  $nin: [null, "", "null", "undefined"],
-                },
+                $cond: [
+                  { $eq: ["$PostStatus", "Received"] },
+                  "$_tinBox",
+                  0,
+                ],
               },
-            ].filter((part) => Object.keys(part).length),
+              throughStartFrom,
+              throughStartTo,
+            ),
+            period: bucketSum("$_tinDate", "$_tinBox", periodFrom, periodTo),
+          },
+        },
+      ]),
+
+      // Replacement — New: productFrom + totalBoxesTo (always subtract in formula)
+      agg(StockReplacement, [
+        {
+          $match: {
+            ...replacementPostedMatch,
+            ...storeMatch(storeIds),
+            ...earlyDateMatch("ReplacementDate", preFrom, rangeEnd),
           },
         },
         {
           $addFields: {
-            _xferDate: ymd("$TransferInDate"),
-            _storeId: { $toString: { $ifNull: ["$StoreFrom", ""] } },
+            _replDate: ymd("$ReplacementDate"),
+            _storeId: storeIdExpr,
           },
         },
         {
           $match: {
-            $and: [
-              { _xferDate: { $gte: preFrom, $lte: rangeEnd } },
-              { _storeId: { $ne: "" } },
-              storeIdInFilter(storeIds, "_storeId"),
-            ].filter((part) => Object.keys(part).length),
+            _replDate: { $gte: preFrom, $lte: rangeEnd },
+            _storeId: { $ne: "" },
           },
         },
-        ...transferGroupStages(
-          transferInBoxExpr,
-          throughStartFrom,
-          throughStartTo,
-          periodFrom,
-          periodTo,
-        ),
+        { $unwind: "$ReplacementData" },
+        {
+          $addFields: {
+            _productId: productIdExpr("$ReplacementData.productFrom"),
+            _replBox: replacementBoxExpr,
+          },
+        },
+        { $match: productIdOk },
+        {
+          $group: {
+            _id: { storeId: "$_storeId", productId: "$_productId" },
+            throughStart: bucketSum(
+              "$_replDate",
+              "$_replBox",
+              throughStartFrom,
+              throughStartTo,
+            ),
+            period: bucketSum(
+              "$_replDate",
+              "$_replBox",
+              periodFrom,
+              periodTo,
+            ),
+          },
+        },
       ]),
-
-      // Stock Replacement — matches stockReplacement.service stock moves:
-      // Fresh TotalProduct: minus productTo (good stock given out)
-      // Damage stock: plus productFrom (damaged stock taken in)
-      wantDamageOnly
-        ? Promise.resolve([])
-        : agg(StockReplacement, [
-            {
-              $match: {
-                $and: [replacementPostedMatch, storeMatch(storeIds)].filter(
-                  (part) => Object.keys(part).length,
-                ),
-              },
-            },
-            {
-              $addFields: {
-                _replDate: ymd("$ReplacementDate"),
-                _storeId: storeIdExpr,
-              },
-            },
-            {
-              $match: {
-                _replDate: { $gte: preFrom, $lte: rangeEnd },
-                _storeId: { $ne: "" },
-              },
-            },
-            { $unwind: "$ReplacementData" },
-            {
-              $addFields: {
-                _productId: productIdExpr("$ReplacementData.productTo"),
-                _replBox: replacementToBoxExpr,
-              },
-            },
-            { $match: productIdOk },
-            {
-              $group: {
-                _id: { storeId: "$_storeId", productId: "$_productId" },
-                throughStart: bucketSum(
-                  "$_replDate",
-                  "$_replBox",
-                  throughStartFrom,
-                  throughStartTo,
-                ),
-                period: bucketSum(
-                  "$_replDate",
-                  "$_replBox",
-                  periodFrom,
-                  periodTo,
-                ),
-              },
-            },
-          ]),
-      wantFresh
-        ? Promise.resolve([])
-        : agg(StockReplacement, [
-            {
-              $match: {
-                $and: [replacementPostedMatch, storeMatch(storeIds)].filter(
-                  (part) => Object.keys(part).length,
-                ),
-              },
-            },
-            {
-              $addFields: {
-                _replDate: ymd("$ReplacementDate"),
-                _storeId: storeIdExpr,
-              },
-            },
-            {
-              $match: {
-                _replDate: { $gte: preFrom, $lte: rangeEnd },
-                _storeId: { $ne: "" },
-              },
-            },
-            { $unwind: "$ReplacementData" },
-            {
-              $addFields: {
-                _productId: productIdExpr("$ReplacementData.productFrom"),
-                _replBox: replacementFromBoxExpr,
-              },
-            },
-            { $match: productIdOk },
-            {
-              $group: {
-                _id: { storeId: "$_storeId", productId: "$_productId" },
-                throughStart: bucketSum(
-                  "$_replDate",
-                  "$_replBox",
-                  throughStartFrom,
-                  throughStartTo,
-                ),
-                period: bucketSum(
-                  "$_replDate",
-                  "$_replBox",
-                  periodFrom,
-                  periodTo,
-                ),
-              },
-            },
-          ]),
     ]);
 
     return {
@@ -1002,11 +724,11 @@ export const StockFlowRepository = {
       salesReturn,
       purchaseReturn,
       adjustment,
-      transferOut: mergeQtyBuckets(transferOutFromTout, transferOutFromTin),
-      transferIn: mergeQtyBuckets(transferInFromTout, transferInFromTin),
-      // Fresh: productTo leaves TotalProduct. Damage: productFrom enters DamageProduct.
-      replacement: wantDamageOnly ? replacementDamage : replacementFresh,
-      replacementMode: wantDamageOnly ? "damageIn" : "freshOut",
+      transferOut,
+      transferIn,
+      replacement,
+      // Always subtract (NewStockFlow). Damage view still uses productFrom qty.
+      replacementMode: "freshOut",
     };
   },
 };

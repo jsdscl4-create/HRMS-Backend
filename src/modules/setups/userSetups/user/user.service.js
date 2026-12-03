@@ -81,7 +81,7 @@ export const userRegisterService = async (data, userId) => {
 };
 
 export const updateUserService = async (data, userId) => {
-  const { userId: _id, Roles, ...rest } = data;
+  const { userId: _id, Roles, password, ...rest } = data;
   const record = await userRepository.findById(_id);
   if (!record) throw new AppError(HTTP_STATUS.NOT_FOUND, labels.userNotFound);
 
@@ -93,6 +93,10 @@ export const updateUserService = async (data, userId) => {
     rest.userType !== undefined ? rest.userType : record.userType;
   const permissions =
     Roles !== undefined ? rolesForSave(nextType, Roles) : null;
+  const hashedPassword =
+    password !== undefined && String(password).trim() !== ""
+      ? await bcrypt.hash(String(password), 10)
+      : null;
 
   const session = await mongoose.startSession();
   try {
@@ -102,6 +106,7 @@ export const updateUserService = async (data, userId) => {
         _id,
         {
           ...rest,
+          ...(hashedPassword ? { password: hashedPassword } : {}),
           ...(permissions
             ? { permissionsAssigned: permissions.length > 0 }
             : {}),

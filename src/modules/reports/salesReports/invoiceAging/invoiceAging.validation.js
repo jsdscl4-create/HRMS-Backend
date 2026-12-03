@@ -37,6 +37,19 @@ const boolish = z.preprocess((value) => {
   return value;
 }, z.boolean());
 
+/** null / "all" = no remarks filter (live "With Remarks"). false = blank only. true = remarked only. */
+const remarksFilter = z.preprocess((value) => {
+  if (value == null || value === "" || value === "all" || value === "All") return null;
+  if (typeof value === "boolean") return value;
+  if (value === "true" || value === "Yes" || value === "yes" || value === 1 || value === "1") {
+    return true;
+  }
+  if (value === "false" || value === "No" || value === "no" || value === 0 || value === "0") {
+    return false;
+  }
+  return value;
+}, z.boolean().nullable());
+
 export const invoiceAgingSchema = z
   .object({
     startDate: day.optional(),
@@ -49,8 +62,8 @@ export const invoiceAgingSchema = z
     customers: idList.optional(),
     distributors: idList.optional(),
     separateCheque: boolish.optional().default(false),
-    // undefined = do not filter by remarks; true/false = with/without remarks only
-    withRemarks: boolish.optional(),
+    // null/"all" = no filter (live default); false = blank only; true = remarked only
+    withRemarks: remarksFilter.optional(),
   })
   .superRefine((value, ctx) => {
     const startDate = value.startDate || value.dateFrom;
@@ -104,6 +117,5 @@ export const invoiceAgingSchema = z
         : [],
     distributors: value.distributors?.length ? value.distributors : [],
     separateCheque: value.separateCheque === true,
-    withRemarks:
-      value.withRemarks === undefined ? null : value.withRemarks === true,
+    withRemarks: value.withRemarks === undefined ? null : value.withRemarks,
   }));

@@ -4,7 +4,10 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { OrderBooker } from "../../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
+import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
 import { toObjectId } from "../../../../utils/objectId.js";
+
+const AGG_OPTS = { allowDiskUse: true };
 
 /**
  * Match string or ObjectId ids. Queries go through the native collection,
@@ -20,6 +23,75 @@ const idEq = (field, value) => {
 const asNum = (value) => {
   const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) ? number : 0;
+};
+
+/** Coerce a line field to double inside $reduce (handles string/null). */
+const lineNum = (field) => ({
+  $convert: {
+    input: `$$this.${field}`,
+    to: "double",
+    onError: 0,
+    onNull: 0,
+  },
+});
+
+const reduceSum = (field) => ({
+  $reduce: {
+    input: { $ifNull: ["$SalesData", []] },
+    initialValue: 0,
+    in: { $add: ["$$value", lineNum(field)] },
+  },
+});
+
+const reduceSumDist = (field) => ({
+  $reduce: {
+    input: { $ifNull: ["$InvoiceData", []] },
+    initialValue: 0,
+    in: {
+      $add: [
+        "$$value",
+        {
+          $convert: {
+            input: `$$this.${field}`,
+            to: "double",
+            onError: 0,
+            onNull: 0,
+          },
+        },
+      ],
+    },
+  },
+});
+
+/**
+ * Sales line discount / marketing helpers — same math as sumSalesLines().
+ * offers = RToffer+…+SpecialTO+Claimable+UnClaimable
+ * discount = diBspass + offers - Claimable - UnClaimable
+ */
+const salesOffersExpr = {
+  $add: [
+    lineNum("RToffer"),
+    lineNum("WToffer"),
+    lineNum("RpDrive"),
+    lineNum("WHOLESALEDEAL"),
+    lineNum("RTWholeSale"),
+    lineNum("SubDisTPromotion"),
+    lineNum("TradeOffer"),
+    lineNum("HOTZONEDRIVE"),
+    lineNum("SPECIALDISCOUNT"),
+    lineNum("SpecialTO"),
+    lineNum("ClaimableSpecialTO"),
+    lineNum("UnClaimableSpecialTO"),
+  ],
+};
+
+const salesDiscountExpr = {
+  $add: [
+    lineNum("diBspass"),
+    salesOffersExpr,
+    { $multiply: [lineNum("ClaimableSpecialTO"), -1] },
+    { $multiply: [lineNum("UnClaimableSpecialTO"), -1] },
+  ],
 };
 
 const DIMENSIONS = [
@@ -73,6 +145,25 @@ const DIMENSIONS = [
   },
 ];
 
+/** Which master data to hydrate for each summary mode. */
+const DIMS_FOR_SUMMARY = {
+  invoiceWise: ["client", "distributor", "store", "location", "orderBooker", "geo"],
+  invoiceWiseWithGst: [
+    "client",
+    "distributor",
+    "store",
+    "location",
+    "orderBooker",
+    "geo",
+  ],
+  regionAndCityWise: ["client", "distributor", "store", "geo"],
+  customerWise: ["client", "distributor", "geo"],
+  customerWiseNew: ["client", "distributor", "geo"],
+  orderBookerWise: ["orderBooker", "distributor", "geo"],
+  productWise: ["store"],
+  productAndClientWise: ["client", "distributor", "store"],
+};
+
 const oidCache = () => {
   const cache = new Map();
   return (v) => {
@@ -97,16 +188,25 @@ const loadByIds = async (db, collectionName, ids, projection) => {
   return new Map(docs.map((doc) => [String(doc._id), doc]));
 };
 
-const attachDimensions = async (rows) => {
+const attachDimensions = async (rows, needed) => {
   const db = mongoose.connection.db;
   const oid = oidCache();
+  const want = new Set(needed);
+
+  const dimKeys = [];
+  if (want.has("client")) dimKeys.push("clientId");
+  if (want.has("distributor")) dimKeys.push("distributorId");
+  if (want.has("store")) dimKeys.push("storeId");
+  if (want.has("location")) dimKeys.push("locationId");
+  if (want.has("orderBooker")) dimKeys.push("orderBookerId");
 
   for (const row of rows) {
-    for (const { idKey } of DIMENSIONS) row[idKey] = oid(row[idKey]);
+    for (const idKey of dimKeys) row[idKey] = oid(row[idKey]);
   }
 
+  const dims = DIMENSIONS.filter((d) => dimKeys.includes(d.idKey));
   await Promise.all(
-    DIMENSIONS.map(async ({ idKey, docKey, collection, projection }) => {
+    dims.map(async ({ idKey, docKey, collection, projection }) => {
       const unique = new Map();
       for (const row of rows) {
         if (row[idKey]) unique.set(String(row[idKey]), row[idKey]);
@@ -124,7 +224,7 @@ const attachDimensions = async (rows) => {
 };
 
 /** Resolve City / Zone / Region / distributor order booker names from distributor docs. */
-const attachDistributorGeography = async (rows) => {
+const attachDistributorGeography = async (rows, { needBooker = true } = {}) => {
   const db = mongoose.connection.db;
   const oid = oidCache();
   const cityIds = new Map();
@@ -153,7 +253,7 @@ const attachDistributorGeography = async (rows) => {
       regionIds.set(String(regionId), regionId);
       row.regionId = regionId;
     }
-    if (bookerId) {
+    if (needBooker && bookerId) {
       bookerIds.set(String(bookerId), bookerId);
       if (!row.orderBookerId) row.orderBookerId = bookerId;
     }
@@ -163,34 +263,41 @@ const attachDistributorGeography = async (rows) => {
     loadByIds(db, "cities", cityIds, { CityName: 1, Region: 1 }),
     loadByIds(db, "zones", zoneIds, { ZoneName: 1, Region: 1 }),
     loadByIds(db, "regions", regionIds, { RegionName: 1 }),
-    loadByIds(db, "ditributor-orderbookers", bookerIds, {
-      OrderBookerName: 1,
-      name: 1,
-    }),
+    needBooker
+      ? loadByIds(db, "ditributor-orderbookers", bookerIds, {
+          OrderBookerName: 1,
+          name: 1,
+        })
+      : Promise.resolve(new Map()),
   ]);
 
   for (const row of rows) {
     if (row.cityId) row.cityDoc = cities.get(String(row.cityId));
     if (row.zoneId) row.zoneDoc = zones.get(String(row.zoneId));
     if (row.regionId) row.regionDoc = regions.get(String(row.regionId));
-    if (row.orderBookerId && !row.orderBookerDoc) {
+    if (needBooker && row.orderBookerId && !row.orderBookerDoc) {
       row.orderBookerDoc = bookers.get(String(row.orderBookerId));
     }
   }
 };
 
+/** Index-friendly order: PostStatus → Store → SalesInvoiceDate. */
 const buildSalesMatch = ({ startDate, endDate, store, location }) => {
   const match = {
+    PostStatus: true,
     SalesInvoiceDate: {
       $gte: String(startDate),
       $lte: String(endDate),
     },
-    PostStatus: true,
   };
   Object.assign(match, idEq("Store", store), idEq("Location", location));
   return match;
 };
 
+/**
+ * Distributor / PCL invoices — same as old SalesinvoiceSummry: NO PostStatus filter.
+ * Live PCL docs use legacy values ("true", "Send"), not only model enum "Posted".
+ */
 const buildDistributorMatch = ({ startDate, endDate, store }) => {
   const match = {
     InvoiceDate: {
@@ -202,17 +309,171 @@ const buildDistributorMatch = ({ startDate, endDate, store }) => {
   return match;
 };
 
-const SALES_PROJECTION = {
+/** Posted sales returns — old popup merges these as negative invoice rows. */
+const buildSalesReturnMatch = ({ startDate, endDate, store, location }) => {
+  const match = {
+    PostStatus: true,
+    SalesInvoiceReturnDate: {
+      $gte: String(startDate),
+      $lte: String(endDate),
+    },
+  };
+  Object.assign(match, idEq("Store", store), idEq("Location", location));
+  return match;
+};
+
+/** Prefer legacy SalesReturnData when present; else SalesData. */
+const returnLinesExpr = {
+  $let: {
+    vars: {
+      legacy: { $ifNull: ["$SalesReturnData", []] },
+      modern: { $ifNull: ["$SalesData", []] },
+    },
+    in: {
+      $cond: [
+        { $gt: [{ $size: "$$legacy" }, 0] },
+        "$$legacy",
+        "$$modern",
+      ],
+    },
+  },
+};
+
+const reduceSumOn = (linesExpr, field) => ({
+  $reduce: {
+    input: linesExpr,
+    initialValue: 0,
+    in: {
+      $add: [
+        "$$value",
+        {
+          $convert: {
+            input: `$$this.${field}`,
+            to: "double",
+            onError: 0,
+            onNull: 0,
+          },
+        },
+      ],
+    },
+  },
+});
+
+/** Old dump: return discount = sum of offer parts (SpecialTO included). */
+const returnDiscountExpr = (linesExpr) => ({
+  $reduce: {
+    input: linesExpr,
+    initialValue: 0,
+    in: {
+      $add: [
+        "$$value",
+        {
+          $add: [
+            {
+              $convert: {
+                input: "$$this.diBspass",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.RToffer",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.WToffer",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.RpDrive",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.WHOLESALEDEAL",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.RTWholeSale",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.SubDisTPromotion",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.TradeOffer",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.HOTZONEDRIVE",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.SPECIALDISCOUNT",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+            {
+              $convert: {
+                input: "$$this.SpecialTO",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+          ],
+        },
+      ],
+    },
+  },
+});
+
+/** Slim line fields for product-wise path (avoid shipping unused offer cols on dist). */
+const SALES_LINE_PROJECTION = {
   SalesInvoice: 1,
   SalesInvoiceDate: 1,
   Store: 1,
   Location: 1,
   Client: 1,
   OrderBooker: 1,
-  SalesFlowRef: 1,
-  TTS: 1,
-  TotalAmount: 1,
   "SalesData.totalBox": 1,
+  "SalesData.unit": 1,
   "SalesData.Gst": 1,
   "SalesData.TotalValueExclGst": 1,
   "SalesData.netAmunt": 1,
@@ -233,15 +494,11 @@ const SALES_PROJECTION = {
   "SalesData.product": 1,
 };
 
-const DISTRIBUTOR_PROJECTION = {
+const DISTRIBUTOR_LINE_PROJECTION = {
   DitributorInvoiceCode: 1,
   InvoiceDate: 1,
   Store: 1,
   Distrbutor: 1,
-  LessAdvanceDis: 1,
-  TotalAmount: 1,
-  AddAmount: 1,
-  LessAmount: 1,
   "InvoiceData.DeliveredBox": 1,
   "InvoiceData.totalBox": 1,
   "InvoiceData.carton": 1,
@@ -377,6 +634,7 @@ const addQty = (qtyByProduct, productId, qty) => {
 const loadCostRates = async (qtyMaps) => {
   const ids = new Map();
   for (const qtyByProduct of qtyMaps) {
+    if (!qtyByProduct) continue;
     for (const id of qtyByProduct.keys()) {
       if (ids.has(id)) continue;
       const objectId = toObjectId(id);
@@ -413,199 +671,443 @@ const loadCostRates = async (qtyMaps) => {
 const applyCost = (rows, rates) => {
   for (const row of rows) {
     let cost = 0;
-    for (const [id, qty] of row.qtyByProduct) {
-      cost += qty * (rates.get(id) || 0);
+    if (row.qtyByProduct) {
+      for (const [id, qty] of row.qtyByProduct) {
+        cost += qty * (rates.get(id) || 0);
+      }
     }
     row.cost = cost;
     delete row.qtyByProduct;
   }
 };
 
-const sumSalesLines = (lines) => {
-  let totalBox = 0;
-  let gst = 0;
-  let grossAmount = 0;
-  let netAmount = 0;
-  let advanceTax = 0;
-  let discount = 0;
-  let specialTo = 0;
-  let specialDiscount = 0;
-  let claimedScheme = 0;
-  let unclaimedScheme = 0;
-  let marketingExpense = 0;
+const productQtysToMap = (pairs) => {
   const qtyByProduct = new Map();
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const diBspass = asNum(line.diBspass);
-    const rToffer = asNum(line.RToffer);
-    const wToffer = asNum(line.WToffer);
-    const rpDrive = asNum(line.RpDrive);
-    const wholesaleDeal = asNum(line.WHOLESALEDEAL);
-    const rtWholeSale = asNum(line.RTWholeSale);
-    const subDist = asNum(line.SubDisTPromotion);
-    const tradeOffer = asNum(line.TradeOffer);
-    const hotZone = asNum(line.HOTZONEDRIVE);
-    const special = asNum(line.SPECIALDISCOUNT);
-    const specialToLine = asNum(line.SpecialTO);
-    const claimed = asNum(line.ClaimableSpecialTO);
-    const unclaimed = asNum(line.UnClaimableSpecialTO);
-    const offers =
-      rToffer +
-      wToffer +
-      rpDrive +
-      wholesaleDeal +
-      rtWholeSale +
-      subDist +
-      tradeOffer +
-      hotZone +
-      special +
-      specialToLine +
-      claimed +
-      unclaimed;
-
-    totalBox += asNum(line.totalBox);
-    gst += asNum(line.Gst);
-    grossAmount += asNum(line.TotalValueExclGst);
-    netAmount += asNum(line.netAmunt);
-    advanceTax += asNum(line.AdvanceTax);
-    discount += diBspass + offers - claimed - unclaimed;
-    specialTo += specialToLine;
-    specialDiscount += special;
-    claimedScheme += claimed;
-    unclaimedScheme += unclaimed;
-    marketingExpense += offers;
-    addQty(qtyByProduct, line.product, line.totalBox);
+  if (!Array.isArray(pairs)) return qtyByProduct;
+  for (let i = 0; i < pairs.length; i++) {
+    const pair = pairs[i];
+    addQty(qtyByProduct, pair?.p, pair?.q);
   }
+  return qtyByProduct;
+};
 
-  return {
-    totalBox,
-    gst,
-    grossAmount,
-    netAmount,
-    advanceTax,
-    discount,
-    specialTo,
-    specialDiscount,
-    claimedScheme,
-    unclaimedScheme,
-    marketingExpense,
-    qtyByProduct,
-  };
+/** Invoice-level sales pipeline: sum lines in Mongo, ship compact product qtys only. */
+const salesInvoiceAggPipeline = (filters) => [
+  { $match: buildSalesMatch(filters) },
+  {
+    $project: {
+      _id: 0,
+      invoice: "$SalesInvoice",
+      date: "$SalesInvoiceDate",
+      storeId: "$Store",
+      locationId: "$Location",
+      clientId: "$Client",
+      orderBookerId: "$OrderBooker",
+      salesFlowRef: { $ifNull: ["$SalesFlowRef", ""] },
+      tts: {
+        $convert: { input: "$TTS", to: "double", onError: 0, onNull: 0 },
+      },
+      totalAmount: {
+        $convert: {
+          input: "$TotalAmount",
+          to: "double",
+          onError: 0,
+          onNull: 0,
+        },
+      },
+      totalBox: reduceSum("totalBox"),
+      gst: reduceSum("Gst"),
+      grossAmount: reduceSum("TotalValueExclGst"),
+      netAmount: reduceSum("netAmunt"),
+      advanceTax: reduceSum("AdvanceTax"),
+      specialTo: reduceSum("SpecialTO"),
+      specialDiscount: reduceSum("SPECIALDISCOUNT"),
+      claimedScheme: reduceSum("ClaimableSpecialTO"),
+      unclaimedScheme: reduceSum("UnClaimableSpecialTO"),
+      discount: {
+        $reduce: {
+          input: { $ifNull: ["$SalesData", []] },
+          initialValue: 0,
+          in: { $add: ["$$value", salesDiscountExpr] },
+        },
+      },
+      marketingExpense: {
+        $reduce: {
+          input: { $ifNull: ["$SalesData", []] },
+          initialValue: 0,
+          in: { $add: ["$$value", salesOffersExpr] },
+        },
+      },
+      productQtys: {
+        $map: {
+          input: { $ifNull: ["$SalesData", []] },
+          as: "l",
+          in: {
+            p: "$$l.product",
+            q: {
+              $convert: {
+                input: "$$l.totalBox",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+];
+
+const distributorInvoiceAggPipeline = (filters) => [
+  { $match: buildDistributorMatch(filters) },
+  {
+    $project: {
+      _id: 0,
+      invoice: "$DitributorInvoiceCode",
+      date: "$InvoiceDate",
+      storeId: "$Store",
+      distributorId: "$Distrbutor",
+      tts: {
+        $convert: {
+          input: "$LessAdvanceDis",
+          to: "double",
+          onError: 0,
+          onNull: 0,
+        },
+      },
+      totalAmount: {
+        $convert: {
+          input: "$TotalAmount",
+          to: "double",
+          onError: 0,
+          onNull: 0,
+        },
+      },
+      addFreightAmount: {
+        $convert: {
+          input: "$AddAmount",
+          to: "double",
+          onError: 0,
+          onNull: 0,
+        },
+      },
+      lessFreightAmount: {
+        $convert: {
+          input: "$LessAmount",
+          to: "double",
+          onError: 0,
+          onNull: 0,
+        },
+      },
+      totalBox: reduceSumDist("DeliveredBox"),
+      gst: reduceSumDist("Gst"),
+      grossAmount: reduceSumDist("Amount"),
+      netAmount: reduceSumDist("netAmount"),
+      discount: reduceSumDist("discount"),
+      specialTo: reduceSumDist("SpecialTO"),
+      specialDiscount: {
+        $reduce: {
+          input: { $ifNull: ["$InvoiceData", []] },
+          initialValue: 0,
+          in: {
+            $add: [
+              "$$value",
+              {
+                $cond: [
+                  { $eq: ["$$this.specialdiscount", "NaN"] },
+                  0,
+                  {
+                    $convert: {
+                      input: "$$this.specialdiscount",
+                      to: "double",
+                      onError: 0,
+                      onNull: 0,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      claimedScheme: reduceSumDist("ClaimableSpecialTO"),
+      unclaimedScheme: reduceSumDist("UnClaimableSpecialTO"),
+      marketingExpense: {
+        $reduce: {
+          input: { $ifNull: ["$InvoiceData", []] },
+          initialValue: 0,
+          in: {
+            $add: [
+              "$$value",
+              {
+                $multiply: [
+                  {
+                    $convert: {
+                      input: "$$this.Amount",
+                      to: "double",
+                      onError: 0,
+                      onNull: 0,
+                    },
+                  },
+                  0.02,
+                ],
+              },
+            ],
+          },
+        },
+      },
+      productQtys: {
+        $map: {
+          input: { $ifNull: ["$InvoiceData", []] },
+          as: "l",
+          in: {
+            p: "$$l.product",
+            q: {
+              $convert: {
+                input: "$$l.DeliveredBox",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+];
+
+/**
+ * Sales returns — same as old SalesDump + mergeSalesReturnInvoices:
+ * stored positive in DB, report ships them as negatives.
+ */
+const salesReturnAggPipeline = (filters) => [
+  { $match: buildSalesReturnMatch(filters) },
+  { $addFields: { _lines: returnLinesExpr } },
+  {
+    $project: {
+      _id: 0,
+      invoice: "$SalesReturnNumber",
+      date: "$SalesInvoiceReturnDate",
+      storeId: "$Store",
+      locationId: "$Location",
+      clientId: "$Client",
+      isDistributor: { $ifNull: ["$isDistributor", false] },
+      orderBookerId: "$OrderBooker",
+      salesFlowRef: { $ifNull: ["$SalesFlowRef", ""] },
+      totalBox: reduceSumOn("$_lines", "totalBox"),
+      gst: reduceSumOn("$_lines", "Gst"),
+      grossAmount: reduceSumOn("$_lines", "TotalValueExclGst"),
+      netAmount: reduceSumOn("$_lines", "netAmunt"),
+      advanceTax: reduceSumOn("$_lines", "AdvanceTax"),
+      specialTo: reduceSumOn("$_lines", "SpecialTO"),
+      specialDiscount: reduceSumOn("$_lines", "SPECIALDISCOUNT"),
+      claimedScheme: reduceSumOn("$_lines", "ClaimableSpecialTO"),
+      unclaimedScheme: reduceSumOn("$_lines", "UnClaimableSpecialTO"),
+      tts: reduceSumOn("$_lines", "TTS"),
+      discount: returnDiscountExpr("$_lines"),
+      productQtys: {
+        $map: {
+          input: "$_lines",
+          as: "l",
+          in: {
+            p: "$$l.product",
+            q: {
+              $convert: {
+                input: "$$l.totalBox",
+                to: "double",
+                onError: 0,
+                onNull: 0,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+];
+
+const neg = (value) => -asNum(value);
+
+const RETURN_LINE_PROJECTION = {
+  SalesReturnNumber: 1,
+  SalesInvoiceReturnDate: 1,
+  SalesFlowRef: 1,
+  Store: 1,
+  Location: 1,
+  Client: 1,
+  isDistributor: 1,
+  OrderBooker: 1,
+  SalesReturnData: 1,
+  SalesData: 1,
+};
+
+const returnLinesOf = (doc) => {
+  const legacy = doc.SalesReturnData;
+  if (Array.isArray(legacy) && legacy.length) return legacy;
+  return Array.isArray(doc.SalesData) ? doc.SalesData : [];
 };
 
 export class SaleInvoiceSummaryRepository {
-  /** Posted sales invoices — one row per invoice, summed without $unwind. */
-  async findSalesInvoiceRows(filters) {
-    const docs = await SalesInvoice.collection
-      .find(buildSalesMatch(filters))
-      .project(SALES_PROJECTION)
-      .toArray();
+  /**
+   * Posted sales + distributor invoices + sales returns (negated).
+   * Line totals in Mongo ($reduce); full line arrays not shipped for invoices.
+   * Matches old SalesinvoiceSummryPopup (mergeSalesReturnInvoices).
+   */
+  async findInvoiceRows(filters) {
+    const [salesDocs, distributorDocs, returnDocs] = await Promise.all([
+      SalesInvoice.collection
+        .aggregate(salesInvoiceAggPipeline(filters), AGG_OPTS)
+        .toArray(),
+      DistrbutorInvoice.collection
+        .aggregate(distributorInvoiceAggPipeline(filters), AGG_OPTS)
+        .toArray(),
+      SalesInvoiceReturn.collection
+        .aggregate(salesReturnAggPipeline(filters), AGG_OPTS)
+        .toArray(),
+    ]);
 
-    const rows = new Array(docs.length);
-    for (let i = 0; i < docs.length; i++) {
-      const doc = docs[i];
-      rows[i] = {
+    const salesRows = new Array(salesDocs.length);
+    for (let i = 0; i < salesDocs.length; i++) {
+      const doc = salesDocs[i];
+      salesRows[i] = {
         source: "sales",
-        invoice: doc.SalesInvoice,
-        date: doc.SalesInvoiceDate,
-        storeId: doc.Store,
-        locationId: doc.Location,
-        clientId: doc.Client,
-        orderBookerId: doc.OrderBooker,
-        salesFlowRef: doc.SalesFlowRef || "",
-        tts: asNum(doc.TTS),
-        totalAmount: asNum(doc.TotalAmount),
+        invoice: doc.invoice,
+        date: doc.date,
+        storeId: doc.storeId,
+        locationId: doc.locationId,
+        clientId: doc.clientId,
+        orderBookerId: doc.orderBookerId,
+        salesFlowRef: doc.salesFlowRef || "",
+        tts: asNum(doc.tts),
+        totalAmount: asNum(doc.totalAmount),
         addFreightAmount: 0,
         lessFreightAmount: 0,
+        totalBox: asNum(doc.totalBox),
+        gst: asNum(doc.gst),
+        grossAmount: asNum(doc.grossAmount),
+        netAmount: asNum(doc.netAmount),
+        advanceTax: asNum(doc.advanceTax),
+        discount: asNum(doc.discount),
+        specialTo: asNum(doc.specialTo),
+        specialDiscount: asNum(doc.specialDiscount),
+        claimedScheme: asNum(doc.claimedScheme),
+        unclaimedScheme: asNum(doc.unclaimedScheme),
+        marketingExpense: asNum(doc.marketingExpense),
         cost: 0,
-        ...sumSalesLines(doc.SalesData || []),
+        qtyByProduct: productQtysToMap(doc.productQtys),
       };
     }
-    applyCost(rows, await loadCostRates(rows.map((row) => row.qtyByProduct)));
-    return rows;
-  }
 
-  /** Distributor invoices — same row shape, no line unwind in Mongo. */
-  async findDistributorInvoiceRows(filters) {
-    const docs = await DistrbutorInvoice.collection
-      .find(buildDistributorMatch(filters))
-      .project(DISTRIBUTOR_PROJECTION)
-      .toArray();
-
-    const rows = new Array(docs.length);
-    for (let i = 0; i < docs.length; i++) {
-      const doc = docs[i];
-      const lines = doc.InvoiceData || [];
-      let totalBox = 0;
-      let gst = 0;
-      let grossAmount = 0;
-      let netAmount = 0;
-      let discount = 0;
-      let specialTo = 0;
-      let specialDiscount = 0;
-      let claimedScheme = 0;
-      let unclaimedScheme = 0;
-      let marketingExpense = 0;
-      const qtyByProduct = new Map();
-
-      for (let j = 0; j < lines.length; j++) {
-        const line = lines[j];
-        const special =
-          line.specialdiscount === "NaN" ? 0 : asNum(line.specialdiscount);
-        const specialToLine = asNum(line.SpecialTO);
-        const claimed = asNum(line.ClaimableSpecialTO);
-        const unclaimed = asNum(line.UnClaimableSpecialTO);
-        totalBox += asNum(line.DeliveredBox);
-        gst += asNum(line.Gst);
-        grossAmount += asNum(line.Amount);
-        netAmount += asNum(line.netAmount);
-        discount += asNum(line.discount);
-        specialTo += specialToLine;
-        specialDiscount += special;
-        claimedScheme += claimed;
-        unclaimedScheme += unclaimed;
-        marketingExpense += asNum(line.Amount) * 0.02;
-        addQty(qtyByProduct, line.product, line.DeliveredBox);
-      }
-
-      rows[i] = {
+    const distributorRows = new Array(distributorDocs.length);
+    for (let i = 0; i < distributorDocs.length; i++) {
+      const doc = distributorDocs[i];
+      distributorRows[i] = {
         source: "distributor",
-        invoice: doc.DitributorInvoiceCode,
-        date: doc.InvoiceDate,
-        storeId: doc.Store,
+        invoice: doc.invoice,
+        date: doc.date,
+        storeId: doc.storeId,
         locationId: null,
         clientId: null,
-        distributorId: doc.Distrbutor,
+        distributorId: doc.distributorId,
         orderBookerId: null,
         salesFlowRef: "",
-        tts: asNum(doc.LessAdvanceDis),
-        totalAmount: asNum(doc.TotalAmount),
-        addFreightAmount: asNum(doc.AddAmount),
-        lessFreightAmount: asNum(doc.LessAmount),
-        totalBox,
-        gst,
-        grossAmount,
-        netAmount,
+        tts: asNum(doc.tts),
+        totalAmount: asNum(doc.totalAmount),
+        addFreightAmount: asNum(doc.addFreightAmount),
+        lessFreightAmount: asNum(doc.lessFreightAmount),
+        totalBox: asNum(doc.totalBox),
+        gst: asNum(doc.gst),
+        grossAmount: asNum(doc.grossAmount),
+        netAmount: asNum(doc.netAmount),
         advanceTax: 0,
-        discount,
-        specialTo,
-        specialDiscount,
-        claimedScheme,
-        unclaimedScheme,
+        discount: asNum(doc.discount),
+        specialTo: asNum(doc.specialTo),
+        specialDiscount: asNum(doc.specialDiscount),
+        claimedScheme: asNum(doc.claimedScheme),
+        unclaimedScheme: asNum(doc.unclaimedScheme),
+        marketingExpense: asNum(doc.marketingExpense),
         cost: 0,
-        marketingExpense,
+        qtyByProduct: productQtysToMap(doc.productQtys),
+      };
+    }
+
+    // Returns: negate qty/amounts (old SalesDump asNegative + mergeSalesReturnInvoices)
+    const returnRows = new Array(returnDocs.length);
+    for (let i = 0; i < returnDocs.length; i++) {
+      const doc = returnDocs[i];
+      const isDist = Boolean(doc.isDistributor);
+      const qtyByProduct = productQtysToMap(doc.productQtys);
+      for (const [id, qty] of [...qtyByProduct.entries()]) {
+        qtyByProduct.set(id, -qty);
+      }
+      const net = neg(doc.netAmount);
+      returnRows[i] = {
+        source: "return",
+        invoice: doc.invoice,
+        date: doc.date,
+        storeId: doc.storeId,
+        locationId: doc.locationId,
+        clientId: isDist ? null : doc.clientId,
+        distributorId: isDist ? doc.clientId : null,
+        orderBookerId: doc.orderBookerId,
+        salesFlowRef: doc.salesFlowRef || "",
+        tts: neg(doc.tts),
+        totalAmount: net,
+        addFreightAmount: 0,
+        lessFreightAmount: 0,
+        totalBox: neg(doc.totalBox),
+        gst: neg(doc.gst),
+        grossAmount: neg(doc.grossAmount),
+        netAmount: net,
+        advanceTax: neg(doc.advanceTax),
+        discount: neg(doc.discount),
+        specialTo: neg(doc.specialTo),
+        specialDiscount: neg(doc.specialDiscount),
+        claimedScheme: neg(doc.claimedScheme),
+        unclaimedScheme: neg(doc.unclaimedScheme),
+        marketingExpense: 0,
+        cost: 0,
         qtyByProduct,
       };
     }
-    applyCost(rows, await loadCostRates(rows.map((row) => row.qtyByProduct)));
-    return rows;
+
+    const merged = [];
+    if (salesRows.length) merged.push(...salesRows);
+    if (distributorRows.length) merged.push(...distributorRows);
+    if (returnRows.length) merged.push(...returnRows);
+
+    if (merged.length) {
+      applyCost(
+        merged,
+        await loadCostRates(merged.map((row) => row.qtyByProduct)),
+      );
+    }
+    return merged;
   }
 
-  async attachDimensions(rows) {
+  /** @deprecated Prefer findInvoiceRows (single round-trip + shared cost). */
+  async findSalesInvoiceRows(filters) {
+    const rows = await this.findInvoiceRows(filters);
+    return rows.filter((r) => r.source === "sales");
+  }
+
+  /** @deprecated Prefer findInvoiceRows. */
+  async findDistributorInvoiceRows(filters) {
+    const rows = await this.findInvoiceRows(filters);
+    return rows.filter((r) => r.source === "distributor");
+  }
+
+  async attachDimensions(rows, summary = "invoiceWise") {
     if (!rows.length) return rows;
-    await attachDimensions(rows);
-    await attachDistributorGeography(rows);
+    const needed = DIMS_FOR_SUMMARY[summary] || DIMS_FOR_SUMMARY.invoiceWise;
+    await attachDimensions(rows, needed);
+    if (needed.includes("geo") || needed.includes("orderBooker")) {
+      await attachDistributorGeography(rows, {
+        needBooker: needed.includes("orderBooker") || needed.includes("geo"),
+      });
+    }
     return rows;
   }
 
@@ -617,18 +1119,35 @@ export class SaleInvoiceSummaryRepository {
 
   /** One row per invoice line — used by productWise / productAndClientWise. */
   async findProductLineRows(filters) {
-    const [salesDocs, distributorDocs] = await Promise.all([
+    const [salesDocs, distributorDocs, returnDocs] = await Promise.all([
       SalesInvoice.collection
         .find(buildSalesMatch(filters))
-        .project(SALES_PROJECTION)
+        .project(SALES_LINE_PROJECTION)
         .toArray(),
       DistrbutorInvoice.collection
         .find(buildDistributorMatch(filters))
-        .project(DISTRIBUTOR_PROJECTION)
+        .project(DISTRIBUTOR_LINE_PROJECTION)
+        .toArray(),
+      SalesInvoiceReturn.collection
+        .find(buildSalesReturnMatch(filters))
+        .project(RETURN_LINE_PROJECTION)
         .toArray(),
     ]);
 
-    const rows = [];
+    const salesLen = salesDocs.reduce(
+      (n, d) => n + (d.SalesData?.length || 0),
+      0,
+    );
+    const distLen = distributorDocs.reduce(
+      (n, d) => n + (d.InvoiceData?.length || 0),
+      0,
+    );
+    const returnLen = returnDocs.reduce(
+      (n, d) => n + returnLinesOf(d).length,
+      0,
+    );
+    const rows = new Array(salesLen + distLen + returnLen);
+    let w = 0;
 
     for (let i = 0; i < salesDocs.length; i++) {
       const doc = salesDocs[i];
@@ -638,7 +1157,7 @@ export class SaleInvoiceSummaryRepository {
         if (!line?.product) continue;
         const claimed = asNum(line.ClaimableSpecialTO);
         const unclaimed = asNum(line.UnClaimableSpecialTO);
-        rows.push({
+        rows[w++] = {
           source: "sales",
           invoice: doc.SalesInvoice,
           date: doc.SalesInvoiceDate,
@@ -667,7 +1186,7 @@ export class SaleInvoiceSummaryRepository {
           hotzoneDrive: asNum(line.HOTZONEDRIVE),
           scheme: claimed + unclaimed + asNum(line.SpecialTO),
           specialDiscount: asNum(line.SPECIALDISCOUNT),
-        });
+        };
       }
     }
 
@@ -681,7 +1200,7 @@ export class SaleInvoiceSummaryRepository {
           line.specialdiscount === "NaN" ? 0 : asNum(line.specialdiscount);
         const claimed = asNum(line.ClaimableSpecialTO);
         const unclaimed = asNum(line.UnClaimableSpecialTO);
-        rows.push({
+        rows[w++] = {
           source: "distributor",
           invoice: doc.DitributorInvoiceCode,
           date: doc.InvoiceDate,
@@ -709,12 +1228,68 @@ export class SaleInvoiceSummaryRepository {
           tradeOffer: 0,
           hotzoneDrive: 0,
           scheme: claimed + unclaimed + asNum(line.SpecialTO),
-          // Product Wise card/breakup use specialdiscount only (old report).
           specialDiscount: special,
-        });
+        };
       }
     }
 
+    // Sales returns as negative product lines (old salesReturnProductClientRows)
+    for (let i = 0; i < returnDocs.length; i++) {
+      const doc = returnDocs[i];
+      const isDist = Boolean(doc.isDistributor);
+      const lines = returnLinesOf(doc);
+      for (let j = 0; j < lines.length; j++) {
+        const line = lines[j];
+        if (!line?.product) continue;
+        const claimed = asNum(line.ClaimableSpecialTO);
+        const unclaimed = asNum(line.UnClaimableSpecialTO);
+        const specialTo = asNum(line.SpecialTO);
+        const offers =
+          asNum(line.diBspass) +
+          asNum(line.RToffer) +
+          asNum(line.WToffer) +
+          asNum(line.RpDrive) +
+          asNum(line.WHOLESALEDEAL) +
+          asNum(line.RTWholeSale) +
+          asNum(line.SubDisTPromotion) +
+          asNum(line.TradeOffer) +
+          asNum(line.HOTZONEDRIVE) +
+          asNum(line.SPECIALDISCOUNT) +
+          specialTo;
+        rows[w++] = {
+          source: "return",
+          invoice: doc.SalesReturnNumber,
+          date: doc.SalesInvoiceReturnDate,
+          storeId: doc.Store,
+          locationId: doc.Location,
+          clientId: isDist ? null : doc.Client,
+          distributorId: isDist ? doc.Client : null,
+          orderBookerId: doc.OrderBooker,
+          productId: line.product,
+          box: neg(line.totalBox),
+          carton: 0,
+          unit: neg(line.unit),
+          grossAmount: neg(line.TotalValueExclGst),
+          discount: neg(offers),
+          gst: neg(line.Gst),
+          advanceTax: neg(line.AdvanceTax),
+          netAmount: neg(line.netAmunt),
+          diBypass: neg(line.diBspass),
+          rtOffer: neg(line.RToffer),
+          wtOffer: neg(line.WToffer),
+          rpDrive: neg(line.RpDrive),
+          wholesaleDeal: neg(line.WHOLESALEDEAL),
+          rtWholesale: neg(line.RTWholeSale),
+          subDisPromotion: neg(line.SubDisTPromotion),
+          tradeOffer: neg(line.TradeOffer),
+          hotzoneDrive: neg(line.HOTZONEDRIVE),
+          scheme: neg(claimed + unclaimed + specialTo),
+          specialDiscount: neg(line.SPECIALDISCOUNT),
+        };
+      }
+    }
+
+    rows.length = w;
     return rows;
   }
 }

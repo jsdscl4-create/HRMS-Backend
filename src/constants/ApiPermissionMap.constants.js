@@ -495,6 +495,28 @@ export const apiPermissionMap = [
     ],
     null,
   ),
+  entry(
+    "/api/order-booker-target",
+    [
+      "List Order Booker Target",
+      "Add Order Booker Target",
+      "Edit Order Booker Target",
+      "Delete Order Booker Target",
+      "View Order Booker Target",
+    ],
+    null,
+  ),
+  entry(
+    "/api/Target",
+    [
+      "List Order Booker Target",
+      "Add Order Booker Target",
+      "Edit Order Booker Target",
+      "Delete Order Booker Target",
+      "View Order Booker Target",
+    ],
+    null,
+  ),
   // Realize leaf alone is enough (FEATURE_API_GRANTS + map).
   entry(
     "/api/cash-receipt/create",
@@ -746,6 +768,11 @@ export const apiPermissionMap = [
     ["POST"],
   ),
   entry(
+    "/api/reports/sales-reports/visit-report",
+    ["Visit Report", "Visit_Report", "VisitReport"],
+    ["GET", "POST", "PUT", "PATCH"],
+  ),
+  entry(
     "/api/reports/account-reports/voucher-invoice-ref",
     ["Voucher Invoice Ref Report"],
     null,
@@ -794,6 +821,16 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/reports/account-reports/order-booker-wise-invoice",
+    [
+      "Order Booker Wise Invoice",
+      "Booker Wise Invoice",
+      "OrderBooker Wise Invoice",
+      "OrderBookerWiseInvoice",
+    ],
+    ["GET", "POST"],
+  ),
+  entry(
     "/api/reports/account-reports/tax-report",
     ["Tax Report"],
     ["POST"],
@@ -801,6 +838,11 @@ export const apiPermissionMap = [
   entry(
     "/api/reports/account-reports/cash-book",
     ["Cash Book"],
+    ["GET", "POST"],
+  ),
+  entry(
+    "/api/reports/account-reports/employee-ledger",
+    ["Employee Ledger Report"],
     ["GET", "POST"],
   ),
   entry(
@@ -817,6 +859,16 @@ export const apiPermissionMap = [
     "/api/reports/account-reports/vendor-wise-client-ledger",
     ["Vendor Wise Client Ledger"],
     ["GET"],
+  ),
+  entry(
+    "/api/reports/account-reports/store-wise-client-ledger",
+    [
+      "Store Wise Client Ledger Detail",
+      "Store Wise Client Ledger Summary",
+      "StoreWiseClientLedgerDetail",
+      "StoreWiseClientLedgerSummary",
+    ],
+    ["GET", "POST"],
   ),
   entry("/api/reports/account-reports/log-report", ["Log Report"], ["GET"]),
   entry(
@@ -899,7 +951,25 @@ export const apiPermissionMap = [
     ["Booker Wise AttendanceReport"],
     null,
   ),
+  entry(
+    "/api/Attandance/SortAttandance",
+    ["Booker Attendance", "Booker Wise AttendanceReport"],
+    ["GET"],
+  ),
+  entry(
+    "/api/distributor/attandance/SortAttandance",
+    ["Booker Attendance", "Booker Wise AttendanceReport"],
+    ["GET"],
+  ),
+  entry("/api/Attandance", ["Booker Attendance"], null),
+  entry("/api/distributor/attandance", ["Booker Attendance"], null),
+
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
+  entry(
+    "/api/reports/stock-reports/distributor-stock-flow",
+    ["Distributor Stock Flow Report"],
+    null,
+  ),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
   entry(
@@ -907,6 +977,7 @@ export const apiPermissionMap = [
     [
       "All Stock",
       "Stock Flow Report",
+      "Distributor Stock Flow Report",
       "Inventory Valuation",
       "Inventory Valuation Summary",
       "Invoice Aging",
@@ -921,6 +992,7 @@ export const apiPermissionMap = [
       "Sales Dump Data With Cost",
       "Order Booker Achievement",
       "General Ledger",
+      "Employee Ledger Report",
       "Tax Report",
       "Trial Balances",
       "Investment Report Between",
@@ -931,10 +1003,13 @@ export const apiPermissionMap = [
       "Sundry Debtor Balance",
       "DC Report",
       "Order Report",
+      "Visit Report",
       "Booker Wise Ledger",
       "Booker Attendance",
       "Booker Wise AttendanceReport",
       "Order Booker Wise Invoice",
+      "Booker Wise Invoice",
+      "OrderBooker Wise Invoice",
       "Payment Realize Report",
       "Transporter Ledger",
       "Period Activity Report",

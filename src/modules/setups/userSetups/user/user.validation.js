@@ -213,6 +213,12 @@ export const createUserSchema = z
 export const updateUserSchema = z
   .object({
     ...userShape,
+    // Admin reset from Edit User (optional)
+    password: z
+      .string({ message: "Password is required" })
+      .min(3, "Password must be at least 3 characters")
+      .optional(),
+    Cpassword: z.string().optional(),
     // Allow clearing City when leaving ZSM
     City: z.preprocess(
       (v) => (v === "" ? null : v),
@@ -228,21 +234,31 @@ export const updateUserSchema = z
     // Only enforce type rules when userType is present (or Store/City changed with type)
     if (data.userType !== undefined) {
       applyUserTypeRules(data, ctx, { enforceSelectable: true });
-      return;
-    }
-    // If Store sent without type, still require min 1 when present
-    if (Array.isArray(data.Store) && data.Store.length < 1) {
+    } else if (Array.isArray(data.Store) && data.Store.length < 1) {
+      // If Store sent without type, still require min 1 when present
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["Store"],
         message: "At least 1 Store is required",
       });
     }
+
+    if (
+      data.Cpassword !== undefined &&
+      data.password !== undefined &&
+      data.Cpassword !== data.password
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["Cpassword"],
+        message: "Passwords do not match",
+      });
+    }
   })
   .refine((d) => Object.keys(d).length > 1, {
     message: "At least one field is required",
-  });
-// password yahan jaan boojh kar nahi hai: change password alag endpoint se ho (hash + purana password check)
+  })
+  .transform(({ Cpassword, ...rest }) => rest);
 
 export const deleteUserSchema = z.object({
   userId: objectId("User ID"),
