@@ -91,8 +91,30 @@ const chunk = (items, size = BATCH) => {
   return out;
 };
 
-/** Credit lines with more than 1 unused, for the given parties or any sales return. */
-const loadLeftoverVouchers = (ids, values, { startDate, endDate } = {}) => {
+/** Run async work over items with a fixed concurrency cap. */
+const mapPool = async (items, concurrency, worker) => {
+  if (!items.length) return [];
+  const results = new Array(items.length);
+  let next = 0;
+  const runners = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async () => {
+      while (next < items.length) {
+        const index = next;
+        next += 1;
+        results[index] = await worker(items[index], index);
+      }
+    },
+  );
+  await Promise.all(runners);
+  return results;
+};
+
+/**
+ * Credit lines with more than 1 unused, for the given parties or any sales return.
+ * Party lists are loaded in chunks so we never fall back to a full-collection scan.
+ */
+const loadLeftoverVouchersForChunk = (ids, values, { startDate, endDate } = {}) => {
   const match = {
     $or: [{ "VoucharData.Client": { $in: values } }, { VoucherType: "SR" }],
   };
@@ -151,6 +173,29 @@ const loadLeftoverVouchers = (ids, values, { startDate, endDate } = {}) => {
     .toArray();
 };
 
+const loadLeftoverVouchers = async (ids, values, options = {}) => {
+  // oidList doubles ids — keep each chunk small for the planner.
+  const idChunks = chunk(ids, 150);
+  const results = await mapPool(idChunks, 4, async (idChunk) => {
+    const chunkValues = oidList(idChunk);
+    return loadLeftoverVouchersForChunk(idChunk, chunkValues, options);
+  });
+  // SR vouchers can repeat across chunks — dedupe by voucher _id / number.
+  const seen = new Set();
+  const out = [];
+  for (const batch of results) {
+    for (const voucher of batch || []) {
+      const key =
+        text(voucher?._id) ||
+        `${text(voucher?.VoucherNumber)}::${text(voucher?.VoucherDate)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(voucher);
+    }
+  }
+  return out;
+};
+
 /** Sales-return vouchers with no client on the credit line borrow the return's client. */
 const attachReturnClients = async (vouchers) => {
   const numbers = [
@@ -164,7 +209,8 @@ const attachReturnClients = async (vouchers) => {
   if (!numbers.length) return vouchers;
 
   const returns = new Map();
-  for (const batch of chunk(numbers)) {
+  const batches = chunk(numbers);
+  await mapPool(batches, 6, async (batch) => {
     const docs = await SalesInvoiceReturn.collection
       .find({ SalesReturnNumber: { $in: batch } })
       .project({ SalesReturnNumber: 1, Client: 1 })
@@ -173,7 +219,7 @@ const attachReturnClients = async (vouchers) => {
       returns.set(text(doc.SalesReturnNumber), doc);
       returns.set(`SR${text(doc.SalesReturnNumber)}`, doc);
     }
-  }
+  });
 
   return vouchers.map((voucher) => {
     if (!isSalesReturn(voucher)) return voucher;
@@ -208,9 +254,12 @@ const attachReturnClients = async (vouchers) => {
 /** Credit / Remain paid against each client + invoice, across all vouchers. */
 const loadTaggedTotals = async (refs, allowed, values) => {
   const totals = {};
-  for (const batch of chunk(refs)) {
+  const batches = chunk(refs);
+  // Prefer ref match alone — Client `$in` with thousands of values hurts more than it helps.
+  await mapPool(batches, 6, async (batch) => {
     const batchSet = new Set(batch.map(text));
     const matchValues = refMatchValues(batch);
+    if (!matchValues.length) return;
     const lineMatch = {
       $or: [
         { "VoucharData.ClientRef2": { $in: matchValues } },
@@ -219,14 +268,27 @@ const loadTaggedTotals = async (refs, allowed, values) => {
       ],
     };
     const lines = await Voucher.collection
-      .aggregate([
-        { $match: { "VoucharData.Client": { $in: values }, ...lineMatch } },
-        { $project: { VoucharData: 1 } },
-        { $unwind: "$VoucharData" },
-        { $match: lineMatch },
-        { $replaceRoot: { newRoot: "$VoucharData" } },
-        { $project: { Client: 1, ClientRef2: 1, Ref: 1, InvoiceRef: 1, Credit: 1, Remain: 1, ChqRef: 1 } },
-      ], { allowDiskUse: true })
+      .aggregate(
+        [
+          { $match: lineMatch },
+          { $project: { VoucharData: 1 } },
+          { $unwind: "$VoucharData" },
+          { $match: lineMatch },
+          { $replaceRoot: { newRoot: "$VoucharData" } },
+          {
+            $project: {
+              Client: 1,
+              ClientRef2: 1,
+              Ref: 1,
+              InvoiceRef: 1,
+              Credit: 1,
+              Remain: 1,
+              ChqRef: 1,
+            },
+          },
+        ],
+        { allowDiskUse: true },
+      )
       .toArray();
     for (const line of lines) {
       if (!allowed.has(text(line.Client))) continue;
@@ -238,7 +300,7 @@ const loadTaggedTotals = async (refs, allowed, values) => {
       totals[key].credit = round2(totals[key].credit + toAmount(line.Credit));
       totals[key].remain = round2(totals[key].remain + toAmount(line.Remain));
     }
-  }
+  });
   return totals;
 };
 
@@ -256,10 +318,11 @@ const loadInvoiceStates = async (refs, clientsByRef) => {
   if (!refs.length) return {};
   const sales = [];
   const distributors = [];
-  for (const batch of chunk(refs)) {
+  const batches = chunk(refs);
+  await mapPool(batches, 6, async (batch) => {
     const matchValues = refMatchValues(batch);
-    sales.push(
-      ...(await SalesInvoice.collection
+    const [saleDocs, distDocs] = await Promise.all([
+      SalesInvoice.collection
         .find({
           $or: [
             { SalesInvoice: { $in: matchValues } },
@@ -274,10 +337,8 @@ const loadInvoiceStates = async (refs, clientsByRef) => {
           TotalAmount: 1,
           Client: 1,
         })
-        .toArray()),
-    );
-    distributors.push(
-      ...(await DistrbutorInvoice.collection
+        .toArray(),
+      DistrbutorInvoice.collection
         .find({ DitributorInvoiceCode: { $in: matchValues } })
         .project({
           DitributorInvoiceCode: 1,
@@ -286,10 +347,15 @@ const loadInvoiceStates = async (refs, clientsByRef) => {
           TotalAmount: 1,
           Distrbutor: 1,
         })
-        .toArray()),
-    );
-  }
-  const opening = await InvoiceOpening.collection.findOne({}, { projection: { InvoiceData: 1 } });
+        .toArray(),
+    ]);
+    sales.push(...saleDocs);
+    distributors.push(...distDocs);
+  });
+  const opening = await InvoiceOpening.collection.findOne(
+    {},
+    { projection: { InvoiceData: 1 } },
+  );
 
   const salesByRef = new Map();
   for (const row of sales) {
@@ -366,6 +432,7 @@ export const loadKnockoffPoolLines = async (
 ) => {
   const ids = partyIds.map(text).filter(Boolean);
   if (!ids.length) return [];
+  ensureKnockoffPoolIndexes().catch(() => {});
   const allowed = new Set(ids);
 
   const values = oidList(ids);
@@ -466,16 +533,18 @@ let indexesReady = false;
 
 export const ensureKnockoffPoolIndexes = async () => {
   if (indexesReady) return;
+  indexesReady = true;
   try {
+    const opts = { background: true };
     await Promise.all([
-      Voucher.collection.createIndex({ "VoucharData.Client": 1 }),
-      Voucher.collection.createIndex({ VoucherType: 1 }),
-      Voucher.collection.createIndex({ VoucherDate: 1 }),
-      Voucher.collection.createIndex({ "VoucharData.ClientRef2": 1 }),
-      SalesInvoiceReturn.collection.createIndex({ SalesReturnNumber: 1 }),
+      Voucher.collection.createIndex({ "VoucharData.Client": 1 }, opts),
+      Voucher.collection.createIndex({ VoucherType: 1 }, opts),
+      Voucher.collection.createIndex({ VoucherDate: 1 }, opts),
+      Voucher.collection.createIndex({ "VoucharData.ClientRef2": 1 }, opts),
+      SalesInvoiceReturn.collection.createIndex({ SalesReturnNumber: 1 }, opts),
     ]);
   } catch {
-    // Index create may race.
+    // Index create may race / already exist — allow retry next boot.
+    indexesReady = false;
   }
-  indexesReady = true;
 };
