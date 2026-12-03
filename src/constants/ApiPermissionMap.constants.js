@@ -965,6 +965,11 @@ export const apiPermissionMap = [
   entry("/api/distributor/attandance", ["Booker Attendance"], null),
 
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
+  entry(
+    "/api/reports/stock-reports/distributor-stock-flow",
+    ["Distributor Stock Flow Report"],
+    null,
+  ),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
   entry(
@@ -972,6 +977,7 @@ export const apiPermissionMap = [
     [
       "All Stock",
       "Stock Flow Report",
+      "Distributor Stock Flow Report",
       "Inventory Valuation",
       "Inventory Valuation Summary",
       "Invoice Aging",

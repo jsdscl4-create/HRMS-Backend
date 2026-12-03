@@ -1631,6 +1631,10 @@ export const permissionLeaves = [
     "label": "Stock Flow Report"
   },
   {
+    "id": "DistributorStockFlow",
+    "label": "Distributor Stock Flow Report"
+  },
+  {
     "id": "InventoryValuation",
     "label": "Inventory Valuation"
   },
