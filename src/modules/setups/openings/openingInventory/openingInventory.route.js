@@ -5,6 +5,7 @@ import {
   createOpeningInventoryController,
   deleteOpeningInventoryController,
   deleteOpeningInventoryYearController,
+  openingInventoryDetailController,
   openingInventoryListController,
   openingInventoryYearsController,
   updateOpeningInventoryController,
@@ -65,6 +66,12 @@ openingInventoryRoutes.get(
   "/years",
   authMiddleware,
   openingInventoryYearsController,
+);
+
+openingInventoryRoutes.get(
+  "/:openingInventoryId",
+  authMiddleware,
+  openingInventoryDetailController,
 );
 
 export default openingInventoryRoutes;

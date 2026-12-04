@@ -81,7 +81,16 @@ export const updateOpeningInventoryStatusService = async (data, userId) => {
 };
 
 export const openingInventoryListService = async () => {
-  return await openingInventoryRepository.findAll();
+  return await openingInventoryRepository.findAllSummary();
+};
+
+export const openingInventoryDetailService = async (openingInventoryId) => {
+  const record =
+    await openingInventoryRepository.findDetailedById(openingInventoryId);
+  if (!record) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.openingInventoryNotFound);
+  }
+  return record;
 };
 
 export const openingInventoryYearsService = async () => {

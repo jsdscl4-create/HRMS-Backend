@@ -203,6 +203,13 @@ export const distributorStockFlowReportService = async (filters = {}) => {
     return byKey.get(key);
   };
 
+  // Always list every SKU for selected store(s) — even with no opening / movement.
+  for (const sid of storeIds) {
+    for (const product of products) {
+      ensure(sid, product._id);
+    }
+  }
+
   for (const line of openingLines) {
     const productId = idOf(line?.product) || String(line?.product || "");
     const sid = idOf(line?.Store) || String(line?.Store || "");
@@ -309,20 +316,6 @@ export const distributorStockFlowReportService = async (filters = {}) => {
       purchaseReturn +
       adjustIn -
       adjustOut;
-
-    const hasData = [
-      openingBalance,
-      rc,
-      dc,
-      saleReturn,
-      purchaseReturn,
-      adjustIn,
-      adjustOut,
-      transferIn,
-      transferOut,
-      closingBalance,
-    ].some((n) => q(n) !== 0);
-    if (!hasData) continue;
 
     const tpSale = asNum(product?.TPSale);
     const skuCode =
