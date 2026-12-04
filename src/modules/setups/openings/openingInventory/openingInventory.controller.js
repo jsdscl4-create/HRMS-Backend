@@ -6,6 +6,7 @@ import {
   createOpeningInventoryService,
   deleteOpeningInventoryService,
   deleteOpeningInventoryYearService,
+  openingInventoryDetailService,
   openingInventoryListService,
   openingInventoryYearsService,
   updateOpeningInventoryService,
@@ -74,6 +75,17 @@ export const openingInventoryListController = catchAsync(async (req, res) => {
     success: true,
     message: labels.openingInventoryFetchedSuccessfully,
     data: records,
+  });
+});
+
+export const openingInventoryDetailController = catchAsync(async (req, res) => {
+  const record = await openingInventoryDetailService(
+    req.params.openingInventoryId,
+  );
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.openingInventoryFetchedSuccessfully,
+    data: record,
   });
 });
 

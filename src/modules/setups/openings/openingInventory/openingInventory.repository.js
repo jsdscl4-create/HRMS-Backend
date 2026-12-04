@@ -92,6 +92,24 @@ export class OpeningInventoryRepository {
     ).lean();
   }
 
+  /** List rows only — no populate / no line payload (avoids UI freeze). */
+  async findAllSummary() {
+    return OpeningInventory.aggregate([
+      { $match: notDeleted },
+      { $sort: { _id: -1 } },
+      {
+        $project: {
+          DateStart: 1,
+          DateEnd: 1,
+          Status: 1,
+          totalInventory: {
+            $size: { $ifNull: ["$InvoetoryData", []] },
+          },
+        },
+      },
+    ]);
+  }
+
   async findYears() {
     return await OpeningInventory.find(notDeleted)
       .select("DateStart DateEnd Status")
