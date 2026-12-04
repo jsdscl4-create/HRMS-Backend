@@ -85,15 +85,19 @@ const transferTypeRules = (data, ctx) => {
         message: "StoreFrom is required for Internal Transfer!",
       });
     }
+    // Same store allowed when locations differ (stock key is Store+Location).
     if (
       data.StoreFrom &&
       data.StoreTo &&
-      String(data.StoreFrom) === String(data.StoreTo)
+      data.LocationFrom &&
+      data.LocationTo &&
+      String(data.StoreFrom) === String(data.StoreTo) &&
+      String(data.LocationFrom) === String(data.LocationTo)
     ) {
       ctx.addIssue({
         code: "custom",
         path: ["StoreTo"],
-        message: "StoreTo must be different from StoreFrom!",
+        message: "StoreTo and LocationTo must differ from StoreFrom and LocationFrom!",
       });
     }
   }
