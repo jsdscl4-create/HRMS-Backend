@@ -32,7 +32,7 @@ export const distributorStockFlowReportSchema = z
     dateTo: z.string().trim().min(1).optional(),
     startDate: z.string().trim().min(1).optional(),
     endDate: z.string().trim().min(1).optional(),
-    location: z.string().trim().optional(),
+    location: z.string().trim().min(1, "Location is required"),
     stores: storesInput,
     store: z.string().trim().optional(),
     Store: z.string().trim().optional(),
@@ -76,6 +76,29 @@ export const distributorStockFlowReportSchema = z
         code: z.ZodIssueCode.custom,
         message: "dateTo must be on or after dateFrom",
         path: ["dateTo"],
+      });
+    }
+    const location = String(value.location || "").trim();
+    if (!location || !objectId.safeParse(location).success) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Location is required",
+        path: ["location"],
+      });
+    }
+    const fromCsv = String(value.Store || value.store || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((id) => objectId.safeParse(id).success);
+    const stores =
+      Array.isArray(value.stores) && value.stores.length
+        ? value.stores
+        : fromCsv;
+    if (!stores.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "At least one store is required",
+        path: ["stores"],
       });
     }
   })

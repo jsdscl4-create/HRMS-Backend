@@ -49,6 +49,7 @@ export class DcReportRepository {
     endDate,
     statusMatch,
     distributorIds,
+    locationId,
     storeId,
     productIds,
     filterProducts,
@@ -62,6 +63,13 @@ export class DcReportRepository {
       match.Distrbutor = {
         $in: [...oids, ...oids.map(String)],
       };
+    }
+    if (locationId) {
+      match.Location = mongoose.isValidObjectId(locationId)
+        ? {
+            $in: [String(locationId), new mongoose.Types.ObjectId(locationId)],
+          }
+        : String(locationId);
     }
     if (storeId) {
       match.Store = mongoose.isValidObjectId(storeId)
@@ -84,6 +92,7 @@ export class DcReportRepository {
           DCCode: 1,
           DCDate: 1,
           Distrbutor: 1,
+          Location: 1,
           Store: 1,
           PostStatus: 1,
           BiltyNumber: 1,

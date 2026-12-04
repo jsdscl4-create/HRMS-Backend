@@ -63,6 +63,12 @@ const storeMatch = (storeIds, field = "Store") => {
   return ids.length ? { [field]: { $in: ids } } : {};
 };
 
+/** Optional Location filter (scalar or array Location on docs). Empty → no filter. */
+const locationMatch = (locationIds, field = "Location") => {
+  const ids = idVariants(locationIds);
+  return ids.length ? { [field]: { $in: ids } } : {};
+};
+
 const storeIdExpr = {
   $toString: { $ifNull: ["$Store", ""] },
 };
@@ -152,11 +158,30 @@ export const StockFlowRepository = {
     const filter = objectIdIn(storeIds);
     if (!filter) {
       if (storeIds.length) return [];
-      return Store.find({}).select("StoreName code StockWithoutTax").lean();
+      return Store.find({})
+        .select("StoreName code StockWithoutTax Location")
+        .lean();
     }
     return Store.find({ _id: filter })
-      .select("StoreName code StockWithoutTax")
+      .select("StoreName code StockWithoutTax Location")
       .lean();
+  },
+
+  /**
+   * Store ids that include the given location (supports Location ObjectId or ObjectId[]).
+   * When restrictToStoreIds is non-empty, result is intersected with that list.
+   */
+  findStoreIdsForLocation: async (locationId, restrictToStoreIds = []) => {
+    const locationOid = toObjectId(locationId);
+    if (!locationOid) return [];
+    const filter = { Location: locationOid };
+    const storeFilter = objectIdIn(restrictToStoreIds);
+    if (storeFilter) filter._id = storeFilter;
+    else if (Array.isArray(restrictToStoreIds) && restrictToStoreIds.length) {
+      return [];
+    }
+    const rows = await Store.find(filter).select("_id").lean();
+    return rows.map((row) => String(row._id));
   },
 
   /**
@@ -165,6 +190,7 @@ export const StockFlowRepository = {
    */
   loadBuckets: async ({
     storeIds,
+    locationIds = [],
     preFrom,
     rangeEnd,
     throughStartFrom,
@@ -181,6 +207,9 @@ export const StockFlowRepository = {
   }) => {
     const wantFresh = damage === "Fresh";
     const wantDamageOnly = damage === "Damage";
+    const locIds = Array.isArray(locationIds)
+      ? locationIds.map(String).filter(Boolean)
+      : [];
 
     const rcThroughFrom = rcOpenFrom || throughStartFrom;
     const purchaseThroughTo = purchaseOpenTo || null;
@@ -234,6 +263,7 @@ export const StockFlowRepository = {
           $match: {
             ...rcPostedMatch,
             ...storeMatch(storeIds),
+            ...locationMatch(locIds),
             ...earlyDateMatch("RcDate", preFrom, rangeEnd),
           },
         },
@@ -273,6 +303,7 @@ export const StockFlowRepository = {
         {
           $match: {
             ...storeMatch(storeIds),
+            ...locationMatch(locIds),
             ...earlyDateMatch("PurchaseInvoiceDate", preFrom, periodTo),
           },
         },
@@ -318,6 +349,7 @@ export const StockFlowRepository = {
               $match: {
                 ...salesPostedMatch,
                 ...storeMatch(storeIds),
+                ...locationMatch(locIds),
                 ...earlyDateMatch("SalesInvoiceDate", preFrom, rangeEnd),
               },
             },
@@ -373,6 +405,7 @@ export const StockFlowRepository = {
               $match: {
                 ...dcDeliveredMatch,
                 ...storeMatch(storeIds),
+                ...locationMatch(locIds),
                 ...earlyDateMatch("DCDate", preFrom, rangeEnd),
               },
             },
@@ -420,6 +453,7 @@ export const StockFlowRepository = {
         {
           $match: {
             ...storeMatch(storeIds),
+            ...locationMatch(locIds),
             ...returnPostedMatch,
             ...salesReturnCondition,
             ...earlyDateMatch("SalesInvoiceReturnDate", preFrom, rangeEnd),
@@ -464,6 +498,7 @@ export const StockFlowRepository = {
         {
           $match: {
             ...storeMatch(storeIds),
+            ...locationMatch(locIds),
             ...returnPostedMatch,
             ...earlyDateMatch("PurchaseReturnDate", preFrom, rangeEnd),
           },
@@ -508,6 +543,7 @@ export const StockFlowRepository = {
           $match: {
             ...adjPostedMatch,
             ...storeMatch(storeIds),
+            ...locationMatch(locIds),
             ...earlyDateMatch("AdjustmentDate", preFrom, rangeEnd),
           },
         },
@@ -577,6 +613,7 @@ export const StockFlowRepository = {
           $match: {
             ...transferPostedMatch,
             ...storeMatch(storeIds, "StoreFrom"),
+            ...locationMatch(locIds, "LocationFrom"),
             ...earlyDateMatch("TransferOutDate", preFrom, rangeEnd),
           },
         },
@@ -622,6 +659,7 @@ export const StockFlowRepository = {
           $match: {
             ...transferPostedMatch,
             ...storeMatch(storeIds, "StoreTo"),
+            ...locationMatch(locIds, "LocationTo"),
             ...earlyDateMatch("TransferInDate", preFrom, rangeEnd),
           },
         },
@@ -673,6 +711,7 @@ export const StockFlowRepository = {
           $match: {
             ...replacementPostedMatch,
             ...storeMatch(storeIds),
+            ...locationMatch(locIds),
             ...earlyDateMatch("ReplacementDate", preFrom, rangeEnd),
           },
         },

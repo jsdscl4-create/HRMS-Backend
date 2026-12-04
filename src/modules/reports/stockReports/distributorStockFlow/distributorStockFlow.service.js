@@ -4,6 +4,7 @@ import { labels } from "../../../../labels/index.js";
 import { addDays, fyJuly1FromDay } from "../../../../utils/date.js";
 import { asNum, round2 } from "../../../../utils/number.js";
 import { idOf } from "../../../../utils/objectId.js";
+import { storeHasLocation } from "../../../../utils/storeLocations.js";
 import { StockFlowRepository as repo } from "../stockFlow/stockFlow.repository.js";
 
 const MAX_LINE_QTY = 1e9;
@@ -71,12 +72,31 @@ const emptyBucket = (storeId, productId) => ({
  */
 export const distributorStockFlowReportService = async (filters = {}) => {
   const t0 = Date.now();
-  const { startDate, endDate, storeIds = [], damage = "Fresh" } = filters;
+  const {
+    startDate,
+    endDate,
+    storeIds: requestedStoreIds = [],
+    locationId = "",
+    damage = "Fresh",
+  } = filters;
+  const locationKey = String(locationId || "").trim();
 
   if (!startDate || !endDate) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.stockFlowDatesRequired || "startDate and endDate are required",
+    );
+  }
+  if (!locationKey) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.locationRequired || "Location is required",
+    );
+  }
+  if (!Array.isArray(requestedStoreIds) || !requestedStoreIds.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.departmentRequired || "Store is required",
     );
   }
   if (startDate < DISTRIBUTOR_STOCK_FLOW_MIN_DATE) {
@@ -91,6 +111,29 @@ export const distributorStockFlowReportService = async (filters = {}) => {
       `Dates before ${DISTRIBUTOR_STOCK_FLOW_MIN_DATE} are not allowed`,
     );
   }
+
+  // Location + Store must both match: keep only requested stores that include the location.
+  const matchedStoreIds = await repo.findStoreIdsForLocation(
+    locationKey,
+    requestedStoreIds,
+  );
+  const storeIds = matchedStoreIds.length
+    ? matchedStoreIds
+    : (
+        await repo.findStoresByIds(requestedStoreIds)
+      )
+        .filter((store) => storeHasLocation(store, locationKey))
+        .map((store) => String(store._id));
+
+  if (!storeIds.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.storeLocationMismatch ||
+        "Selected stores do not belong to the selected location",
+    );
+  }
+
+  const locationIds = [locationKey];
 
   const fyStart = fyStartFromDate(startDate);
   if (!fyStart) {
@@ -134,6 +177,7 @@ export const distributorStockFlowReportService = async (filters = {}) => {
 
   const buckets = await repo.loadBuckets({
     storeIds,
+    locationIds,
     preFrom,
     rangeEnd,
     throughStartFrom,
@@ -162,8 +206,11 @@ export const distributorStockFlowReportService = async (filters = {}) => {
   for (const line of openingLines) {
     const productId = idOf(line?.product) || String(line?.product || "");
     const sid = idOf(line?.Store) || String(line?.Store || "");
+    const lineLocation = idOf(line?.Location) || String(line?.Location || "");
     if (!productId || !sid) continue;
     if (storeIds.length && !storeIds.includes(sid)) continue;
+    // Opening line must match selected location when present on the line
+    if (lineLocation && lineLocation !== locationKey) continue;
     storeIdSet.add(sid);
     const b = ensure(sid, productId);
     if (b) b.openingQty += q(line.opneingQty);

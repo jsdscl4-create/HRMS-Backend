@@ -1,6 +1,12 @@
 import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
+import { notDeleted } from "../../../../utils/notDeleted.js";
+import {
+  findSiteLocationId,
+  primaryStoreLocationId,
+} from "../../../../utils/storeLocations.js";
 import { ChartOfAccount } from "../../accountSetups/chartOfAccount/chartOfAccount.model.js";
+import { Store } from "../../userSetups/store/store.model.js";
 import { AccountOpening } from "../accountOpening/accountOpening.model.js";
 import { ClientOpening } from "../clientOpening/clientOpening.model.js";
 import { VendorOpening } from "../vendorOpening/vendorOpening.model.js";
@@ -10,6 +16,35 @@ import {
   pickStoreId,
   voucherDatePrefilter,
 } from "./yearEnd.dates.js";
+
+/**
+ * Attach Location (Site id for HO / blank store; else store's primary location).
+ */
+const enrichRowsWithLocation = async (rows, storeFields = ["store", "Store"]) => {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return list;
+  const [stores, siteId] = await Promise.all([
+    Store.find(notDeleted).select("_id Location").lean(),
+    findSiteLocationId(),
+  ]);
+  const locByStore = new Map(
+    stores.map((s) => [String(s._id), primaryStoreLocationId(s)]),
+  );
+  return list.map((row) => {
+    let storeId = "";
+    for (const field of storeFields) {
+      storeId = pickStoreId(row?.[field], storeId);
+      if (storeId && storeId !== "0") break;
+    }
+    storeId = pickStoreId(row?.store, row?.Store) || storeId;
+    const locationId =
+      !storeId || storeId === "0"
+        ? siteId
+        : locByStore.get(String(storeId)) || "";
+    if (!locationId) return row;
+    return { ...row, Location: locationId, location: locationId };
+  });
+};
 
 /**
  * FY voucher pipelines.
@@ -547,7 +582,18 @@ export const buildNewYearOpenings = async ({
     });
   }
 
-  return { accountsData, clientData, vendorData, transporterData };
+  const [accountsWithLoc, clientsWithLoc, vendorsWithLoc] = await Promise.all([
+    enrichRowsWithLocation(accountsData),
+    enrichRowsWithLocation(clientData),
+    enrichRowsWithLocation(vendorData, ["Store", "store"]),
+  ]);
+
+  return {
+    accountsData: accountsWithLoc,
+    clientData: clientsWithLoc,
+    vendorData: vendorsWithLoc,
+    transporterData,
+  };
 };
 
 export const writeNewYearOpenings = async ({

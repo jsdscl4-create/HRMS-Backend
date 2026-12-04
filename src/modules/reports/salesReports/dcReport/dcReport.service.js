@@ -17,6 +17,7 @@ export const dcReportService = async (body) => {
     status,
     products,
     distributors,
+    location,
     store,
     city,
   } = body;
@@ -56,6 +57,7 @@ export const dcReportService = async (body) => {
     endDate,
     statusMatch: dcStatusMatch(statusKey),
     distributorIds,
+    locationId: location,
     storeId: store,
     productIds: products,
     filterProducts: view !== "Summary" && (products || []).length > 0,

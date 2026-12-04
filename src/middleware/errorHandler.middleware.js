@@ -2,6 +2,9 @@ import { AppError } from "../errors/AppError.js";
 
 export const errorHandler = (err, req, res, _next) => {
     let statusCode = err instanceof AppError ? err.statusCode : 500;
+    if (!Number.isInteger(statusCode) || statusCode < 100 || statusCode > 599) {
+        statusCode = 500;
+    }
     let message = err.message || "Internal Server Error";
 
     // Mongoose / JWT / Zod ke aam errors

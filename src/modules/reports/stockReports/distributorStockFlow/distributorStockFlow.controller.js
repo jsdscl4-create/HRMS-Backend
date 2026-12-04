@@ -15,11 +15,13 @@ const toFilters = (body = {}) => {
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
+  const location = String(body.location || body.locationId || "").trim();
 
   return {
     startDate: body.startDate || body.dateFrom,
     endDate: body.endDate || body.dateTo,
     storeIds: [...new Set(stores)],
+    locationId: location,
     damage: body.damage || "Fresh",
   };
 };
@@ -49,6 +51,18 @@ export const distributorStockFlowReportController = catchAsync(
   async (req, res) => {
     const body = { ...(req.filters || {}), ...(req.body || {}) };
     const filters = toFilters(body);
+    if (!filters.locationId) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.locationRequired || "Location is required",
+      );
+    }
+    if (!filters.storeIds.length) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.departmentRequired || "Store is required",
+      );
+    }
     filters.storeIds = scopeStoreIdsForUser(filters.storeIds, req.user);
     const data = await distributorStockFlowReportService(filters);
 
@@ -72,7 +86,7 @@ export const distributorStockFlowReportController = catchAsync(
           dateFrom: filters.startDate,
           dateTo: filters.endDate,
           qtyType: body.qtyType || "box",
-          locationId: body.location || "",
+          locationId: filters.locationId || body.location || "",
           storeIds: filters.storeIds,
           storeName: storeNames.length ? storeNames.join(", ") : "All",
           storeNames,
