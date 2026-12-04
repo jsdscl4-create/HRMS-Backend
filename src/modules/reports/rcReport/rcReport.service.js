@@ -8,6 +8,15 @@ import { rcStatusLabel } from "./rcReport.status.js";
 const repo = new RcReportRepository();
 const text = (value) => String(value ?? "").trim();
 
+const lineBoxes = (row, boxInCarton) => {
+  const ctn = asNum(row.Ctn);
+  const loose = asNum(row.LooseBox);
+  const totalBox = asNum(row.TotalBox ?? row.Box);
+  const bic = asNum(boxInCarton);
+  const computed = ctn * (bic > 0 ? bic : 0) + loose;
+  return computed > 0 ? computed : totalBox;
+};
+
 const enrichRow = (row, lookups, index) => {
   const product = lookups.productById.get(String(row.product || "")) || {
     productName: "Unknown Product",
@@ -15,7 +24,7 @@ const enrichRow = (row, lookups, index) => {
     Hscode: "",
     BoxinCarton: 0,
   };
-  const Box = asNum(row.Box);
+  const Box = lineBoxes(row, product.BoxinCarton);
   // Intentional: Number(Box / BoxinCarton) || 0 — missing/0 divisor => 0
   const carton =
     product.BoxinCarton > 0 ? Number(Box / product.BoxinCarton) || 0 : 0;

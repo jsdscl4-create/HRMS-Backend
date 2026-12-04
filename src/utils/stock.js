@@ -136,6 +136,12 @@ export const findStockByProductOrName = async (StockModel, filter, session) => {
   return StockModel.collection.findOne(query, options);
 };
 
+/** Keep TotalProduct.Product / ProductName canonical so remaining lookups stay consistent. */
+const stockIdentityPatch = (product) => ({
+  Product: product?._id,
+  ProductName: product?.ProductName || "",
+});
+
 // stock se boxes minus — stock na ho ya kam ho to null
 export const buildStockDecrement = ({ row, product, existing }) => {
   const { totalBoxes } = calcTotalBoxes(row, product);
@@ -151,12 +157,15 @@ export const buildStockDecrement = ({ row, product, existing }) => {
   return {
     ok: true,
     totalBoxes,
+    oldQty,
+    newQty,
     _id: existing._id,
     data: {
       TotalQuantity: newQty,
       AvgRate: avgRate,
       Amount: newQty * avgRate,
-      ProductName: existing.ProductName || product.ProductName,
+      // Repair legacy rows (Product missing / ProductName=ObjectId).
+      ...stockIdentityPatch(product),
     },
   };
 };
@@ -171,8 +180,7 @@ export const buildStockUpsert = ({ row, product, Store, Location, existing }) =>
       create: true,
       qty: totalBoxes,
       data: {
-        ProductName: product.ProductName,
-        Product: product._id,
+        ...stockIdentityPatch(product),
         Store,
         Location,
         TotalQuantity: totalBoxes,
@@ -202,7 +210,8 @@ export const buildStockUpsert = ({ row, product, Store, Location, existing }) =>
       TotalQuantity: newQty,
       AvgRate: newAvg,
       Amount: newQty * newAvg,
-      ProductName: product.ProductName,
+      // Repair legacy Product / ProductName so remaining screens see this row.
+      ...stockIdentityPatch(product),
     },
   };
   console.log("[buildStockUpsert] update", {

@@ -10,6 +10,17 @@
 
 const WRITE = ["POST", "PATCH", "PUT", "DELETE"];
 
+/** Realize feature leaves — enough alone for every API that feature calls. */
+export const REALIZE_FEATURE_LEAVES = [
+  "Sales Invoice Realize",
+  "Realize Payment",
+  "Distributor Realize Payment",
+];
+
+const withRealize = (...leaves) => [
+  ...new Set([...leaves.flat(), ...REALIZE_FEATURE_LEAVES]),
+];
+
 const entry = (prefix, anyOf, methods = WRITE) => ({
   prefix,
   anyOf: Array.isArray(anyOf) ? anyOf : [anyOf],
@@ -243,6 +254,72 @@ export const apiPermissionMap = [
     "Edit invoice Opening",
     "Delete invoice Opening",
   ]),
+  entry("/api/ebf-opening", [
+    "List EBF Opening",
+    "Add EBF Opening",
+    "Edit EBF Opening",
+    "Delete EBF Opening",
+  ]),
+  entry("/api/loan-opening", [
+    "List Loan Opening",
+    "Add Loan Opening",
+    "Edit Loan Opening",
+    "Delete Loan Opening",
+  ]),
+  entry("/api/bad-debt-opening", [
+    "List Bad Debt Opening",
+    "Add Bad Debt Opening",
+    "Edit Bad Debt Opening",
+    "Delete Bad Debt Opening",
+  ]),
+  entry("/api/ebf-account", [
+    "List EBF Opening",
+    "Add EBF Opening",
+    "Edit EBF Opening",
+  ]),
+  entry(
+    "/api/ebf-profit-distribute/preview",
+    [
+      "List EBF Profit Distribute",
+      "Divide EBF Profit",
+      "List Payroll",
+      "Generate Payroll",
+      "View Company Policy",
+    ],
+    ["GET"],
+  ),
+  entry(
+    "/api/ebf-profit-distribute/divide",
+    [
+      "Divide EBF Profit",
+      "List EBF Profit Distribute",
+      "List Payroll",
+      "Generate Payroll",
+      "View Company Policy",
+    ],
+    ["POST"],
+  ),
+  entry(
+    "/api/ebf-profit-distribute/create-jv",
+    [
+      "Divide EBF Profit",
+      "List EBF Profit Distribute",
+      "List Payroll",
+      "Generate Payroll",
+      "View Company Policy",
+    ],
+    ["POST"],
+  ),
+  entry("/api/loan-account", [
+    "List Loan Opening",
+    "Add Loan Opening",
+    "Edit Loan Opening",
+  ]),
+  entry("/api/bad-debt-account", [
+    "List Bad Debt Opening",
+    "Add Bad Debt Opening",
+    "Edit Bad Debt Opening",
+  ]),
 
   // Transaction / distributor docs — gate GET + writes
   entry(
@@ -275,7 +352,7 @@ export const apiPermissionMap = [
   ),
   entry(
     "/api/sales-invoice",
-    [
+    withRealize(
       "List Sales",
       "Add Sales",
       "Edit Sales",
@@ -285,23 +362,63 @@ export const apiPermissionMap = [
       "UnPost Sales",
       "Add Sales Bulk",
       "Add Remarks",
-      "Sales Invoice Realize",
-    ],
+    ),
     null,
   ),
   entry(
-    "/api/sales-invoice-return",
+    "/api/sales-invoice-return/create",
+    ["Add SalesReturn", "Add Distributor Sales Return"],
+    ["POST"],
+  ),
+  entry(
+    "/api/sales-invoice-return/bulk-create",
+    ["Add SalesReturn Bulk", "Add Distributor Sales Return Bulk"],
+    ["POST"],
+  ),
+  entry(
+    "/api/sales-invoice-return/update",
+    ["Edit SalesReturn", "Edit Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/delete",
+    ["Delete SalesReturn", "Delete Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/post",
+    ["Post SalesReturn", "Post Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/bulk-post",
+    ["Post SalesReturn", "Post Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/unpost",
+    ["UnPost SalesReturn", "UnPost Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/bulk-unpost",
+    ["UnPost SalesReturn", "UnPost Distributor Sales Return"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/sales-invoice-return/list",
+    ["List SalesReturn", "List Distributor Sales Return"],
+    ["GET"],
+  ),
+  entry(
+    "/api/sales-invoice-return/",
     [
-      "List SalesReturn",
-      "Add SalesReturn",
-      "Edit SalesReturn",
-      "Delete SalesReturn",
       "View SalesReturn",
-      "Post SalesReturn",
-      "UnPost SalesReturn",
-      "Add SalesReturn Bulk",
+      "List SalesReturn",
+      "View Distributor Sales Return",
+      "List Distributor Sales Return",
     ],
-    null,
+    ["GET"],
   ),
   entry(
     "/api/transfer-out",
@@ -357,8 +474,58 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
-    "/api/cash-receipt",
+    "/api/physical-vs-system-stock",
     [
+      "List Physical Stock vs System Stock",
+      "Add Physical Stock vs System Stock",
+      "Edit Physical Stock vs System Stock",
+      "Delete Physical Stock vs System Stock",
+      "View Physical Stock vs System Stock",
+    ],
+    null,
+  ),
+  entry(
+    "/api/physical-vs-system-stock",
+    [
+      "List Physical Stock vs System Stock",
+      "Add Physical Stock vs System Stock",
+      "Edit Physical Stock vs System Stock",
+      "Delete Physical Stock vs System Stock",
+      "View Physical Stock vs System Stock",
+    ],
+    null,
+  ),
+  entry(
+    "/api/order-booker-target",
+    [
+      "List Order Booker Target",
+      "Add Order Booker Target",
+      "Edit Order Booker Target",
+      "Delete Order Booker Target",
+      "View Order Booker Target",
+    ],
+    null,
+  ),
+  entry(
+    "/api/Target",
+    [
+      "List Order Booker Target",
+      "Add Order Booker Target",
+      "Edit Order Booker Target",
+      "Delete Order Booker Target",
+      "View Order Booker Target",
+    ],
+    null,
+  ),
+  // Realize leaf alone is enough (FEATURE_API_GRANTS + map).
+  entry(
+    "/api/cash-receipt/create",
+    withRealize("Add Cash Receipt"),
+    ["POST"],
+  ),
+  entry(
+    "/api/cash-receipt",
+    withRealize(
       "List Cash Receipt Voucher",
       "Add Cash Receipt",
       "Edit Cash Receipt",
@@ -366,7 +533,7 @@ export const apiPermissionMap = [
       "View Cash Receipt",
       "Post Cash Receipt",
       "UnPost Cash Receipt",
-    ],
+    ),
     null,
   ),
   entry(
@@ -423,20 +590,67 @@ export const apiPermissionMap = [
   ),
   entry(
     "/api/payment-received",
-    [
+    withRealize(
       "Payment Receipt List",
       "Add Payment Receipt",
       "Edit Payment Receipt",
       "View Payment Receipt",
-      "Realize Payment",
       "Payment Recipt Edit",
+      "Distributor Payment Receipt List",
+      "Add Distributor Payment Receipt",
+      "Edit Distributor Payment Receipt",
+      "View Distributor Payment Receipt",
+      "Distributor Realize Payment",
+    ),
+    null,
+  ),
+  entry(
+    "/api/adjust-voucher/invoice-adjust-jv",
+    ["Invoice Adjust"],
+    ["POST"],
+  ),
+  entry(
+    "/api/adjust-voucher/adjust",
+    [
+      "Knockoff",
+      "Distributor Knockoff",
+      "Transaction Knockoff",
+    ],
+    ["POST"],
+  ),
+  entry(
+    "/api/adjust-voucher/knockoff-data",
+    [
+      "Knockoff",
+      "Distributor Knockoff",
+      "Transaction Knockoff",
+    ],
+    ["GET"],
+  ),
+  entry(
+    "/api/adjust-voucher",
+    [
+      "Knockoff",
+      "Distributor Knockoff",
+      "Transaction Knockoff",
+      "Invoice Adjust",
     ],
     null,
   ),
-  entry("/api/adjust-voucher", ["Knockoff"], null),
+  // Realize also creates customer cheques.
+  entry(
+    "/api/customer-cheque/create",
+    withRealize("Add Customer Cheque"),
+    ["POST"],
+  ),
+  entry(
+    "/api/customer-cheque/bulk-create",
+    withRealize("Add Customer Cheque"),
+    ["POST"],
+  ),
   entry(
     "/api/customer-cheque",
-    [
+    withRealize(
       "List Customer Cheque",
       "Add Customer Cheque",
       "Delete Customer Cheque",
@@ -445,7 +659,7 @@ export const apiPermissionMap = [
       "Cheque register",
       "Cheque Deposit",
       "Chq Cleare",
-    ],
+    ),
     null,
   ),
   entry(
@@ -481,6 +695,25 @@ export const apiPermissionMap = [
     "/api/distributor-delivery-challan",
     ["Order DC List", "Add Order DC", "Edit Order DC", "View Order DC"],
     null,
+  ),
+  // Sale Order / Invoice forms both load TPSale from this GET.
+  entry(
+    "/api/distributor-sale-invoice/price-list",
+    [
+      "Distributor Invoice List",
+      "Add Distributor Invoice",
+      "View Distributor Invoice",
+      "Distributor SaleOrder List",
+      "Distributor SaleOrder Add",
+      "Distributor SaleOrder Bulk Add",
+      "Distributor SaleOrder View",
+      "Distributor Sale Order Edit",
+      "List Distributor Price List",
+      "View Distributor Price List",
+      "List Price List",
+      "View Price List",
+    ],
+    ["GET"],
   ),
   entry(
     "/api/distributor-sale-invoice",
@@ -535,6 +768,11 @@ export const apiPermissionMap = [
     ["POST"],
   ),
   entry(
+    "/api/reports/sales-reports/visit-report",
+    ["Visit Report", "Visit_Report", "VisitReport"],
+    ["GET", "POST", "PUT", "PATCH"],
+  ),
+  entry(
     "/api/reports/account-reports/voucher-invoice-ref",
     ["Voucher Invoice Ref Report"],
     null,
@@ -583,6 +821,16 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/reports/account-reports/order-booker-wise-invoice",
+    [
+      "Order Booker Wise Invoice",
+      "Booker Wise Invoice",
+      "OrderBooker Wise Invoice",
+      "OrderBookerWiseInvoice",
+    ],
+    ["GET", "POST"],
+  ),
+  entry(
     "/api/reports/account-reports/tax-report",
     ["Tax Report"],
     ["POST"],
@@ -590,6 +838,11 @@ export const apiPermissionMap = [
   entry(
     "/api/reports/account-reports/cash-book",
     ["Cash Book"],
+    ["GET", "POST"],
+  ),
+  entry(
+    "/api/reports/account-reports/employee-ledger",
+    ["Employee Ledger Report"],
     ["GET", "POST"],
   ),
   entry(
@@ -606,6 +859,16 @@ export const apiPermissionMap = [
     "/api/reports/account-reports/vendor-wise-client-ledger",
     ["Vendor Wise Client Ledger"],
     ["GET"],
+  ),
+  entry(
+    "/api/reports/account-reports/store-wise-client-ledger",
+    [
+      "Store Wise Client Ledger Detail",
+      "Store Wise Client Ledger Summary",
+      "StoreWiseClientLedgerDetail",
+      "StoreWiseClientLedgerSummary",
+    ],
+    ["GET", "POST"],
   ),
   entry("/api/reports/account-reports/log-report", ["Log Report"], ["GET"]),
   entry(
@@ -688,7 +951,25 @@ export const apiPermissionMap = [
     ["Booker Wise AttendanceReport"],
     null,
   ),
+  entry(
+    "/api/Attandance/SortAttandance",
+    ["Booker Attendance", "Booker Wise AttendanceReport"],
+    ["GET"],
+  ),
+  entry(
+    "/api/distributor/attandance/SortAttandance",
+    ["Booker Attendance", "Booker Wise AttendanceReport"],
+    ["GET"],
+  ),
+  entry("/api/Attandance", ["Booker Attendance"], null),
+  entry("/api/distributor/attandance", ["Booker Attendance"], null),
+
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
+  entry(
+    "/api/reports/stock-reports/distributor-stock-flow",
+    ["Distributor Stock Flow Report"],
+    null,
+  ),
   entry("/api/total-product", ["All Stock"], null),
   entry("/api/TotalProduct", ["All Stock"], null),
   entry(
@@ -696,6 +977,7 @@ export const apiPermissionMap = [
     [
       "All Stock",
       "Stock Flow Report",
+      "Distributor Stock Flow Report",
       "Inventory Valuation",
       "Inventory Valuation Summary",
       "Invoice Aging",
@@ -710,6 +992,7 @@ export const apiPermissionMap = [
       "Sales Dump Data With Cost",
       "Order Booker Achievement",
       "General Ledger",
+      "Employee Ledger Report",
       "Tax Report",
       "Trial Balances",
       "Investment Report Between",
@@ -720,10 +1003,13 @@ export const apiPermissionMap = [
       "Sundry Debtor Balance",
       "DC Report",
       "Order Report",
+      "Visit Report",
       "Booker Wise Ledger",
       "Booker Attendance",
       "Booker Wise AttendanceReport",
       "Order Booker Wise Invoice",
+      "Booker Wise Invoice",
+      "OrderBooker Wise Invoice",
       "Payment Realize Report",
       "Transporter Ledger",
       "Period Activity Report",
@@ -787,6 +1073,8 @@ const sorted = [...apiPermissionMap].sort(
 
 const OPEN_API_PATHS = new Set(["/api/user/profile"]);
 
+const LIST_OR_VIEW = /^(List|View)\s+/i;
+
 export const resolveApiPermissions = (path, method) => {
   const normalized = String(path || "")
     .split("?")[0]
@@ -798,5 +1086,10 @@ export const resolveApiPermissions = (path, method) => {
     if (row.methods && !row.methods.includes(verb)) return false;
     return true;
   });
-  return hit?.anyOf ?? null;
+  const anyOf = hit?.anyOf ?? null;
+  if (!anyOf?.length) return anyOf;
+  // List/View must not authorize POST/PATCH/PUT/DELETE — need Add/Edit/Delete/Post…
+  if (!WRITE.includes(verb)) return anyOf;
+  const writeOnly = anyOf.filter((p) => !LIST_OR_VIEW.test(String(p)));
+  return writeOnly.length ? writeOnly : anyOf;
 };

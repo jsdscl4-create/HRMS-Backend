@@ -80,17 +80,19 @@ const enrichLine = (line, lookups) => {
     line.storeId ||
     (invoice?.Store ? String(invoice.Store) : "");
   const store = storeId ? lookups.storeById.get(storeId) : null;
-  const bankAccount = line.bankId
+  // bankId = deposit/main bank (group.Bank). COA lookup only for mainBank.
+  const mainBankAccount = line.bankId
     ? lookups.accountById.get(line.bankId)
     : null;
   const bookerId = invoice?.OrderBooker ? String(invoice.OrderBooker) : "";
   const booker = bookerId ? lookups.bookerById.get(bookerId) : null;
 
-  const bank =
-    textOf(bankAccount?.AccountName) ||
-    line.bankNameRaw ||
+  // BANK column = cheque bank name from item only — never deposit COA.
+  const bank = textOf(line.bankNameRaw) || "N/A";
+  const mainBank =
+    textOf(mainBankAccount?.AccountName) ||
     (line.bankId && !/^[a-fA-F0-9]{24}$/.test(line.bankId)
-      ? line.bankId
+      ? textOf(line.bankId)
       : "") ||
     "N/A";
 
@@ -108,7 +110,7 @@ const enrichLine = (line, lookups) => {
     invoice: line.invoice,
     chqNumber: line.chqNumber,
     bank,
-    mainBank: bank,
+    mainBank,
     amount: money(line.amount),
     status: line.status,
     storeId,

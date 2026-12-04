@@ -109,10 +109,14 @@ export class TransferOutRepository {
   }
 
   async updateStockById(_id, data, session) {
-    return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
-      session,
-    });
+    // Native $set — repairs legacy rows where Product was missing / invalid.
+    const options = { returnDocument: "after" };
+    if (session) options.session = session;
+    return await StockModal.collection.findOneAndUpdate(
+      { _id: toObjectId(_id) || _id },
+      { $set: data },
+      options,
+    );
   }
 
   async deleteById(_id, session) {

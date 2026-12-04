@@ -32,6 +32,9 @@ const LEGACY_ADMIN_ACCOUNT_ALIASES = {
   shortageAndAccessStock: ["ShortageandAccessStock"],
   advanceAccount: ["advance"],
   loanAccount: ["loan"],
+  ebfAccount: ["ebf", "EBF", "EBFAccount"],
+  ebfProfitExp: ["EbfProfitExp", "ebfProfitExp", "EBFProfitExp"],
+  badDebtAccount: ["BaddeptsForStaff", "badDebt", "BadDebt", "badDebtAccount"],
   shortageAccount: ["shortageAccount"],
   salesRevenue: ["salesRevenue"],
   finishedGoods: ["finishedGoods"],
@@ -58,6 +61,32 @@ const ADMIN_ACCOUNT_MATCH_NAMES = {
   specialTradeOffer: ["special trade offer"],
   transporter: ["transport payable", "transporter"],
   distributorDiscount: ["distributer discount", "distributor discount"],
+  loanAccount: ["loan to staff", "loan account"],
+  ebfAccount: [
+    "ebf payable all members",
+    "ebf payable",
+    "employee benefit fund",
+    "employees benefit fund",
+    "employees benevolent fund",
+    "provident fund",
+    "ebf",
+  ],
+  ebfProfitExp: [
+    "ebf expense (profit)",
+    "ebf profit expense",
+    "ebf profit exp",
+    "ebf profit receivable",
+    "ebf expense",
+  ],
+  badDebtAccount: [
+    "staff bad debts",
+    "bad debts for staff",
+    "baddepts for staff",
+    "bad debt account",
+    "bad debts reserve",
+    "bad debt",
+    "bad debts",
+  ],
 };
 
 const normalizeAccountName = (value) =>

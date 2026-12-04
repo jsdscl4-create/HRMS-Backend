@@ -1,4 +1,5 @@
 import { labels } from "../../../../labels/index.js";
+import { invoiceAgingMinRemaining } from "../../../../constants/InvoiceAging.constants.js";
 import { money } from "../../../../utils/number.js";
 import { InvoiceAgingRepository } from "./invoiceAging.repository.js";
 
@@ -18,6 +19,7 @@ const emptyTotals = () => ({
   totalAmount: 0,
   receivedAmount: 0,
   remainingAmount: 0,
+  chqAmount: 0,
   netAmount: 0,
   lineCount: 0,
 });
@@ -52,45 +54,46 @@ export const invoiceAgingService = async (body = {}) => {
     distributors: distributors || [],
     separateCheque: Boolean(separateCheque),
     withRemarks,
+    formula:
+      "receivable = invoiceRemaining + unusedChequeAmount; keep if receivable > 1 (live InvoiceAgingPopup)",
   };
 
-  const [salesRows, openingRows, distributorRows] = await Promise.all([
-    includeSales
-      ? repo.findSalesRows({
-          startDate,
-          endDate,
-          stores,
-          clients,
-          separateCheque,
-          withRemarks,
-        })
-      : Promise.resolve([]),
-    // Opening lines have no store on the model — keep lines with matching client.
-    includeSales
-      ? repo.findOpeningRows({
-          startDate,
-          endDate,
-          clients,
-          withRemarks,
-        })
-      : Promise.resolve([]),
-    includeDistributors
-      ? repo.findDistributorRows({
-          startDate,
-          endDate,
-          stores,
-          distributors,
-          separateCheque,
-          withRemarks,
-        })
-      : Promise.resolve([]),
-  ]);
+  const [salesRows, openingRows, distributorRows, chqByInvoice] =
+    await Promise.all([
+      includeSales
+        ? repo.findSalesRows({
+            startDate,
+            endDate,
+            stores,
+            clients,
+            withRemarks,
+          })
+        : Promise.resolve([]),
+      includeSales
+        ? repo.findOpeningRows({
+            startDate,
+            endDate,
+            clients,
+            withRemarks,
+          })
+        : Promise.resolve([]),
+      includeDistributors
+        ? repo.findDistributorRows({
+            startDate,
+            endDate,
+            stores,
+            distributors,
+            withRemarks,
+          })
+        : Promise.resolve([]),
+      repo.unusedChequeAmountByInvoice(),
+    ]);
 
-  // Opening rows have no reliable Store — drop them when department filter is set
-  // unless the opening line itself carries a Store in the filtered set.
+  // Live FE: keep opening line if !Store OR Store in selected stores.
   const storeSet = new Set((stores || []).map(String));
   const filteredOpening = openingRows.filter((row) => {
     if (!row.storeId) return true;
+    if (!storeSet.size) return true;
     return storeSet.has(String(row.storeId));
   });
 
@@ -113,32 +116,45 @@ export const invoiceAgingService = async (body = {}) => {
   await repo.attachLookups(rawRows);
 
   const asOf = new Date();
-  const rows = rawRows
-    .sort(
-      (a, b) =>
-        String(a.date).localeCompare(String(b.date)) ||
-        String(a.invoice).localeCompare(String(b.invoice)),
-    )
-    .map((row, index) => {
-      const remaining = money(row.remainingAmount);
-      return {
-        index: index + 1,
-        date: row.date,
-        invoice: row.invoice,
-        salesFlowRef: row.salesFlowRef || "",
-        orderBookerName: row.orderBookerName || "",
-        clientCode: row.clientCode || "",
-        clientName: row.clientName || "",
-        department: row.department || "",
-        totalAmount: money(row.totalAmount),
-        receivedAmount: money(row.receivedAmount),
-        remainingAmount: remaining,
-        days: agingDays(row.date, asOf),
-        netAmount: remaining,
-        remarks: row.remarks || "",
-        source: row.source,
-      };
+  const rows = [];
+  for (const row of rawRows) {
+    const remaining = money(row.remainingAmount);
+    const chqAmount = money(
+      row.invoice ? chqByInvoice[String(row.invoice)] || 0 : 0,
+    );
+    // Live display RemainingAmount = remaining + ChqAmount; keep > 1.
+    const receivable = money(remaining + chqAmount);
+    if (receivable <= invoiceAgingMinRemaining) continue;
+
+    rows.push({
+      date: row.date,
+      invoice: row.invoice,
+      salesFlowRef: row.salesFlowRef || "",
+      orderBookerName: row.orderBookerName || "",
+      clientCode: row.clientCode || "",
+      clientName: row.clientName || "",
+      department: row.department || "",
+      totalAmount: money(row.totalAmount),
+      receivedAmount: money(row.receivedAmount),
+      // Shown Remaining = remaining + unused chq (live InvoiceAgingPopup).
+      remainingAmount: receivable,
+      chqAmount,
+      days: agingDays(row.date, asOf),
+      // Net = invoice remaining only (live NetAmount).
+      netAmount: remaining,
+      remarks: row.remarks || "",
+      source: row.source,
     });
+  }
+
+  rows.sort(
+    (a, b) =>
+      String(a.date).localeCompare(String(b.date)) ||
+      String(a.invoice).localeCompare(String(b.invoice)),
+  );
+  rows.forEach((row, index) => {
+    row.index = index + 1;
+  });
 
   const totals = emptyTotals();
   for (const row of rows) {
@@ -147,12 +163,17 @@ export const invoiceAgingService = async (body = {}) => {
     totals.remainingAmount = money(
       totals.remainingAmount + row.remainingAmount,
     );
+    totals.chqAmount = money(totals.chqAmount + row.chqAmount);
     totals.netAmount = money(totals.netAmount + row.netAmount);
   }
   totals.lineCount = rows.length;
 
   return {
-    hasData: true,
+    hasData: rows.length > 0,
+    message:
+      rows.length > 0
+        ? undefined
+        : "No invoice aging data found for the selected filters.",
     meta,
     rows,
     totals,

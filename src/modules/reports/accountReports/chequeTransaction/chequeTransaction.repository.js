@@ -253,12 +253,16 @@ export class ChequeTransactionRepository {
               onNull: "",
             },
           },
+          // Old ChqTransictionReportPopup resolveStoreName:
+          // item.StoreId || item.Store || invoice.Store — NEVER document Store.
+          // Falling back to "$Store" wrongly tagged unresolved lines as CBL02/NFLFSD
+          // and dropped them from a CBL01 filter (97 → 83, −11,832).
           storeId: {
             $convert: {
               input: {
                 $ifNull: [
                   "$grouped.items.StoreId",
-                  { $ifNull: ["$grouped.items.Store", "$Store"] },
+                  { $ifNull: ["$grouped.items.Store", ""] },
                 ],
               },
               to: "string",
@@ -276,17 +280,22 @@ export class ChequeTransactionRepository {
           },
           invoice: stringExpr("$grouped.items.Invoice"),
           amount: numExpr("$grouped.items.Amount"),
-          bankId: {
+          // Deposit / main bank (usually COA id) — NOT the BANK column source.
+          mainBankId: {
             $convert: {
-              input: { $ifNull: ["$grouped.Bank", "$grouped.items.Bank"] },
+              input: { $ifNull: ["$grouped.Bank", ""] },
               to: "string",
               onError: "",
               onNull: "",
             },
           },
-          bankNameRaw: stringExpr({
-            $ifNull: ["$grouped.items.BankName", "$grouped.BankName"],
-          }),
+          // Cheque bank name fields from the line item (Chq Add). Prefer later in JS.
+          itemBankName: stringExpr("$grouped.items.BankName"),
+          itemBankNameAlt: stringExpr("$grouped.items.bankName"),
+          itemBank: stringExpr("$grouped.items.Bank"),
+          itemBankAlt: stringExpr("$grouped.items.bank"),
+          itemChequeBank: stringExpr("$grouped.items.ChequeBank"),
+          itemChequeBankAlt: stringExpr("$grouped.items.chequeBank"),
           groupStatus: {
             $ifNull: [
               "$grouped.status",
@@ -352,11 +361,21 @@ export class ChequeTransactionRepository {
     }
 
     return rows.map((row) => {
+      // Old popup: item.staus || item.status || groupedStatus (line first).
       const status = normalizeChequeStatus(
-        row.groupStatus || row.itemStatus || "Pending",
+        row.itemStatus || row.groupStatus || "Pending",
       );
       const chqDate = text(row.chqDate).slice(0, 10);
       const realizeRaw = text(row.realizeDateRaw).slice(0, 10);
+      // BANK column = cheque bank name only (never deposit group.Bank / COA).
+      const chequeBank =
+        text(row.itemBankName) ||
+        text(row.itemBankNameAlt) ||
+        text(row.itemBank) ||
+        text(row.itemBankAlt) ||
+        text(row.itemChequeBank) ||
+        text(row.itemChequeBankAlt) ||
+        "";
       return {
         docId: text(row.docId),
         rcvdCode: text(row.rcvdCode),
@@ -365,8 +384,8 @@ export class ChequeTransactionRepository {
         chqNumber: text(row.chqNumber),
         invoice: text(row.invoice),
         amount: Number(row.amount) || 0,
-        bankId: text(row.bankId),
-        bankNameRaw: text(row.bankNameRaw),
+        bankId: text(row.mainBankId),
+        bankNameRaw: chequeBank,
         status,
         chqDate,
         recOrRejectDate: text(row.recOrRejectDate).slice(0, 10),

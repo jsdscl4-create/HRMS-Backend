@@ -144,21 +144,31 @@ export class GeneralLedgerRepository {
   }
 
   /**
-   * Stage-4 chart accounts in optional From/To AccountCode prefix range.
-   * Same prefix logic as old GenrallagerPopup.
+   * Chart accounts for GL in optional From/To AccountCode prefix range.
+   * stage: "4" (default detail), "3", "2", "1", or "0"/all → Stage 3+4
+   * (Cash Balance etc. often Stage 3; Advance creditors Stage 4).
    */
   async findStage4Accounts({
     fromAccountCode = "",
     toAccountCode = "",
     accountIds = [],
     allowedAccountIds = null,
+    stage = "4",
   }) {
+    const stageKey = String(stage || "4")
+      .replace(/^Stage/i, "")
+      .trim();
     const filter = {
-      Stage: "4",
       // sanitizeFilter strips bare $ne → CastError "Invalid id (isActive)"
       isActive: mongoose.trusted({ $ne: false }),
       ...notDeleted,
     };
+    if (!stageKey || stageKey === "0" || stageKey.toLowerCase() === "all") {
+      // Stage All → include Stage 3+4 posting accounts (legacy Cash is often Stage 3).
+      filter.Stage = mongoose.trusted({ $in: ["3", "4", 3, 4] });
+    } else {
+      filter.Stage = mongoose.trusted({ $in: [stageKey, Number(stageKey)] });
+    }
 
     if (accountIds.length) {
       const oidIn = toObjectIds(accountIds);
@@ -265,7 +275,9 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
-    // Account first (selective), then exact VoucherDate day filter
+    // Old GernalLager includes ALL vouchers (posted + unposted / status "false").
+    // Filtering to posted-only dropped opening by unposted before-period lines
+    // and hid period CPs like CP2026110017 (status stored as string "false").
     const pipeline = [
       {
         $match: {
@@ -287,8 +299,13 @@ export class GeneralLedgerRepository {
     });
 
     if (storeIds.length) {
+      // Always keep Head Office / blank-store lines ("0") with department filters —
+      // Cash/Bank receipt Advance vouchers often have no line store (HO).
+      const storeMatchIds = [
+        ...new Set([...storeIds.map(String), "0"]),
+      ];
       pipeline.push({
-        $match: { $expr: { $in: [storeExpr, storeIds.map(String)] } },
+        $match: { $expr: { $in: [storeExpr, storeMatchIds] } },
       });
     }
 
@@ -324,6 +341,7 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
+    // Same as period lines: include unposted (legacy status "false" / false).
     const pipeline = [
       {
         $match: {
@@ -345,8 +363,11 @@ export class GeneralLedgerRepository {
     });
 
     if (storeIds.length) {
+      const storeMatchIds = [
+        ...new Set([...storeIds.map(String), "0"]),
+      ];
       pipeline.push({
-        $match: { $expr: { $in: [storeExpr, storeIds.map(String)] } },
+        $match: { $expr: { $in: [storeExpr, storeMatchIds] } },
       });
     }
 

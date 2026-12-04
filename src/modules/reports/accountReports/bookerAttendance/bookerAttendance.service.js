@@ -75,13 +75,36 @@ const publicRow = (row) => ({
 
 export const bookerAttendanceLookupsService = async () => {
   await repo.ensureIndexes();
-  const bookers = await repo.findBookers();
+  const [bookers, distributors] = await Promise.all([
+    repo.findBookers(),
+    repo.findDistributors(),
+  ]);
+
+  const bookerToDistributors = new Map();
+  for (const doc of distributors) {
+    const bookerId = textOf(doc.OrderBooker);
+    if (!bookerId) continue;
+    const list = bookerToDistributors.get(bookerId) || [];
+    list.push(String(doc._id));
+    bookerToDistributors.set(bookerId, list);
+  }
+
   return {
-    bookers: bookers.map((doc) => ({
+    distributors: distributors.map((doc) => ({
       value: String(doc._id),
-      label: textOf(doc.OrderBookerName) || String(doc._id),
-      code: textOf(doc.code),
+      label: textOf(doc.DistrbutorName) || String(doc._id),
+      code: textOf(doc.DistrbutorSystemCode),
+      orderBookerId: textOf(doc.OrderBooker),
     })),
+    bookers: bookers.map((doc) => {
+      const id = String(doc._id);
+      return {
+        value: id,
+        label: textOf(doc.OrderBookerName) || id,
+        code: textOf(doc.code),
+        distributorIds: bookerToDistributors.get(id) || [],
+      };
+    }),
     statuses: [
       { value: "All", label: "All" },
       { value: "Completed", label: "Completed" },

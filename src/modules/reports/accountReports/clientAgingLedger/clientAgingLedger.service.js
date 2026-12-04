@@ -60,13 +60,14 @@ export const clientAgingLedgerService = async (body = {}) => {
     stores,
   };
 
-  const distributors = await repo.findDistributors(selectedClients);
-  const clientValues = oidList([...distributors.keys()]);
+  const parties = await repo.findParties(selectedClients);
+  const clientValues = oidList([...parties.keys()]);
   if (!clientValues.length) {
     return { hasData: false, meta, rows: [], totals: emptyTotals(), summary: { clients: 0 } };
   }
 
   const [
+    salesInvoices,
     distributorInvoices,
     openingInvoices,
     opening,
@@ -75,12 +76,13 @@ export const clientAgingLedgerService = async (body = {}) => {
     pool,
     credit,
   ] = await Promise.all([
+    repo.findSalesInvoices({ endDate, stores, clients: selectedClients }),
     repo.findDistributorInvoices({ endDate, stores, clients: selectedClients }),
     repo.findOpeningInvoices({ endDate, stores }),
     repo.findOpening(startDate),
     repo.findOpening(clientAgingLedgerAgingStart),
     repo.sumPendingReceipts({ startDate, endDate, clientValues }),
-    repo.findKnockoffPool([...distributors.keys()]),
+    repo.findKnockoffPool([...parties.keys()]),
     repo.sumCreditBalance({ endDate, clientValues }),
   ]);
   const [ledgerVouchers, scanVouchers] = await Promise.all([
@@ -107,13 +109,13 @@ export const clientAgingLedgerService = async (body = {}) => {
     return entry;
   };
   const accountFor = (clientId) =>
-    distributors.has(clientId) ? figure(clientId) : null;
+    parties.has(clientId) ? figure(clientId) : null;
 
   // Which clients get a row: the old report listed every client that had an
   // aging, ledger (from the aging start) or credit figure per department.
   const scan = new Map();
   const scanFigure = (clientId, storeId, field, amount) => {
-    if (!distributors.has(clientId)) return;
+    if (!parties.has(clientId)) return;
     let perStore = scan.get(clientId);
     if (!perStore) {
       perStore = new Map();
@@ -128,10 +130,12 @@ export const clientAgingLedgerService = async (body = {}) => {
   };
   const scanScope = (storeId) => !storeSet.size || !storeId || storeSet.has(storeId);
 
-  // Aging — open invoices, cheques not yet realised are added back.
-  const invoices = [...distributorInvoices, ...openingInvoices].filter((invoice) =>
-    distributors.has(invoice.clientId),
-  );
+  // Aging — open invoices (sales + distributor + opening), unrealised cheques added back.
+  const invoices = [
+    ...salesInvoices,
+    ...distributorInvoices,
+    ...openingInvoices,
+  ].filter((invoice) => parties.has(invoice.clientId));
   const cheques = await repo.findUnusedCheques([
     ...new Set(invoices.flatMap((invoice) => invoice.refs)),
   ]);
@@ -222,7 +226,7 @@ export const clientAgingLedgerService = async (body = {}) => {
   const exact = emptyTotals();
   const rows = [...rowStores]
     .map(([clientId, storeIds]) => {
-      const client = distributors.get(clientId);
+      const client = parties.get(clientId);
       const entry = figure(clientId);
       const amounts = {
         aging: entry.aging,

@@ -19,6 +19,10 @@ export const permissionLeaves = [
     "label": "Year End Procedure"
   },
   {
+    "id": "FinancialYear",
+    "label": "Financial Year"
+  },
+  {
     "id": "Account Transfer",
     "label": "Account Transfer"
   },
@@ -115,38 +119,6 @@ export const permissionLeaves = [
     "label": "Bounce Cheque"
   },
   {
-    "id": "AddCustomerChq",
-    "label": "Add Customer Cheque"
-  },
-  {
-    "id": "DeleteCustomerChq",
-    "label": "Delete Customer Cheque"
-  },
-  {
-    "id": "ListCustomerChq",
-    "label": "List Customer Cheque"
-  },
-  {
-    "id": "ViewCustomerChq",
-    "label": "View Customer Cheque"
-  },
-  {
-    "id": "ChangeStatus",
-    "label": "ChangeStatus"
-  },
-  {
-    "id": "Chequeregister",
-    "label": "Cheque register"
-  },
-  {
-    "id": "ChqDeposit",
-    "label": "Cheque Deposit"
-  },
-  {
-    "id": "ChqCleare",
-    "label": "Chq Cleare"
-  },
-  {
     "id": "FIXEDASSETLIST",
     "label": "FIXED ASSET LIST"
   },
@@ -205,46 +177,6 @@ export const permissionLeaves = [
   {
     "id": "ListPriceList",
     "label": "List Price List"
-  },
-  {
-    "id": "ListDistributorPriceList",
-    "label": "List Distributor Price List"
-  },
-  {
-    "id": "AddDistributorPriceList",
-    "label": "Add Distributor Price List"
-  },
-  {
-    "id": "EditDistributorPriceList",
-    "label": "Edit Distributor Price List"
-  },
-  {
-    "id": "DeleteDistributorPriceList",
-    "label": "Delete Distributor Price List"
-  },
-  {
-    "id": "ViewDistributorPriceList",
-    "label": "View Distributor Price List"
-  },
-  {
-    "id": "ListDistributorSetupPriceList",
-    "label": "List Distributor Setup Price List"
-  },
-  {
-    "id": "AddDistributorSetupPriceList",
-    "label": "Add Distributor Setup Price List"
-  },
-  {
-    "id": "EditDistributorSetupPriceList",
-    "label": "Edit Distributor Setup Price List"
-  },
-  {
-    "id": "DeleteDistributorSetupPriceList",
-    "label": "Delete Distributor Setup Price List"
-  },
-  {
-    "id": "ViewDistributorSetupPriceList",
-    "label": "View Distributor Setup Price List"
   },
   {
     "id": "AddSlab",
@@ -611,6 +543,54 @@ export const permissionLeaves = [
     "label": "List invoice Opening"
   },
   {
+    "id": "AddEBFOpening",
+    "label": "Add EBF Opening"
+  },
+  {
+    "id": "editEBFOpening",
+    "label": "Edit EBF Opening"
+  },
+  {
+    "id": "DeleteEBFOpening",
+    "label": "Delete EBF Opening"
+  },
+  {
+    "id": "ListEBFOpening",
+    "label": "List EBF Opening"
+  },
+  {
+    "id": "AddLoanOpening",
+    "label": "Add Loan Opening"
+  },
+  {
+    "id": "editLoanOpening",
+    "label": "Edit Loan Opening"
+  },
+  {
+    "id": "DeleteLoanOpening",
+    "label": "Delete Loan Opening"
+  },
+  {
+    "id": "ListLoanOpening",
+    "label": "List Loan Opening"
+  },
+  {
+    "id": "AddBadDebtOpening",
+    "label": "Add Bad Debt Opening"
+  },
+  {
+    "id": "editBadDebtOpening",
+    "label": "Edit Bad Debt Opening"
+  },
+  {
+    "id": "DeleteBadDebtOpening",
+    "label": "Delete Bad Debt Opening"
+  },
+  {
+    "id": "ListBadDebtOpening",
+    "label": "List Bad Debt Opening"
+  },
+  {
     "id": "addDepartment",
     "label": "Add Department"
   },
@@ -791,6 +771,14 @@ export const permissionLeaves = [
     "label": "View Payroll"
   },
   {
+    "id": "ListEbfProfitDistribute",
+    "label": "List EBF Profit Distribute"
+  },
+  {
+    "id": "DivideEbfProfit",
+    "label": "Divide EBF Profit"
+  },
+  {
     "id": "payslipReport",
     "label": "Payslip Report"
   },
@@ -907,18 +895,6 @@ export const permissionLeaves = [
     "label": "Edit City"
   },
   {
-    "id": "Grouplist",
-    "label": "Group List"
-  },
-  {
-    "id": "GroupAdd",
-    "label": "Add Group"
-  },
-  {
-    "id": "Groupedit",
-    "label": "Edit Group"
-  },
-  {
     "id": "ZSMlist",
     "label": "ZSM List"
   },
@@ -1019,28 +995,44 @@ export const permissionLeaves = [
     "label": "UnPost Distributor RC"
   },
   {
-    "id": "AddRC",
-    "label": "Add RC"
+    "id": "ListDistributorPriceList",
+    "label": "List Distributor Price List"
   },
   {
-    "id": "ListRC",
-    "label": "RC List"
+    "id": "AddDistributorPriceList",
+    "label": "Add Distributor Price List"
   },
   {
-    "id": "ViewRC",
-    "label": "View RC"
+    "id": "EditDistributorPriceList",
+    "label": "Edit Distributor Price List"
   },
   {
-    "id": "EditRC",
-    "label": "Edit RC"
+    "id": "DeleteDistributorPriceList",
+    "label": "Delete Distributor Price List"
   },
   {
-    "id": "PostRC",
-    "label": "Post RC"
+    "id": "ViewDistributorPriceList",
+    "label": "View Distributor Price List"
   },
   {
-    "id": "UnPostRC",
-    "label": "UnPost RC"
+    "id": "ListDistributorSetupPriceList",
+    "label": "List Distributor Setup Price List"
+  },
+  {
+    "id": "AddDistributorSetupPriceList",
+    "label": "Add Distributor Setup Price List"
+  },
+  {
+    "id": "EditDistributorSetupPriceList",
+    "label": "Edit Distributor Setup Price List"
+  },
+  {
+    "id": "DeleteDistributorSetupPriceList",
+    "label": "Delete Distributor Setup Price List"
+  },
+  {
+    "id": "ViewDistributorSetupPriceList",
+    "label": "View Distributor Setup Price List"
   },
   {
     "id": "OrderDCAdd",
@@ -1071,6 +1063,38 @@ export const permissionLeaves = [
     "label": "View Distributor Invoice"
   },
   {
+    "id": "ListDistributorSalesReturn",
+    "label": "List Distributor Sales Return"
+  },
+  {
+    "id": "AddDistributorSalesReturn",
+    "label": "Add Distributor Sales Return"
+  },
+  {
+    "id": "AddDistributorSalesReturnBulk",
+    "label": "Add Distributor Sales Return Bulk"
+  },
+  {
+    "id": "EditDistributorSalesReturn",
+    "label": "Edit Distributor Sales Return"
+  },
+  {
+    "id": "DeleteDistributorSalesReturn",
+    "label": "Delete Distributor Sales Return"
+  },
+  {
+    "id": "ViewDistributorSalesReturn",
+    "label": "View Distributor Sales Return"
+  },
+  {
+    "id": "PostDistributorSalesReturn",
+    "label": "Post Distributor Sales Return"
+  },
+  {
+    "id": "UnPostDistributorSalesReturn",
+    "label": "UnPost Distributor Sales Return"
+  },
+  {
     "id": "PaymentReciptAdd",
     "label": "Add Payment Receipt"
   },
@@ -1096,11 +1120,67 @@ export const permissionLeaves = [
   },
   {
     "id": "Knokoff",
-    "label": "Knockoff"
+    "label": "Distributor Knockoff"
   },
   {
     "id": "orderManagement",
     "label": "Order Management"
+  },
+  {
+    "id": "AddCustomerChq",
+    "label": "Add Customer Cheque"
+  },
+  {
+    "id": "DeleteCustomerChq",
+    "label": "Delete Customer Cheque"
+  },
+  {
+    "id": "ListCustomerChq",
+    "label": "List Customer Cheque"
+  },
+  {
+    "id": "ViewCustomerChq",
+    "label": "View Customer Cheque"
+  },
+  {
+    "id": "ChangeStatus",
+    "label": "ChangeStatus"
+  },
+  {
+    "id": "Chequeregister",
+    "label": "Cheque register"
+  },
+  {
+    "id": "ChqDeposit",
+    "label": "Cheque Deposit"
+  },
+  {
+    "id": "ChqCleare",
+    "label": "Chq Cleare"
+  },
+  {
+    "id": "AddRC",
+    "label": "Add RC"
+  },
+  {
+    "id": "ListRC",
+    "label": "RC List"
+  },
+  {
+    "id": "ViewRC",
+    "label": "View RC"
+  },
+  {
+    "id": "EditRC",
+    "label": "Edit RC"
+  },
+  {
+    "id": "PostRC",
+    "label": "Post RC"
+  },
+  {
+    "id": "UnPostRC",
+    "label": "UnPost RC"
   },
   {
     "id": "AddPurchase",
@@ -1355,6 +1435,46 @@ export const permissionLeaves = [
     "label": "UnPost Stock Adjustment"
   },
   {
+    "id": "AddPhysicalVsSystemStock",
+    "label": "Add Physical Stock vs System Stock"
+  },
+  {
+    "id": "EditPhysicalVsSystemStock",
+    "label": "Edit Physical Stock vs System Stock"
+  },
+  {
+    "id": "DeletePhysicalVsSystemStock",
+    "label": "Delete Physical Stock vs System Stock"
+  },
+  {
+    "id": "ListPhysicalVsSystemStock",
+    "label": "List Physical Stock vs System Stock"
+  },
+  {
+    "id": "ViewPhysicalVsSystemStock",
+    "label": "View Physical Stock vs System Stock"
+  },
+  {
+    "id": "AddOrderBookerTarget",
+    "label": "Add Order Booker Target"
+  },
+  {
+    "id": "EditOrderBookerTarget",
+    "label": "Edit Order Booker Target"
+  },
+  {
+    "id": "DeleteOrderBookerTarget",
+    "label": "Delete Order Booker Target"
+  },
+  {
+    "id": "ListOrderBookerTarget",
+    "label": "List Order Booker Target"
+  },
+  {
+    "id": "ViewOrderBookerTarget",
+    "label": "View Order Booker Target"
+  },
+  {
     "id": "AddCashReceipt",
     "label": "Add Cash Receipt"
   },
@@ -1495,12 +1615,24 @@ export const permissionLeaves = [
     "label": "UnPost Journal Voucher"
   },
   {
+    "id": "TransactionKnockoff",
+    "label": "Transaction Knockoff"
+  },
+  {
+    "id": "InvoiceAdjust",
+    "label": "Invoice Adjust"
+  },
+  {
     "id": "AllStock",
     "label": "All Stock"
   },
   {
     "id": "StockFlow",
     "label": "Stock Flow Report"
+  },
+  {
+    "id": "DistributorStockFlow",
+    "label": "Distributor Stock Flow Report"
   },
   {
     "id": "InventoryValuation",
@@ -1535,6 +1667,14 @@ export const permissionLeaves = [
     "label": "Client Ledger"
   },
   {
+    "id": "StoreWiseClientLedgerDetail",
+    "label": "Store Wise Client Ledger Detail"
+  },
+  {
+    "id": "StoreWiseClientLedgerSummary",
+    "label": "Store Wise Client Ledger Summary"
+  },
+  {
     "id": "VendorWiseClientLedger",
     "label": "Vendor Wise Client Ledger"
   },
@@ -1555,8 +1695,24 @@ export const permissionLeaves = [
     "label": "Order Booker Achievement"
   },
   {
+    "id": "DcReport",
+    "label": "DC Report"
+  },
+  {
+    "id": "OrderReport",
+    "label": "Order Report"
+  },
+  {
+    "id": "VisitReport",
+    "label": "Visit Report"
+  },
+  {
     "id": "GeneralLedger",
     "label": "General Ledger"
+  },
+  {
+    "id": "EmployeeLedgerReport",
+    "label": "Employee Ledger Report"
   },
   {
     "id": "TaxReport",
@@ -1593,14 +1749,6 @@ export const permissionLeaves = [
   {
     "id": "SundryDebtorBalance",
     "label": "Sundry Debtor Balance"
-  },
-  {
-    "id": "DcReport",
-    "label": "DC Report"
-  },
-  {
-    "id": "OrderReport",
-    "label": "Order Report"
   },
   {
     "id": "BoorKWiseLedger",

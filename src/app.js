@@ -30,6 +30,14 @@ import accountOpeningRoutes from "./modules/setups/openings/accountOpening/accou
 import vendorOpeningRoutes from "./modules/setups/openings/vendorOpening/vendorOpening.route.js";
 import clientOpeningRoutes from "./modules/setups/openings/clientOpening/clientOpening.route.js";
 import invoiceOpeningRoutes from "./modules/setups/openings/invoiceOpening/invoiceOpening.route.js";
+import ebfOpeningRoutes from "./modules/setups/openings/ebfOpening/ebfOpening.route.js";
+import loanOpeningRoutes from "./modules/setups/openings/loanOpening/loanOpening.route.js";
+import badDebtOpeningRoutes from "./modules/setups/openings/badDebtOpening/badDebtOpening.route.js";
+import {
+  badDebtAccountRoutes,
+  ebfAccountRoutes,
+  loanAccountRoutes,
+} from "./modules/setups/openings/employeeAccount/employeeAccount.route.js";
 import locationRoutes from "./modules/setups/userSetups/location/location.route.js";
 import storeRoutes from "./modules/setups/userSetups/store/store.route.js";
 import customerRoutes from "./modules/setups/customerSetups/customer/customer.route.js";
@@ -64,6 +72,7 @@ import salesInvoiceReturnRoutes from "./modules/transactions/saleInvoiceReturn/s
 import transferInRoutes from "./modules/transactions/transferIn/transferIn.route.js";
 import transferOutRoutes from "./modules/transactions/transferOut/transferOut.route.js";
 import stockAdjustmentRoutes from "./modules/transactions/stockAdjustment/stockAdjustment.route.js";
+import physicalVsSystemStockRoutes from "./modules/transactions/physicalVsSystemStock/physicalVsSystemStock.route.js";
 import stockReplacementRoutes from "./modules/transactions/stockReplacement/stockReplacement.route.js";
 import bankPaymentRoutes from "./modules/transactions/bankPayment/bankPayment.route.js";
 import cashPaymentRoutes from "./modules/transactions/cashPayment/cashPayment.route.js";
@@ -75,10 +84,13 @@ import adjustVoucherRoutes from "./modules/transactions/adjustVoucher/adjustVouc
 import customerChequeRoutes from "./modules/transactions/customerCheque/customerCheque.route.js";
 import saleOrderRoutes from "./modules/distributor/saleOrder/saleOrder.route.js";
 import deliveryChallanRoutes from "./modules/distributor/deliveryChallan/deliveryChallan.route.js";
+import orderBookerTargetRoutes from "./modules/distributor/orderBookerTarget/orderBookerTarget.route.js";
 import distributorSaleInvoiceRoutes from "./modules/distributor/saleInvoice/saleInvoice.route.js";
+import attandanceRoutes from "./modules/distributor/attandance/attandance.route.js";
 import smsRoutes from "./modules/sms/realizeCreditSms.route.js";
 import reportsRoutes from "./modules/reports/reports.route.js";
 import dashboardRoutes from "./modules/dashboard/dashboard.route.js";
+import ebfProfitDistributeRoutes from "./modules/hrms/ebfProfitDistribute/ebfProfitDistribute.route.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -142,6 +154,9 @@ app.use("/api/distributor-zsm/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/vendor-opening", express.json({ limit: "1mb" }));
 app.use("/api/client-opening", express.json({ limit: "1mb" }));
 app.use("/api/invoice-opening", express.json({ limit: "1mb" }));
+app.use("/api/ebf-opening", express.json({ limit: "1mb" }));
+app.use("/api/loan-opening", express.json({ limit: "1mb" }));
+app.use("/api/bad-debt-opening", express.json({ limit: "1mb" }));
 app.use("/api/rc", express.json({ limit: "1mb" }));
 app.use("/api/purchase-invoice", express.json({ limit: "1mb" }));
 app.use("/api/purchase-return/bulk-create", express.json({ limit: "1mb" }));
@@ -174,6 +189,8 @@ app.use("/api/customer-cheque/bulk-create", express.json({ limit: "1mb" }));
 app.use("/api/distributor-sale-order", express.json({ limit: "1mb" }));
 app.use("/api/distributor-delivery-challan", express.json({ limit: "1mb" }));
 app.use("/api/distributor-sale-invoice", express.json({ limit: "1mb" }));
+app.use("/api/Attandance", express.json({ limit: "10mb" }));
+app.use("/api/distributor/attandance", express.json({ limit: "10mb" }));
 app.use("/api/Sms", express.json({ limit: "1mb" }));
 app.use("/api/reports", express.json({ limit: "1mb" }));
 app.use("/api/Dashboard", express.json({ limit: "1mb" }));
@@ -237,6 +254,13 @@ app.use("/api/account-opening", accountOpeningRoutes);
 app.use("/api/vendor-opening", vendorOpeningRoutes);
 app.use("/api/client-opening", clientOpeningRoutes);
 app.use("/api/invoice-opening", invoiceOpeningRoutes);
+app.use("/api/ebf-opening", ebfOpeningRoutes);
+app.use("/api/loan-opening", loanOpeningRoutes);
+app.use("/api/bad-debt-opening", badDebtOpeningRoutes);
+app.use("/api/ebf-account", ebfAccountRoutes);
+app.use("/api/loan-account", loanAccountRoutes);
+app.use("/api/bad-debt-account", badDebtAccountRoutes);
+app.use("/api/ebf-profit-distribute", ebfProfitDistributeRoutes);
 app.use("/api/rc", rcRoutes);
 app.use("/api/purchase-invoice", purchaseInvoiceRoutes);
 app.use("/api/purchase-return", purchaseReturnRoutes);
@@ -245,6 +269,7 @@ app.use("/api/sales-invoice-return", salesInvoiceReturnRoutes);
 app.use("/api/transfer-in", transferInRoutes);
 app.use("/api/transfer-out", transferOutRoutes);
 app.use("/api/stock-adjustment", stockAdjustmentRoutes);
+app.use("/api/physical-vs-system-stock", physicalVsSystemStockRoutes);
 app.use("/api/stock-replacement", stockReplacementRoutes);
 app.use("/api/bank-payment", bankPaymentRoutes);
 app.use("/api/cash-payment", cashPaymentRoutes);
@@ -256,7 +281,12 @@ app.use("/api/adjust-voucher", adjustVoucherRoutes);
 app.use("/api/customer-cheque", customerChequeRoutes);
 app.use("/api/distributor-sale-order", saleOrderRoutes);
 app.use("/api/distributor-delivery-challan", deliveryChallanRoutes);
+app.use("/api/order-booker-target", orderBookerTargetRoutes);
+app.use("/api/Target", orderBookerTargetRoutes);
 app.use("/api/distributor-sale-invoice", distributorSaleInvoiceRoutes);
+/** Legacy Attandance spelling — mobile + admin location extractor. */
+app.use("/api/Attandance", attandanceRoutes);
+app.use("/api/distributor/attandance", attandanceRoutes);
 app.use("/api/Sms", smsRoutes);
 app.use("/api/reports", reportsRoutes);
 app.use("/api/Dashboard", dashboardRoutes);

@@ -30,6 +30,32 @@ const loadProductMap = async (rows) => {
   return new Map(products.map((p) => [String(p._id), p]));
 };
 
+/** Persist canonical totalBox / unit from packing — never trust client-only totals. */
+const normalizeTransferLines = (rows, productMap) =>
+  (Array.isArray(rows) ? rows : []).map((row, index) => {
+    const product = productMap.get(productIdOf(row));
+    if (!product) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcProductNotFound);
+    }
+    const calc = calcTotalBoxes(row, product);
+    if (calc.totalBoxes <= 0) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `Invalid quantity for product ${product.ProductName}`,
+      );
+    }
+    const pcs = calc.pcsInBox > 0 ? calc.pcsInBox : 0;
+    return {
+      ...row,
+      id: row.id ?? index + 1,
+      product: product._id,
+      carton: calc.ctn,
+      box: calc.box,
+      totalBox: calc.totalBoxes,
+      unit: pcs > 0 ? calc.totalBoxes * pcs : Number(row.unit) || 0,
+    };
+  });
+
 const minusStockLine = async ({ row, product, Store, Location }, session) => {
   if (!hasValidPacking(product)) {
     throw new AppError(
@@ -193,10 +219,15 @@ const normalizeByType = (data) => {
 const buildTransferDoc = async ({ data, userId, transferCode, session }) => {
   const normalized = normalizeByType(data);
   const productMap = await loadProductMap(normalized.TransferData);
-  await applyTransferStock(normalized, productMap, session);
+  const TransferData = normalizeTransferLines(
+    normalized.TransferData,
+    productMap,
+  );
+  const withLines = { ...normalized, TransferData };
+  await applyTransferStock(withLines, productMap, session);
 
   return {
-    ...normalized,
+    ...withLines,
     TransferCode: transferCode,
     PostStatus: false,
     createdBy: userId,
@@ -478,25 +509,30 @@ export const updateTransferOutService = async (data) => {
   }
   const oldProductMap = await loadProductMap(existing.TransferData || []);
   const newProductMap = await loadProductMap(normalized.TransferData);
+  const TransferData = normalizeTransferLines(
+    normalized.TransferData,
+    newProductMap,
+  );
+  const withLines = { ...normalized, TransferData };
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       await reverseTransferStock(existing, oldProductMap, session);
-      await applyTransferStock(normalized, newProductMap, session);
+      await applyTransferStock(withLines, newProductMap, session);
       await transferOutRepository.updateById(
         transferOutId,
         {
-          SalesFlowRef: normalized.SalesFlowRef,
-          TransferOutDate: normalized.TransferOutDate,
-          TransferType: normalized.TransferType,
-          LocationFrom: normalized.LocationFrom,
-          StoreFrom: normalized.StoreFrom,
-          LocationTo: normalized.LocationTo,
-          StoreTo: normalized.StoreTo,
-          Account: normalized.Account,
-          salesInvoice: normalized.salesInvoice,
-          TransferData: normalized.TransferData,
+          SalesFlowRef: withLines.SalesFlowRef,
+          TransferOutDate: withLines.TransferOutDate,
+          TransferType: withLines.TransferType,
+          LocationFrom: withLines.LocationFrom,
+          StoreFrom: withLines.StoreFrom,
+          LocationTo: withLines.LocationTo,
+          StoreTo: withLines.StoreTo,
+          Account: withLines.Account,
+          salesInvoice: withLines.salesInvoice,
+          TransferData: withLines.TransferData,
           PostStatus: false,
         },
         session,

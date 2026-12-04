@@ -42,6 +42,8 @@ const bankReceiptBody = {
     .min(1, "VoucharData is required!"),
   Type: optStr,
   VoucherNumber: optStr,
+  // Create always posts; optional so FE may send status: true.
+  status: z.union([z.boolean(), z.string()]).optional(),
   TotalDebit: z.union([z.string(), z.number()]).optional(),
   TotalCredit: z.union([z.string(), z.number()]).optional(),
   createdBy: optObjectId,

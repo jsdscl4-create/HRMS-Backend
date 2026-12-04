@@ -4,6 +4,7 @@ import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   cancelDeliveryChallanController,
   createDeliveryChallanController,
+  deliveryChallanDeliveredByDistributorController,
   deliveryChallanDetailController,
   deliveryChallanListController,
   openOrdersForDeliveryController,
@@ -48,6 +49,12 @@ deliveryChallanRoutes.get(
   "/open-orders/:distributorId",
   authMiddleware,
   openOrdersForDeliveryController,
+);
+
+deliveryChallanRoutes.get(
+  "/delivered/:distributorId",
+  authMiddleware,
+  deliveryChallanDeliveredByDistributorController,
 );
 
 deliveryChallanRoutes.get(

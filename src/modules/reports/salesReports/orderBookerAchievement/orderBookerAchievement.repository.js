@@ -57,7 +57,9 @@ export class OrderBookerAchievementRepository {
   async findTargets(month, orderBookerIds = []) {
     const filter = { Month: month };
     if (orderBookerIds.length) {
-      filter.OrderBooker = { $in: oidList(orderBookerIds) };
+      const ids = orderBookerIds.map(String).filter(Boolean);
+      // Targets may store OrderBooker as string (JS-ERP) or ObjectId.
+      filter.OrderBooker = { $in: [...oidList(ids), ...ids] };
     }
     return targets()
       .find(filter, {

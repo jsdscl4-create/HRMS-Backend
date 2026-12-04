@@ -1,5 +1,3 @@
-import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
-import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
 import { InvestmentReportBetweenRepository } from "./investmentReportBetween.repository.js";
@@ -45,6 +43,10 @@ const normName = (value) =>
 /**
  * Investment Report Between — day×store Purchase/Sale + frozen snapshot metrics.
  * Never writes SavedInvestmentReport.
+ *
+ * Snapshot source of truth is JS-ERP collection `savedinvestmentreports`.
+ * If none exists, still return Purchase/Sale day rows (Receivable/Ledger/Stock = 0)
+ * — same soft behaviour as old InvestmentReportPopup Between.
  */
 export const investmentReportBetweenService = async (body) => {
   const { startDate, endDate, baseDate = "" } = body;
@@ -59,18 +61,26 @@ export const investmentReportBetweenService = async (body) => {
     }
   }
 
-  if (!saved || !Array.isArray(saved.rows) || !saved.rows.length) {
-    throw new AppError(
-      HTTP_STATUS.NOT_FOUND,
-      labels.investmentReportBetweenNoSnapshot,
-    );
-  }
-
-  const savedRows = saved.rows;
   const stores = await repo.findActiveStores();
   const nameById = new Map(
     stores.map((store) => [String(store._id), store.StoreName || ""]),
   );
+
+  let savedRows = Array.isArray(saved?.rows) ? saved.rows : [];
+  let snapshotWarning = "";
+
+  // Old Between: no snapshot → still show Purchase/Sale with zero investment cols.
+  if (!savedRows.length) {
+    savedRows = stores.map((store, index) => ({
+      id: index + 1,
+      storeId: String(store._id),
+      name: store.StoreName || "",
+      total: 0,
+      payable: 0,
+      stockValue: 0,
+    }));
+    snapshotWarning = labels.investmentReportBetweenNoSnapshot;
+  }
 
   const baseByStoreId = new Map();
   const baseByName = new Map();
@@ -161,10 +171,11 @@ export const investmentReportBetweenService = async (body) => {
     meta: {
       startDate,
       endDate,
-      baseReportDate: saved.reportDate || "",
-      baseUpdatedAt: saved.updatedAt || saved.createdAt || null,
+      baseReportDate: saved?.reportDate || "",
+      baseUpdatedAt: saved?.updatedAt || saved?.createdAt || null,
       storeCount: storeList.length,
       dayCount: days.length,
+      snapshotWarning: snapshotWarning || undefined,
     },
     days,
   };

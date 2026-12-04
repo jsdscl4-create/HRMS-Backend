@@ -129,5 +129,6 @@ export const generalLedgerReportSchema = z
       toAccountCode: value.toAccountCode || "",
       accountIds: value.accountIds || [],
       storeIds: [...new Set(storeIds || [])],
+      stage: value.stage || "0",
     };
   });

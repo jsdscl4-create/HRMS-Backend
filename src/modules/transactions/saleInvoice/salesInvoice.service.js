@@ -340,6 +340,9 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
   const VoucherDate =
     String(item.VoucherDate ?? "").trim() || invoice.SalesInvoiceDate;
 
+  // Replace orphan voucher left from a failed/partial prior post (same SL#).
+  await salesInvoiceRepository.deleteVoucherByNumber(VoucherNumber, session);
+
   await salesInvoiceRepository.createVoucher(
     {
       VoucherType: item.VoucherType || "SL",
