@@ -85,6 +85,17 @@ const transferTypeRules = (data, ctx) => {
         message: "StoreFrom is required for Internal Transfer!",
       });
     }
+    if (
+      data.StoreFrom &&
+      data.StoreTo &&
+      String(data.StoreFrom) === String(data.StoreTo)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["StoreTo"],
+        message: "StoreTo must be different from StoreFrom!",
+      });
+    }
   }
 
   if (data.TransferType === "External Transfer") {
