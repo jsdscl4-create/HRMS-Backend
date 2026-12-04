@@ -312,7 +312,7 @@ const buildDistributorMatch = ({ startDate, endDate, store }) => {
 /** Posted sales returns — old popup merges these as negative invoice rows. */
 const buildSalesReturnMatch = ({ startDate, endDate, store, location }) => {
   const match = {
-    PostStatus: true,
+          PostStatus: true,
     SalesInvoiceReturnDate: {
       $gte: String(startDate),
       $lte: String(endDate),
@@ -761,9 +761,9 @@ const salesInvoiceAggPipeline = (filters) => [
 
 const distributorInvoiceAggPipeline = (filters) => [
   { $match: buildDistributorMatch(filters) },
-  {
-    $project: {
-      _id: 0,
+      {
+        $project: {
+          _id: 0,
       invoice: "$DitributorInvoiceCode",
       date: "$InvoiceDate",
       storeId: "$Store",
@@ -885,9 +885,9 @@ const distributorInvoiceAggPipeline = (filters) => [
 const salesReturnAggPipeline = (filters) => [
   { $match: buildSalesReturnMatch(filters) },
   { $addFields: { _lines: returnLinesExpr } },
-  {
-    $project: {
-      _id: 0,
+      {
+        $project: {
+          _id: 0,
       invoice: "$SalesReturnNumber",
       date: "$SalesInvoiceReturnDate",
       storeId: "$Store",

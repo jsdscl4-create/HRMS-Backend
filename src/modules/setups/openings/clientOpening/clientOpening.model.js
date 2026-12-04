@@ -11,6 +11,7 @@ const clientLineSchema = new mongoose.Schema(
     Debit: { type: Number, default: 0 },
     Credit: { type: Number, default: 0 },
     store: { type: mongoose.Schema.Types.ObjectId, ref: REFS.store },
+    Location: { type: mongoose.Schema.Types.ObjectId, ref: REFS.location },
   },
   { _id: false, id: false },
 );

@@ -6,11 +6,19 @@ const storeSchema = new mongoose.Schema(
     // backend se auto generate hota hai (STR-001, STR-002 ...)
     code: { type: String, required: true, unique: true, trim: true },
     StoreName: { type: String, required: true, unique: true, trim: true },
-    // Location ab location ki _id hai (pehle String thi)
+    // Location ids this store can operate in (legacy docs may still be a scalar until migration)
     Location: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: REFS.location,
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: REFS.location,
+        },
+      ],
       required: true,
+      validate: {
+        validator: (value) => Array.isArray(value) && value.length > 0,
+        message: "At least one Location is required",
+      },
     },
     BalanceFromAging: { type: Boolean, default: false },
     StockWithoutTax: { type: Boolean, default: false },

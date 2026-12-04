@@ -52,12 +52,15 @@ export const dcReportSchema = z
     ),
     products: idList.optional().default([]),
     distributors: idList.optional().default([]),
+    location: z.preprocess(emptyToUndefined, objectId.optional()),
+    locationId: z.preprocess(emptyToUndefined, objectId.optional()),
     store: z.preprocess(emptyToUndefined, objectId.optional()),
     city: z.preprocess(emptyToUndefined, objectId.optional()),
   })
   .superRefine((value, ctx) => {
     const startDate = value.startDate || value.dateFrom || "";
     const endDate = value.endDate || value.dateTo || "";
+    const location = value.location || value.locationId || "";
     if (!startDate) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -79,6 +82,13 @@ export const dcReportSchema = z
         path: ["endDate"],
       });
     }
+    if (!location) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Location is required",
+        path: ["location"],
+      });
+    }
   })
   .transform((value) => ({
     startDate: value.startDate || value.dateFrom,
@@ -87,6 +97,7 @@ export const dcReportSchema = z
     status: value.status || "Delivered",
     products: value.products || [],
     distributors: value.distributors || [],
+    location: value.location || value.locationId || "",
     store: value.store || "",
     city: value.city || "",
   }));

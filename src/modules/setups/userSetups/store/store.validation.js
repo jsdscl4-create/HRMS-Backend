@@ -5,9 +5,22 @@ const objectId = (label) =>
     .string({ message: `${label} is required!` })
     .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`);
 
+const idList = (label, { min = 0 } = {}) =>
+  z
+    .array(objectId(label), { message: `${label} must be a list` })
+    .min(min, `At least ${min} ${label} is required`)
+    .refine((a) => new Set(a).size === a.length, `${label} has duplicates`);
+
+/** Accept legacy single Location id or Location id[]. */
+const locationList = z.preprocess((value) => {
+  if (value == null || value === "") return [];
+  if (Array.isArray(value)) return value;
+  return [value];
+}, idList("Location", { min: 1 }));
+
 const storeShape = {
   StoreName: z.string().trim().min(1, "Store name is required!"),
-  Location: objectId("Location"),
+  Location: locationList,
   BalanceFromAging: z.boolean().optional(),
   StockWithoutTax: z.boolean().optional(),
   isActive: z.boolean().optional(),

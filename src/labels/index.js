@@ -767,6 +767,9 @@ export const labels = {
   generalLedgerReportFetchedSuccessfully:
     "General ledger report fetched successfully",
   generalLedgerDatesRequired: "startDate and endDate are required",
+  generalLedgerLocationRequired: "Location is required",
+  generalLedgerNoStoresForLocation:
+    "No stores found for the selected location",
 
   employeeLedgerReport: "Employee Ledger Report",
   employeeLedgerReportFetchedSuccessfully:

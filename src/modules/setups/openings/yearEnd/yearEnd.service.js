@@ -8,6 +8,7 @@ import {
   normalizeAdministrativeAccounts,
   resolveAdminAccountId,
 } from "../../../../utils/administrativeAccounts.js";
+import { primaryStoreLocationId } from "../../../../utils/storeLocations.js";
 import { Administrative } from "../../accountSetups/administrative/administrative.model.js";
 import { Store } from "../../userSetups/store/store.model.js";
 import { AccountOpening } from "../accountOpening/accountOpening.model.js";
@@ -134,7 +135,7 @@ export const yearEndPreviewService = async (query) => {
   for (const row of stock.rows) {
     if (!row.location || row.location === "Unknown") {
       const store = storesById.get(String(row.storeId));
-      row.location = String(store?.Location?._id || store?.Location || "");
+      row.location = String(primaryStoreLocationId(store) || "");
       if (!row.storeName) {
         row.storeName = String(store?.StoreName || store?.name || "");
       }
@@ -202,7 +203,7 @@ export const yearEndCommitService = async (body, userId) => {
   for (const row of stock.rows) {
     if (!row.location) {
       const store = storesById.get(String(row.storeId));
-      row.location = String(store?.Location?._id || store?.Location || "");
+      row.location = String(primaryStoreLocationId(store) || "");
     }
   }
 

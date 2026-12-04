@@ -28,6 +28,8 @@ const accountLineSchema = z
     Credit: z.coerce.number(),
     store: z.string().trim().optional(),
     Store: z.string().trim().optional(),
+    Location: z.string().trim().optional(),
+    location: z.string().trim().optional(),
   })
   .passthrough();
 
@@ -87,6 +89,8 @@ export const saveSundryCreditorAccountOpeningSchema = z
           .object({
             store: z.string().trim().optional(),
             Store: z.string().trim().optional(),
+            Location: z.string().trim().optional(),
+            location: z.string().trim().optional(),
             Debit: z.coerce.number().optional(),
             Credit: z.coerce.number().optional(),
           })

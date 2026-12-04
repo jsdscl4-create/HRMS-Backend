@@ -12,6 +12,8 @@ const accountLineSchema = new mongoose.Schema(
     Debit: { type: Number, default: 0 },
     Credit: { type: Number, default: 0 },
     store: { type: mongoose.Schema.Types.ObjectId, ref: REFS.store },
+    /** Site / branch location id (from store; Head Office → Site). */
+    Location: { type: mongoose.Schema.Types.ObjectId, ref: REFS.location },
   },
   { _id: false, id: false, strict: false },
 );

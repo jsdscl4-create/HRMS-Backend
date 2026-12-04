@@ -10,6 +10,7 @@ const vendorLineSchema = new mongoose.Schema(
       required: true,
     },
     Store: { type: mongoose.Schema.Types.ObjectId, ref: REFS.store },
+    Location: { type: mongoose.Schema.Types.ObjectId, ref: REFS.location },
     Debit: { type: Number, default: 0 },
     Credit: { type: Number, default: 0 },
   },
