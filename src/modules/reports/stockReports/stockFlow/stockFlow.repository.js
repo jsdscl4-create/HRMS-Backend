@@ -188,6 +188,588 @@ export const StockFlowRepository = {
    * Parallel movement buckets — aligned with NewStockFlowReportController.
    * Optimized: no per-line product $lookup; 2 transfer pipelines; early date match.
    */
+  // loadBuckets: async ({
+  //   storeIds,
+  //   locationIds = [],
+  //   preFrom,
+  //   rangeEnd,
+  //   throughStartFrom,
+  //   throughStartTo,
+  //   periodFrom,
+  //   periodTo,
+  //   damage,
+  //   rcOpenFrom,
+  //   purchaseOpenTo,
+  //   /** When true (PCL / StockWithoutTax), skip Sales Invoice aggs. */
+  //   skipSales = false,
+  //   /** When true (non-PCL company stores), skip DC aggs. */
+  //   skipDc = false,
+  // }) => {
+  //   const wantFresh = damage === "Fresh";
+  //   const wantDamageOnly = damage === "Damage";
+  //   const locIds = Array.isArray(locationIds)
+  //     ? locationIds.map(String).filter(Boolean)
+  //     : [];
+
+  //   const rcThroughFrom = rcOpenFrom || throughStartFrom;
+  //   const purchaseThroughTo = purchaseOpenTo || null;
+
+  //   const rcPostedMatch = { PostStatus: { $ne: "false" } };
+  //   // New controller: Invoiced + Deliverd (legacy typo). Keep Delivered too.
+  //   const dcDeliveredMatch = {
+  //     PostStatus: { $in: ["Invoiced", "Deliverd", "Delivered"] },
+  //   };
+  //   const returnPostedMatch = {
+  //     PostStatus: { $in: [true, "true", "True"] },
+  //   };
+  //   const salesPostedMatch = {
+  //     PostStatus: { $in: [true, "true", "True"] },
+  //   };
+  //   const adjPostedMatch = {
+  //     PostStatus: { $in: [true, "true", "True"] },
+  //   };
+  //   // New: $nin false (includes Received / true / Post)
+  //   const transferPostedMatch = {
+  //     PostStatus: { $nin: [false, "false", "False"] },
+  //   };
+  //   const replacementPostedMatch = {
+  //     PostStatus: { $in: [true, "true", "True"] },
+  //   };
+
+  //   const salesReturnCondition = wantFresh
+  //     ? { Condition: { $ne: "Damage" } }
+  //     : wantDamageOnly
+  //       ? { Condition: "Damage" }
+  //       : {};
+
+  //   const agg = (Model, pipeline) =>
+  //     Model.collection.aggregate(pipeline, AGG_OPTS).toArray();
+  //   console.log("locIds--------->", locIds);
+  //   const [
+  //     rc,
+  //     purchase,
+  //     sales,
+  //     dc,
+  //     salesReturn,
+  //     purchaseReturn,
+  //     adjustment,
+  //     transferOut,
+  //     transferIn,
+  //     replacement,
+  //   ] = await Promise.all([
+  //     // RC — opening from cutover; period remaining uses RC
+  //     agg(Rc, [
+  //       {
+  //         $match: {
+  //           ...rcPostedMatch,
+  //           ...storeMatch(storeIds),
+  //           ...locationMatch(locIds),
+  //           ...earlyDateMatch("RcDate", preFrom, rangeEnd),
+  //         },
+  //       },
+  //       { $addFields: { _rcDate: ymd("$RcDate"), _storeId: storeIdExpr } },
+  //       {
+  //         $match: {
+  //           _rcDate: { $gte: preFrom, $lte: rangeEnd },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$RcData" },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr({
+  //             $ifNull: ["$RcData.product", "$RcData.productId"],
+  //           }),
+  //           _rcBox: rcBoxExpr,
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStart: bucketSum(
+  //             "$_rcDate",
+  //             "$_rcBox",
+  //             rcThroughFrom,
+  //             throughStartTo,
+  //           ),
+  //           period: bucketSum("$_rcDate", "$_rcBox", periodFrom, periodTo),
+  //         },
+  //       },
+  //     ]),
+
+  //     // Purchase — opening before cutover + period display (no PostStatus filter)
+  //     agg(PurchaseInvoice, [
+  //       {
+  //         $match: {
+  //           ...storeMatch(storeIds),
+  //           ...locationMatch(locIds),
+  //           ...earlyDateMatch("PurchaseInvoiceDate", preFrom, periodTo),
+  //         },
+  //       },
+  //       {
+  //         $addFields: {
+  //           _piDate: ymd("$PurchaseInvoiceDate"),
+  //           _storeId: storeIdExpr,
+  //         },
+  //       },
+  //       {
+  //         $match: {
+  //           _piDate: { $gte: preFrom, $lte: periodTo },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$PurchaseData" },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr("$PurchaseData.product"),
+  //           _piBox: purchaseBoxExpr,
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStart: bucketSum(
+  //             "$_piDate",
+  //             "$_piBox",
+  //             throughStartFrom,
+  //             purchaseThroughTo,
+  //           ),
+  //           period: bucketSum("$_piDate", "$_piBox", periodFrom, periodTo),
+  //         },
+  //       },
+  //     ]),
+
+  //     // Sales — company / non-PCL path (skip for Damage-only or PCL-only runs)
+  //     wantDamageOnly || skipSales
+  //       ? Promise.resolve([])
+  //       : agg(SalesInvoice, [
+  //         {
+  //           $match: {
+  //             ...salesPostedMatch,
+  //             ...storeMatch(storeIds),
+  //             ...locationMatch(locIds),
+  //             ...earlyDateMatch("SalesInvoiceDate", preFrom, rangeEnd),
+  //           },
+  //         },
+  //         {
+  //           $addFields: {
+  //             _saleDate: ymd("$SalesInvoiceDate"),
+  //             _storeId: storeIdExpr,
+  //           },
+  //         },
+  //         {
+  //           $match: {
+  //             _saleDate: { $gte: preFrom, $lte: rangeEnd },
+  //             _storeId: { $ne: "" },
+  //           },
+  //         },
+  //         { $unwind: "$SalesData" },
+  //         {
+  //           $addFields: {
+  //             _productId: productIdExpr("$SalesData.product"),
+  //             _saleBox: saleBoxExpr,
+  //           },
+  //         },
+  //         {
+  //           $match: {
+  //             ...productIdOk,
+  //             _saleBox: { $gt: 0 },
+  //           },
+  //         },
+  //         {
+  //           $group: {
+  //             _id: { storeId: "$_storeId", productId: "$_productId" },
+  //             throughStart: bucketSum(
+  //               "$_saleDate",
+  //               "$_saleBox",
+  //               throughStartFrom,
+  //               throughStartTo,
+  //             ),
+  //             period: bucketSum(
+  //               "$_saleDate",
+  //               "$_saleBox",
+  //               periodFrom,
+  //               periodTo,
+  //             ),
+  //           },
+  //         },
+  //       ]),
+
+  //     // DC — distributor / PCL path (skip when non-PCL only)
+  //     skipDc
+  //       ? Promise.resolve([])
+  //       : agg(OrderDc, [
+  //         {
+  //           $match: {
+  //             ...dcDeliveredMatch,
+  //             ...storeMatch(storeIds),
+  //             ...locationMatch(locIds),
+  //             ...earlyDateMatch("DCDate", preFrom, rangeEnd),
+  //           },
+  //         },
+  //         {
+  //           $addFields: {
+  //             _dcDate: ymd("$DCDate"),
+  //             _storeId: storeIdExpr,
+  //           },
+  //         },
+  //         {
+  //           $match: {
+  //             _dcDate: { $gte: preFrom, $lte: rangeEnd },
+  //             _storeId: { $ne: "" },
+  //           },
+  //         },
+  //         { $unwind: "$DCData" },
+  //         {
+  //           $addFields: {
+  //             _productId: productIdExpr("$DCData.product"),
+  //             _dcBox: toDouble("$DCData.DeliveredBox"),
+  //           },
+  //         },
+  //         {
+  //           $match: {
+  //             ...productIdOk,
+  //             _dcBox: { $gt: 0 },
+  //           },
+  //         },
+  //         {
+  //           $group: {
+  //             _id: { storeId: "$_storeId", productId: "$_productId" },
+  //             throughStart: bucketSum(
+  //               "$_dcDate",
+  //               "$_dcBox",
+  //               throughStartFrom,
+  //               throughStartTo,
+  //             ),
+  //             period: bucketSum("$_dcDate", "$_dcBox", periodFrom, periodTo),
+  //           },
+  //         },
+  //       ]),
+
+  //     // Sales Return — New: SalesReturnData only + posted
+  //     agg(SalesInvoiceReturn, [
+  //       {
+  //         $match: {
+  //           ...storeMatch(storeIds),
+  //           ...locationMatch(locIds),
+  //           ...returnPostedMatch,
+  //           ...salesReturnCondition,
+  //           ...earlyDateMatch("SalesInvoiceReturnDate", preFrom, rangeEnd),
+  //         },
+  //       },
+  //       {
+  //         $addFields: {
+  //           _srd: ymd("$SalesInvoiceReturnDate"),
+  //           _storeId: storeIdExpr,
+  //         },
+  //       },
+  //       {
+  //         $match: {
+  //           _srd: { $gte: preFrom, $lte: rangeEnd },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$SalesReturnData" },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr("$SalesReturnData.product"),
+  //           _sretBox: salesReturnBoxExpr,
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStart: bucketSum(
+  //             "$_srd",
+  //             "$_sretBox",
+  //             throughStartFrom,
+  //             throughStartTo,
+  //           ),
+  //           period: bucketSum("$_srd", "$_sretBox", periodFrom, periodTo),
+  //         },
+  //       },
+  //     ]),
+
+  //     // Purchase Return — Fresh lines only
+  //     agg(PurchaseReturn, [
+  //       {
+  //         $match: {
+  //           ...storeMatch(storeIds),
+  //           ...locationMatch(locIds),
+  //           ...returnPostedMatch,
+  //           ...earlyDateMatch("PurchaseReturnDate", preFrom, rangeEnd),
+  //         },
+  //       },
+  //       {
+  //         $addFields: {
+  //           _prd: ymd("$PurchaseReturnDate"),
+  //           _storeId: storeIdExpr,
+  //         },
+  //       },
+  //       {
+  //         $match: {
+  //           _prd: { $gte: preFrom, $lte: rangeEnd },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$PurchaseReturnData" },
+  //       { $match: { "PurchaseReturnData.Condition": "Fresh" } },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr("$PurchaseReturnData.product"),
+  //           _pretBox: purchaseReturnBoxExpr,
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStart: bucketSum(
+  //             "$_prd",
+  //             "$_pretBox",
+  //             throughStartFrom,
+  //             throughStartTo,
+  //           ),
+  //           period: bucketSum("$_prd", "$_pretBox", periodFrom, periodTo),
+  //         },
+  //       },
+  //     ]),
+
+  //     agg(StockAdjustment, [
+  //       {
+  //         $match: {
+  //           ...adjPostedMatch,
+  //           ...storeMatch(storeIds),
+  //           ...locationMatch(locIds),
+  //           ...earlyDateMatch("AdjustmentDate", preFrom, rangeEnd),
+  //         },
+  //       },
+  //       {
+  //         $addFields: {
+  //           _adjDate: ymd("$AdjustmentDate"),
+  //           _storeId: storeIdExpr,
+  //         },
+  //       },
+  //       {
+  //         $match: {
+  //           _adjDate: { $gte: preFrom, $lte: rangeEnd },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$AdjustmentData" },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr({
+  //             $ifNull: [
+  //               "$AdjustmentData.productName",
+  //               {
+  //                 $ifNull: [
+  //                   "$AdjustmentData.product",
+  //                   "$AdjustmentData.Product",
+  //                 ],
+  //               },
+  //             ],
+  //           }),
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStartLess: bucketSum(
+  //             "$_adjDate",
+  //             toDouble("$AdjustmentData.lessBox"),
+  //             throughStartFrom,
+  //             throughStartTo,
+  //           ),
+  //           throughStartAdd: bucketSum(
+  //             "$_adjDate",
+  //             toDouble("$AdjustmentData.addBox"),
+  //             throughStartFrom,
+  //             throughStartTo,
+  //           ),
+  //           periodLess: bucketSum(
+  //             "$_adjDate",
+  //             toDouble("$AdjustmentData.lessBox"),
+  //             periodFrom,
+  //             periodTo,
+  //           ),
+  //           periodAdd: bucketSum(
+  //             "$_adjDate",
+  //             toDouble("$AdjustmentData.addBox"),
+  //             periodFrom,
+  //             periodTo,
+  //           ),
+  //         },
+  //       },
+  //     ]),
+
+  //     // Transfer Out — New: StoreFrom only, PostStatus $nin false
+  //     agg(InventoryTransferOut, [
+  //       {
+  //         $match: {
+  //           ...transferPostedMatch,
+  //           ...storeMatch(storeIds, "StoreFrom"),
+  //           ...locationMatch(locIds, "LocationFrom"),
+  //           ...earlyDateMatch("TransferOutDate", preFrom, rangeEnd),
+  //         },
+  //       },
+  //       {
+  //         $addFields: {
+  //           _toutDate: ymd("$TransferOutDate"),
+  //           _storeId: {
+  //             $toString: { $ifNull: ["$StoreFrom", ""] },
+  //           },
+  //         },
+  //       },
+  //       {
+  //         $match: {
+  //           _toutDate: { $gte: preFrom, $lte: rangeEnd },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$TransferData" },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr("$TransferData.product"),
+  //           _toutBox: transferBoxExpr,
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStart: bucketSum(
+  //             "$_toutDate",
+  //             "$_toutBox",
+  //             throughStartFrom,
+  //             throughStartTo,
+  //           ),
+  //           period: bucketSum("$_toutDate", "$_toutBox", periodFrom, periodTo),
+  //         },
+  //       },
+  //     ]),
+
+  //     // Transfer In — New: StoreTo; throughStart only when Received
+  //     agg(InventoryTransferIn, [
+  //       {
+  //         $match: {
+  //           ...transferPostedMatch,
+  //           ...storeMatch(storeIds, "StoreTo"),
+  //           ...locationMatch(locIds, "LocationTo"),
+  //           ...earlyDateMatch("TransferInDate", preFrom, rangeEnd),
+  //         },
+  //       },
+  //       {
+  //         $addFields: {
+  //           _tinDate: ymd("$TransferInDate"),
+  //           _storeId: {
+  //             $toString: { $ifNull: ["$StoreTo", ""] },
+  //           },
+  //         },
+  //       },
+  //       {
+  //         $match: {
+  //           _tinDate: { $gte: preFrom, $lte: rangeEnd },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$TransferData" },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr("$TransferData.product"),
+  //           _tinBox: transferBoxExpr,
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStart: bucketSum(
+  //             "$_tinDate",
+  //             {
+  //               $cond: [
+  //                 { $eq: ["$PostStatus", "Received"] },
+  //                 "$_tinBox",
+  //                 0,
+  //               ],
+  //             },
+  //             throughStartFrom,
+  //             throughStartTo,
+  //           ),
+  //           period: bucketSum("$_tinDate", "$_tinBox", periodFrom, periodTo),
+  //         },
+  //       },
+  //     ]),
+
+  //     // Replacement — New: productFrom + totalBoxesTo (always subtract in formula)
+  //     agg(StockReplacement, [
+  //       {
+  //         $match: {
+  //           ...replacementPostedMatch,
+  //           ...storeMatch(storeIds),
+  //           ...locationMatch(locIds),
+  //           ...earlyDateMatch("ReplacementDate", preFrom, rangeEnd),
+  //         },
+  //       },
+  //       {
+  //         $addFields: {
+  //           _replDate: ymd("$ReplacementDate"),
+  //           _storeId: storeIdExpr,
+  //         },
+  //       },
+  //       {
+  //         $match: {
+  //           _replDate: { $gte: preFrom, $lte: rangeEnd },
+  //           _storeId: { $ne: "" },
+  //         },
+  //       },
+  //       { $unwind: "$ReplacementData" },
+  //       {
+  //         $addFields: {
+  //           _productId: productIdExpr("$ReplacementData.productFrom"),
+  //           _replBox: replacementBoxExpr,
+  //         },
+  //       },
+  //       { $match: productIdOk },
+  //       {
+  //         $group: {
+  //           _id: { storeId: "$_storeId", productId: "$_productId" },
+  //           throughStart: bucketSum(
+  //             "$_replDate",
+  //             "$_replBox",
+  //             throughStartFrom,
+  //             throughStartTo,
+  //           ),
+  //           period: bucketSum(
+  //             "$_replDate",
+  //             "$_replBox",
+  //             periodFrom,
+  //             periodTo,
+  //           ),
+  //         },
+  //       },
+  //     ]),
+  //   ]);
+
+  //   return {
+  //     rc,
+  //     purchase,
+  //     sales,
+  //     dc,
+  //     salesReturn,
+  //     purchaseReturn,
+  //     adjustment,
+  //     transferOut,
+  //     transferIn,
+  //     replacement,
+  //     // Always subtract (NewStockFlow). Damage view still uses productFrom qty.
+  //     replacementMode: "freshOut",
+  //   };
+  // },
   loadBuckets: async ({
     storeIds,
     locationIds = [],
@@ -204,6 +786,12 @@ export const StockFlowRepository = {
     skipSales = false,
     /** When true (non-PCL company stores), skip DC aggs. */
     skipDc = false,
+    /**
+     * When true, Internal Transfers (stored only in InventoryTransferOut, with
+     * StoreTo / LocationTo) are also counted as Transfer In at the destination.
+     * Opt-in so other reports that call loadBuckets are not affected.
+     */
+    includeInternalIn = false,
   }) => {
     const wantFresh = damage === "Fresh";
     const wantDamageOnly = damage === "Damage";
@@ -213,6 +801,9 @@ export const StockFlowRepository = {
 
     const rcThroughFrom = rcOpenFrom || throughStartFrom;
     const purchaseThroughTo = purchaseOpenTo || null;
+
+    // TransferType value used by Internal Transfer documents in InventoryTransferOut.
+    const INTERNAL_TRANSFER_TYPE = "Internal Transfer";
 
     const rcPostedMatch = { PostStatus: { $ne: "false" } };
     // New controller: Invoiced + Deliverd (legacy typo). Keep Delivered too.
@@ -255,6 +846,7 @@ export const StockFlowRepository = {
       adjustment,
       transferOut,
       transferIn,
+      transferInInternal,
       replacement,
     ] = await Promise.all([
       // RC — opening from cutover; period remaining uses RC
@@ -345,108 +937,108 @@ export const StockFlowRepository = {
       wantDamageOnly || skipSales
         ? Promise.resolve([])
         : agg(SalesInvoice, [
-            {
-              $match: {
-                ...salesPostedMatch,
-                ...storeMatch(storeIds),
-                ...locationMatch(locIds),
-                ...earlyDateMatch("SalesInvoiceDate", preFrom, rangeEnd),
-              },
+          {
+            $match: {
+              ...salesPostedMatch,
+              ...storeMatch(storeIds),
+              ...locationMatch(locIds),
+              ...earlyDateMatch("SalesInvoiceDate", preFrom, rangeEnd),
             },
-            {
-              $addFields: {
-                _saleDate: ymd("$SalesInvoiceDate"),
-                _storeId: storeIdExpr,
-              },
+          },
+          {
+            $addFields: {
+              _saleDate: ymd("$SalesInvoiceDate"),
+              _storeId: storeIdExpr,
             },
-            {
-              $match: {
-                _saleDate: { $gte: preFrom, $lte: rangeEnd },
-                _storeId: { $ne: "" },
-              },
+          },
+          {
+            $match: {
+              _saleDate: { $gte: preFrom, $lte: rangeEnd },
+              _storeId: { $ne: "" },
             },
-            { $unwind: "$SalesData" },
-            {
-              $addFields: {
-                _productId: productIdExpr("$SalesData.product"),
-                _saleBox: saleBoxExpr,
-              },
+          },
+          { $unwind: "$SalesData" },
+          {
+            $addFields: {
+              _productId: productIdExpr("$SalesData.product"),
+              _saleBox: saleBoxExpr,
             },
-            {
-              $match: {
-                ...productIdOk,
-                _saleBox: { $gt: 0 },
-              },
+          },
+          {
+            $match: {
+              ...productIdOk,
+              _saleBox: { $gt: 0 },
             },
-            {
-              $group: {
-                _id: { storeId: "$_storeId", productId: "$_productId" },
-                throughStart: bucketSum(
-                  "$_saleDate",
-                  "$_saleBox",
-                  throughStartFrom,
-                  throughStartTo,
-                ),
-                period: bucketSum(
-                  "$_saleDate",
-                  "$_saleBox",
-                  periodFrom,
-                  periodTo,
-                ),
-              },
+          },
+          {
+            $group: {
+              _id: { storeId: "$_storeId", productId: "$_productId" },
+              throughStart: bucketSum(
+                "$_saleDate",
+                "$_saleBox",
+                throughStartFrom,
+                throughStartTo,
+              ),
+              period: bucketSum(
+                "$_saleDate",
+                "$_saleBox",
+                periodFrom,
+                periodTo,
+              ),
             },
-          ]),
+          },
+        ]),
 
       // DC — distributor / PCL path (skip when non-PCL only)
       skipDc
         ? Promise.resolve([])
         : agg(OrderDc, [
-            {
-              $match: {
-                ...dcDeliveredMatch,
-                ...storeMatch(storeIds),
-                ...locationMatch(locIds),
-                ...earlyDateMatch("DCDate", preFrom, rangeEnd),
-              },
+          {
+            $match: {
+              ...dcDeliveredMatch,
+              ...storeMatch(storeIds),
+              ...locationMatch(locIds),
+              ...earlyDateMatch("DCDate", preFrom, rangeEnd),
             },
-            {
-              $addFields: {
-                _dcDate: ymd("$DCDate"),
-                _storeId: storeIdExpr,
-              },
+          },
+          {
+            $addFields: {
+              _dcDate: ymd("$DCDate"),
+              _storeId: storeIdExpr,
             },
-            {
-              $match: {
-                _dcDate: { $gte: preFrom, $lte: rangeEnd },
-                _storeId: { $ne: "" },
-              },
+          },
+          {
+            $match: {
+              _dcDate: { $gte: preFrom, $lte: rangeEnd },
+              _storeId: { $ne: "" },
             },
-            { $unwind: "$DCData" },
-            {
-              $addFields: {
-                _productId: productIdExpr("$DCData.product"),
-                _dcBox: toDouble("$DCData.DeliveredBox"),
-              },
+          },
+          { $unwind: "$DCData" },
+          {
+            $addFields: {
+              _productId: productIdExpr("$DCData.product"),
+              _dcBox: toDouble("$DCData.DeliveredBox"),
             },
-            {
-              $match: {
-                ...productIdOk,
-                _dcBox: { $gt: 0 },
-              },
+          },
+          {
+            $match: {
+              ...productIdOk,
+              _dcBox: { $gt: 0 },
             },
-            {
-              $group: {
-                _id: { storeId: "$_storeId", productId: "$_productId" },
-                throughStart: bucketSum(
-                  "$_dcDate",
-                  "$_dcBox",
-                  throughStartFrom,
-                  throughStartTo,
-                ),
-                period: bucketSum("$_dcDate", "$_dcBox", periodFrom, periodTo),
-              },
+          },
+          {
+            $group: {
+              _id: { storeId: "$_storeId", productId: "$_productId" },
+              throughStart: bucketSum(
+                "$_dcDate",
+                "$_dcBox",
+                throughStartFrom,
+                throughStartTo,
+              ),
+              period: bucketSum("$_dcDate", "$_dcBox", periodFrom, periodTo),
             },
-          ]),
+          },
+        ]),
 
       // Sales Return — New: SalesReturnData only + posted
       agg(SalesInvoiceReturn, [
@@ -705,6 +1297,62 @@ export const StockFlowRepository = {
         },
       ]),
 
+      // Internal Transfer IN — Internal transfers are saved only in
+      // InventoryTransferOut (no InventoryTransferIn doc), so count them at the
+      // destination: StoreTo + LocationTo, dated by TransferOutDate.
+      includeInternalIn
+        ? agg(InventoryTransferOut, [
+          {
+            $match: {
+              ...transferPostedMatch,
+              TransferType: INTERNAL_TRANSFER_TYPE,
+              ...storeMatch(storeIds, "StoreTo"),
+              ...locationMatch(locIds, "LocationTo"),
+              ...earlyDateMatch("TransferOutDate", preFrom, rangeEnd),
+            },
+          },
+          {
+            $addFields: {
+              _tinDate: ymd("$TransferOutDate"),
+              _storeId: {
+                $toString: { $ifNull: ["$StoreTo", ""] },
+              },
+            },
+          },
+          {
+            $match: {
+              _tinDate: { $gte: preFrom, $lte: rangeEnd },
+              _storeId: { $ne: "" },
+            },
+          },
+          { $unwind: "$TransferData" },
+          {
+            $addFields: {
+              _productId: productIdExpr("$TransferData.product"),
+              _tinBox: transferBoxExpr,
+            },
+          },
+          { $match: productIdOk },
+          {
+            $group: {
+              _id: { storeId: "$_storeId", productId: "$_productId" },
+              throughStart: bucketSum(
+                "$_tinDate",
+                "$_tinBox",
+                throughStartFrom,
+                throughStartTo,
+              ),
+              period: bucketSum(
+                "$_tinDate",
+                "$_tinBox",
+                periodFrom,
+                periodTo,
+              ),
+            },
+          },
+        ])
+        : Promise.resolve([]),
+
       // Replacement — New: productFrom + totalBoxesTo (always subtract in formula)
       agg(StockReplacement, [
         {
@@ -765,6 +1413,7 @@ export const StockFlowRepository = {
       adjustment,
       transferOut,
       transferIn,
+      transferInInternal,
       replacement,
       // Always subtract (NewStockFlow). Damage view still uses productFrom qty.
       replacementMode: "freshOut",
