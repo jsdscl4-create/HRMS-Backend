@@ -3,7 +3,6 @@ import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 
 const accountSelect = "AccountCode AccountName Stage Type";
-const storeSelect = "code StoreName";
 const clientSelect = "code CutomerName";
 const vendorSelect = "code VendorName";
 
@@ -13,7 +12,11 @@ const withDetails = (query) =>
     .populate("VoucharData.Account", accountSelect)
     .populate("VoucharData.Client", clientSelect)
     .populate("VoucharData.vendor", vendorSelect)
-    .populate("VoucharData.store", storeSelect)
+    .populate({
+      path: "VoucharData.store",
+      select: "code StoreName Location",
+      populate: { path: "Location", select: "code LocationName" },
+    })
     .populate("createdBy", "firstname");
 
 export class CashReceiptRepository {

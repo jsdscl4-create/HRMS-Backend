@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import Voucher from "../../../model/voucher.model.js";
 
 const accountSelect = "AccountCode AccountName Stage Type";
-const storeSelect = "code StoreName";
 const clientSelect = "code CutomerName";
 
 const withDetails = (query) =>
@@ -10,7 +9,11 @@ const withDetails = (query) =>
     .populate("VoucherMainAccount", accountSelect)
     .populate("VoucharData.Account", accountSelect)
     .populate("VoucharData.Client", clientSelect)
-    .populate("VoucharData.store", storeSelect)
+    .populate({
+      path: "VoucharData.store",
+      select: "code StoreName Location",
+      populate: { path: "Location", select: "code LocationName" },
+    })
     .populate("createdBy", "firstname");
 
 export class BankReceiptRepository {
