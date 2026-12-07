@@ -892,6 +892,16 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/reports/imbalance-vouchers",
+    ["Imbalance Vouchers Report"],
+    null,
+  ),
+  entry(
+    "/api/reports/account-reports/imbalance-vouchers",
+    ["Imbalance Vouchers Report"],
+    null,
+  ),
+  entry(
     "/api/reports/account-summary",
     ["Account Summary Report"],
     null,
@@ -1019,6 +1029,9 @@ export const apiPermissionMap = [
       "Reconciliation",
       "Cash Book",
       "Log Report",
+      "SND Attendance",
+      "Order Booker Attendance",
+      "Imbalance Vouchers Report",
     ],
     ["GET", "POST", "PATCH", "PUT", "DELETE"],
   ),
