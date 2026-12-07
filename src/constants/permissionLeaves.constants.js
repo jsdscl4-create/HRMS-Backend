@@ -1801,6 +1801,18 @@ export const permissionLeaves = [
   {
     "id": "LogReport",
     "label": "Log Report"
+  },
+  {
+    "id": "SND Attendance",
+    "label": "SND Attendance"
+  },
+  {
+    "id": "Order Booker Attendance",
+    "label": "Order Booker Attendance"
+  },
+  {
+    "id": "ImbalanceVouchersReport",
+    "label": "Imbalance Vouchers Report"
   }
 ];
 

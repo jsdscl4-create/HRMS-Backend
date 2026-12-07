@@ -3,7 +3,8 @@ import { Voucher } from "../../../../model/voucher.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import {
   matchVoucherDateDayStages,
-  voucherDatePrefilter,
+  utcDayEnd,
+  utcDayStart,
 } from "../../../setups/openings/yearEnd/yearEnd.dates.js";
 
 const AGG = { allowDiskUse: true };
@@ -71,8 +72,17 @@ export class ImbalanceVouchersRepository {
   }
 
   buildMatch({ startDate, endDate, voucherType, storeId }) {
+    // Most VoucherDate values are YYYY-MM-DD strings; a few are BSON Date.
+    // Lexicographic string range works for YYYY-MM-DD; also keep Date bounds.
+    const fromDate = utcDayStart(startDate);
+    const toDate = utcDayEnd(endDate);
     const match = {
-      ...voucherDatePrefilter(startDate, endDate),
+      $or: [
+        { VoucherDate: { $gte: String(startDate), $lte: String(endDate) } },
+        ...(fromDate && toDate
+          ? [{ VoucherDate: { $gte: fromDate, $lte: toDate } }]
+          : []),
+      ],
     };
     if (voucherType) match.VoucherType = voucherType;
     if (storeId && /^[a-fA-F0-9]{24}$/.test(String(storeId))) {
@@ -120,8 +130,8 @@ export class ImbalanceVouchersRepository {
       ...matchVoucherDateDayStages(startDate, endDate),
       {
         $addFields: {
-          debitSum: lineAmountSum("Debit"),
-          creditSum: lineAmountSum("Credit"),
+          debitSum: { $round: [lineAmountSum("Debit"), 2] },
+          creditSum: { $round: [lineAmountSum("Credit"), 2] },
           lineCount: { $size: { $ifNull: ["$VoucharData", []] } },
           storeIds: {
             $setUnion: [
@@ -138,13 +148,6 @@ export class ImbalanceVouchersRepository {
         },
       },
       {
-        $match: {
-          $expr: {
-            $ne: [{ $round: ["$debitSum", 2] }, { $round: ["$creditSum", 2] }],
-          },
-        },
-      },
-      {
         $addFields: {
           difference: {
             $round: [{ $abs: { $subtract: ["$debitSum", "$creditSum"] } }, 2],
@@ -152,6 +155,12 @@ export class ImbalanceVouchersRepository {
           voucherDateRaw: "$_voucherDay",
           voucherNumber: "$VoucherNumber",
           voucherType: "$VoucherType",
+        },
+      },
+      // Only real imbalances: rounded |debit-credit| >= 1.
+      {
+        $match: {
+          $expr: { $gte: ["$difference", 1] },
         },
       },
     ];
