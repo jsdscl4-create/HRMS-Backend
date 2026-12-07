@@ -7,7 +7,11 @@ const withDetails = (query) =>
   query
     .populate("VoucherMainAccount", accountSelect)
     .populate("VoucharData.Account", accountSelect)
-    .populate("VoucharData.store", "code StoreName")
+    .populate({
+      path: "VoucharData.store",
+      select: "code StoreName Location",
+      populate: { path: "Location", select: "code LocationName" },
+    })
     .populate("createdBy", "firstname");
 
 export class CashPaymentRepository {
