@@ -9,6 +9,7 @@ import bookerWiseLedgerRoutes from "./bookerWiseLedger/bookerWiseLedger.route.js
 import orderBookerWiseInvoiceRoutes from "./orderBookerWiseInvoice/orderBookerWiseInvoice.route.js";
 import chequeTransactionRoutes from "./chequeTransaction/chequeTransaction.route.js";
 import clientAgingLedgerRoutes from "./clientAgingLedger/clientAgingLedger.route.js";
+import imbalanceVouchersRoutes from "./imbalanceVouchers/imbalanceVouchers.route.js";
 import knockoffRemainingRoutes from "./knockoffRemaining/knockoffRemaining.route.js";
 import clientLedgerRoutes from "./clientLedger/clientLedger.route.js";
 import generalLedgerRoutes from "./generalLedger/generalLedger.route.js";
@@ -60,6 +61,7 @@ accountReportsRoutes.use(
 accountReportsRoutes.use("/log-report", logReportRoutes);
 accountReportsRoutes.use("/cheque-transaction", chequeTransactionRoutes);
 accountReportsRoutes.use("/knockoff-remaining", knockoffRemainingRoutes);
+accountReportsRoutes.use("/imbalance-vouchers", imbalanceVouchersRoutes);
 accountReportsRoutes.use("/account-summary", accountSummaryRoutes);
 accountReportsRoutes.use("/account-activity", accountActivityRoutes);
 accountReportsRoutes.use("/period-activity", periodActivityRoutes);

@@ -96,7 +96,11 @@ export class PurchaseInvoiceRepository {
   async findVoucherByNumber(VoucherNumber) {
     return await Voucher.findOne({ VoucherNumber })
       .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
-      .populate("VoucharData.store", "code StoreName")
+      .populate({
+        path: "VoucharData.store",
+        select: "code StoreName Location",
+        populate: { path: "Location", select: "code LocationName" },
+      })
       .populate("createdBy", "firstname")
       .lean();
   }
