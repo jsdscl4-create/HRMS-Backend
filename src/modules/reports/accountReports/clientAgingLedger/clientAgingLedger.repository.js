@@ -63,7 +63,22 @@ const voucherLineStore = {
   },
 };
 
-const clientLines = (values) => ({ "VoucharData.Client": { $in: values } });
+/** When `values` is null/empty → any non-blank Client (avoids multi-thousand `$in`). */
+const clientLines = (values) => {
+  if (!values || !values.length) {
+    return {
+      "VoucharData.Client": { $exists: true, $nin: [null, ""] },
+    };
+  }
+  return { "VoucharData.Client": { $in: values } };
+};
+
+const receiptClientLines = (values) => {
+  if (!values || !values.length) {
+    return { "ReciptData.Client": { $exists: true, $nin: [null, ""] } };
+  }
+  return { "ReciptData.Client": { $in: values } };
+};
 
 export class ClientAgingLedgerRepository {
   chequeRepo = new InvoicePaymentAgingRepository();
@@ -211,52 +226,117 @@ export class ClientAgingLedgerRepository {
 
   /** Open invoice-opening lines dated from the aging start to `endDate`. */
   async findOpeningInvoices({ endDate, stores }) {
-    const start = new Date(clientAgingLedgerAgingStart);
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    const storeSet = new Set(stores.map(text));
-
-    // sanitizeFilter is on globally — operators must be wrapped in trusted().
-    const openings = await InvoiceOpening.find({
-      softDelete: mongoose.trusted({ $ne: true }),
-    })
-      .select("InvoiceData")
-      .lean();
+    const storeSet = new Set(stores.map(text).filter(Boolean));
+    const docs = await InvoiceOpening.collection
+      .aggregate(
+        [
+          { $match: { softDelete: { $ne: true } } },
+          { $project: { InvoiceData: 1 } },
+          { $unwind: "$InvoiceData" },
+          {
+            $addFields: {
+              _dateRaw: {
+                $ifNull: [
+                  "$InvoiceData.date",
+                  {
+                    $ifNull: [
+                      "$InvoiceData.Date",
+                      "$InvoiceData.InvoiceDate",
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            $addFields: {
+              _dateStr: {
+                $substrBytes: [
+                  {
+                    $cond: [
+                      { $eq: [{ $type: "$_dateRaw" }, "date"] },
+                      {
+                        $dateToString: {
+                          format: "%Y-%m-%d",
+                          date: "$_dateRaw",
+                        },
+                      },
+                      { $toString: { $ifNull: ["$_dateRaw", ""] } },
+                    ],
+                  },
+                  0,
+                  10,
+                ],
+              },
+              _total: {
+                $convert: {
+                  input: {
+                    $ifNull: [
+                      "$InvoiceData.Amount",
+                      "$InvoiceData.TotalAmount",
+                    ],
+                  },
+                  to: "double",
+                  onError: 0,
+                  onNull: 0,
+                },
+              },
+              _received: {
+                $convert: {
+                  input: {
+                    $ifNull: [
+                      "$InvoiceData.RecivedAmount",
+                      {
+                        $ifNull: [
+                          "$InvoiceData.ReceivedAmount",
+                          "$InvoiceData.receivedAmount",
+                        ],
+                      },
+                    ],
+                  },
+                  to: "double",
+                  onError: 0,
+                  onNull: 0,
+                },
+              },
+            },
+          },
+          {
+            $match: {
+              _dateStr: {
+                $gte: clientAgingLedgerAgingStart,
+                $lte: String(endDate),
+              },
+              $expr: { $ne: ["$_total", "$_received"] },
+            },
+          },
+        ],
+        { allowDiskUse: true },
+      )
+      .toArray();
 
     const rows = [];
-    for (const opening of openings) {
-      for (const line of opening.InvoiceData || []) {
-        const dateRaw = line.date || line.Date || line.InvoiceDate || "";
-        const date = new Date(dateRaw);
-        if (!dateRaw || !Number.isFinite(date.getTime())) continue;
-        if (date < start || date > end) continue;
-
-        const total = asNum(line.Amount ?? line.TotalAmount);
-        const received = asNum(
-          line.RecivedAmount ?? line.ReceivedAmount ?? line.receivedAmount,
-        );
-        if (total === received) continue;
-
-        const storeId = text(line.Store);
-        // Lines without a store belong to every department.
-        if (storeId && storeSet.size && !storeSet.has(storeId)) continue;
-
-        const invoice = text(line.Invoice || line.invoice);
-        rows.push({
-          clientId: text(line.Client),
-          storeId,
-          remaining: asNum(
-            line.RemaingAmount ?? line.RemainingAmount ?? total - received,
-          ),
-          refs: [
-            ...new Set(
-              [invoice, text(line.SalesInvoice), text(line.SalesFlowRef)].filter(
-                Boolean,
-              ),
+    for (const doc of docs) {
+      const line = doc.InvoiceData || {};
+      const storeId = text(line.Store);
+      if (storeId && storeSet.size && !storeSet.has(storeId)) continue;
+      const total = asNum(doc._total);
+      const received = asNum(doc._received);
+      const invoice = text(line.Invoice || line.invoice);
+      rows.push({
+        clientId: text(line.Client),
+        storeId,
+        remaining: asNum(
+          line.RemaingAmount ?? line.RemainingAmount ?? total - received,
+        ),
+        refs: [
+          ...new Set(
+            [invoice, text(line.SalesInvoice), text(line.SalesFlowRef)].filter(
+              Boolean,
             ),
-          ],
-        });
-      }
+          ),
+        ],
+      });
     }
     return rows;
   }
@@ -277,27 +357,31 @@ export class ClientAgingLedgerRepository {
 
   /** Net Debit/Credit per client + store, vouchers from `from` to `to`. */
   async sumVoucherLedger({ from, to, clientValues }) {
+    const matchClient = clientLines(clientValues);
     const rows = await Voucher.collection
-      .aggregate([
-        {
-          $match: {
-            ...voucherDateRange(from, to),
-            ...clientLines(clientValues),
-          },
-        },
-        { $unwind: "$VoucharData" },
-        { $match: clientLines(clientValues) },
-        {
-          $group: {
-            _id: {
-              client: { $toString: "$VoucharData.Client" },
-              store: voucherLineStore,
+      .aggregate(
+        [
+          {
+            $match: {
+              ...voucherDateRange(from, to),
+              ...matchClient,
             },
-            debit: { $sum: num("$VoucharData.Debit") },
-            credit: { $sum: num("$VoucharData.Credit") },
           },
-        },
-      ])
+          { $unwind: "$VoucharData" },
+          { $match: matchClient },
+          {
+            $group: {
+              _id: {
+                client: { $toString: "$VoucharData.Client" },
+                store: voucherLineStore,
+              },
+              debit: { $sum: num("$VoucharData.Debit") },
+              credit: { $sum: num("$VoucharData.Credit") },
+            },
+          },
+        ],
+        { allowDiskUse: true },
+      )
       .toArray();
     return rows.map((row) => ({
       clientId: row._id.client,
@@ -305,6 +389,108 @@ export class ClientAgingLedgerRepository {
       debit: asNum(row.debit),
       credit: asNum(row.credit),
     }));
+  }
+
+  /**
+   * One voucher pass covering both ledger and aging-scan windows.
+   * `scanFrom` should be ≤ `ledgerFrom` (aging start ≤ period opening).
+   */
+  async sumVoucherLedgerSplit({ ledgerFrom, scanFrom, to, clientValues }) {
+    const matchClient = clientLines(clientValues);
+    const earliest =
+      String(scanFrom || "") <= String(ledgerFrom || "")
+        ? scanFrom
+        : ledgerFrom;
+    const ledgerDay = String(ledgerFrom || "").slice(0, 10);
+    const rows = await Voucher.collection
+      .aggregate(
+        [
+          {
+            $match: {
+              ...voucherDateRange(earliest, to),
+              ...matchClient,
+            },
+          },
+          { $unwind: "$VoucharData" },
+          { $match: matchClient },
+          {
+            $group: {
+              _id: {
+                client: { $toString: "$VoucharData.Client" },
+                store: voucherLineStore,
+              },
+              scanDebit: { $sum: num("$VoucharData.Debit") },
+              scanCredit: { $sum: num("$VoucharData.Credit") },
+              ledgerDebit: {
+                $sum: {
+                  $cond: [
+                    {
+                      $gte: [
+                        {
+                          $substrBytes: [
+                            { $toString: { $ifNull: ["$VoucherDate", ""] } },
+                            0,
+                            10,
+                          ],
+                        },
+                        ledgerDay,
+                      ],
+                    },
+                    num("$VoucharData.Debit"),
+                    0,
+                  ],
+                },
+              },
+              ledgerCredit: {
+                $sum: {
+                  $cond: [
+                    {
+                      $gte: [
+                        {
+                          $substrBytes: [
+                            { $toString: { $ifNull: ["$VoucherDate", ""] } },
+                            0,
+                            10,
+                          ],
+                        },
+                        ledgerDay,
+                      ],
+                    },
+                    num("$VoucharData.Credit"),
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+        ],
+        { allowDiskUse: true },
+      )
+      .toArray();
+
+    const ledger = [];
+    const scan = [];
+    for (const row of rows) {
+      const base = {
+        clientId: row._id.client,
+        storeId: row._id.store,
+      };
+      scan.push({
+        ...base,
+        debit: asNum(row.scanDebit),
+        credit: asNum(row.scanCredit),
+      });
+      const ledgerDebit = asNum(row.ledgerDebit);
+      const ledgerCredit = asNum(row.ledgerCredit);
+      if (ledgerDebit || ledgerCredit) {
+        ledger.push({
+          ...base,
+          debit: ledgerDebit,
+          credit: ledgerCredit,
+        });
+      }
+    }
+    return { ledger, scan };
   }
 
   /** Knockoff pool lines (see knockoffPool.js): [{ clientId, storeId, open }]. */
@@ -318,32 +504,36 @@ export class ClientAgingLedgerRepository {
    * a figure here); the Knockoff column itself comes from the pool.
    */
   async sumCreditBalance({ endDate, clientValues }) {
+    const matchClient = clientLines(clientValues);
     const rows = await Voucher.collection
-      .aggregate([
-        {
-          $match: {
-            ...voucherDateRange(undefined, endDate),
-            ...clientLines(clientValues),
+      .aggregate(
+        [
+          {
+            $match: {
+              ...voucherDateRange(undefined, endDate),
+              ...matchClient,
+            },
           },
-        },
-        { $unwind: "$VoucharData" },
-        { $match: clientLines(clientValues) },
-        {
-          $project: {
-            client: { $toString: "$VoucharData.Client" },
-            store: voucherLineStore,
-            credit: num("$VoucharData.Credit"),
-            remain: num("$VoucharData.Remain"),
+          { $unwind: "$VoucharData" },
+          { $match: matchClient },
+          {
+            $project: {
+              client: { $toString: "$VoucharData.Client" },
+              store: voucherLineStore,
+              credit: num("$VoucharData.Credit"),
+              remain: num("$VoucharData.Remain"),
+            },
           },
-        },
-        { $match: { credit: { $gt: 0 } } },
-        {
-          $group: {
-            _id: { client: "$client", store: "$store" },
-            open: { $sum: { $subtract: ["$credit", "$remain"] } },
+          { $match: { credit: { $gt: 0 } } },
+          {
+            $group: {
+              _id: { client: "$client", store: "$store" },
+              open: { $sum: { $subtract: ["$credit", "$remain"] } },
+            },
           },
-        },
-      ])
+        ],
+        { allowDiskUse: true },
+      )
       .toArray();
     return rows.map((row) => ({
       clientId: row._id.client,
@@ -354,28 +544,31 @@ export class ClientAgingLedgerRepository {
 
   /** Receipts still pending realisation in the period, per client + store. */
   async sumPendingReceipts({ startDate, endDate, clientValues }) {
-    const lines = { "ReciptData.Client": { $in: clientValues } };
+    const lines = receiptClientLines(clientValues);
     const rows = await PaymentReceived.collection
-      .aggregate([
-        {
-          $match: {
-            status: { $in: invoicePaymentAgingPendingReceiptStatuses },
-            ReciptDate: { $gte: String(startDate), $lte: String(endDate) },
-            ...lines,
-          },
-        },
-        { $unwind: "$ReciptData" },
-        { $match: lines },
-        {
-          $group: {
-            _id: {
-              client: { $toString: "$ReciptData.Client" },
-              store: { $toString: { $ifNull: ["$ReciptData.store", ""] } },
+      .aggregate(
+        [
+          {
+            $match: {
+              status: { $in: invoicePaymentAgingPendingReceiptStatuses },
+              ReciptDate: { $gte: String(startDate), $lte: String(endDate) },
+              ...lines,
             },
-            credit: { $sum: num("$ReciptData.Credit") },
           },
-        },
-      ])
+          { $unwind: "$ReciptData" },
+          { $match: lines },
+          {
+            $group: {
+              _id: {
+                client: { $toString: "$ReciptData.Client" },
+                store: { $toString: { $ifNull: ["$ReciptData.store", ""] } },
+              },
+              credit: { $sum: num("$ReciptData.Credit") },
+            },
+          },
+        ],
+        { allowDiskUse: true },
+      )
       .toArray();
     return rows.map((row) => ({
       clientId: row._id.client,

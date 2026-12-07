@@ -11,13 +11,14 @@ const toFilters = (body = {}) => {
     : body.store
       ? [String(body.store)]
       : String(body.Store || "")
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
 
   return {
     startDate: body.startDate || body.dateFrom,
     endDate: body.endDate || body.dateTo,
+    locationId: body.location || "",
     storeIds: [...new Set(stores)],
     damage: body.damage || "Fresh",
   };
@@ -27,7 +28,6 @@ export const stockFlowReportController = catchAsync(async (req, res) => {
   const body = req.body || {};
   const filters = toFilters(body);
   const data = await stockFlowReportService(filters);
-
   const storeNames = [
     ...new Set((data.rows || []).map((row) => row.storeName).filter(Boolean)),
   ];

@@ -4,6 +4,7 @@ import { labels } from "../../../../labels/index.js";
 import { addDays, fyJuly1FromDay } from "../../../../utils/date.js";
 import { asNum, round2 } from "../../../../utils/number.js";
 import { idOf } from "../../../../utils/objectId.js";
+import { storeHasLocation } from "../../../../utils/storeLocations.js";
 import { sumStockFlowTotals } from "../../../../utils/stockFlow.js";
 import { StockFlowRepository as repo } from "./stockFlow.repository.js";
 
@@ -78,10 +79,25 @@ const PURCHASE_OPEN_LAST_DAY = "2026-09-14";
  * Formula (NewStockFlow): Opening + RC + TransferIn + SaleReturn − DC − Sale
  *   − TransferOut − Replacement(productFrom/totalBoxesTo) − PurchaseReturn
  *   + AdjustIn − AdjustOut = Closing
+ *
+ * Location (optional): when `locationId` is sent the report is location + store
+ * wise (store must belong to the location, Internal Transfers are also counted
+ * as Transfer In at the destination). When `locationId` is NOT sent the report
+ * behaves exactly as before (store wise only).
  */
 export const stockFlowReportService = async (filters) => {
   const t0 = Date.now();
-  const { startDate, endDate, storeIds = [], damage = "Fresh" } = filters || {};
+  const {
+    startDate,
+    endDate,
+    storeIds: requestedStoreIds = [],
+    locationId = "",
+    damage = "Fresh",
+  } = filters || {};
+  console.log("locationId44444---->", locationId)
+  const locationKey = String(locationId || "").trim();
+  const hasLocation = Boolean(locationKey);
+  let storeIds = requestedStoreIds;
 
   if (!startDate || !endDate) {
     throw new AppError(
@@ -93,6 +109,35 @@ export const stockFlowReportService = async (filters) => {
   const fyStart = fyStartFromDate(startDate);
   if (!fyStart) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.stockFlowInvalidStartDate);
+  }
+
+  // Location + Store must both match: keep only requested stores that include the location.
+  // (Runs only when locationId is sent — old callers are not affected.)
+  if (hasLocation) {
+    if (!Array.isArray(requestedStoreIds) || !requestedStoreIds.length) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.departmentRequired || "Store is required",
+      );
+    }
+
+    const matchedStoreIds = await repo.findStoreIdsForLocation(
+      locationKey,
+      requestedStoreIds,
+    );
+    storeIds = matchedStoreIds.length
+      ? matchedStoreIds.map(String)
+      : (await repo.findStoresByIds(requestedStoreIds))
+        .filter((store) => storeHasLocation(store, locationKey))
+        .map((store) => String(store._id));
+
+    if (!storeIds.length) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.storeLocationMismatch ||
+        "Selected stores do not belong to the selected location",
+      );
+    }
   }
 
   const dayBeforeStart = dayBefore(startDate);
@@ -140,6 +185,8 @@ export const stockFlowReportService = async (filters) => {
 
   const buckets = await repo.loadBuckets({
     storeIds,
+    // Location filter only when locationId is sent; [] = no location filter (old behaviour).
+    locationIds: hasLocation ? [locationKey] : [],
     preFrom,
     rangeEnd,
     throughStartFrom,
@@ -151,6 +198,9 @@ export const stockFlowReportService = async (filters) => {
     purchaseOpenTo,
     skipSales,
     skipDc,
+    // Internal Transfer has no InventoryTransferIn doc — count it at the destination.
+    // Only in location mode so old (store-wise) numbers stay untouched.
+    includeInternalIn: hasLocation,
   });
 
   const byKey = new Map();
@@ -177,6 +227,12 @@ export const stockFlowReportService = async (filters) => {
     const sid = idOf(line?.Store) || String(line?.Store || "");
     if (!productId || !sid) continue;
     if (storeIds.length && !storeIds.includes(sid)) continue;
+    // Location mode: opening line must match selected location when present on the line
+    if (hasLocation) {
+      const lineLocation =
+        idOf(line?.Location) || String(line?.Location || "");
+      if (lineLocation && lineLocation !== locationKey) continue;
+    }
     storeIdSet.add(sid);
     const b = ensure(sid, productId);
     if (b) b.openingQty += q(line.opneingQty);
@@ -274,6 +330,18 @@ export const stockFlowReportService = async (filters) => {
     b.tinPeriod += q(row.period);
   }
 
+  // Internal Transfer In (from InventoryTransferOut, destination side).
+  // Empty unless includeInternalIn is true (location mode).
+  for (const row of buckets.transferInInternal || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.tinThroughStart += q(row.throughStart);
+    b.tinPeriod += q(row.period);
+  }
+
   for (const row of buckets.replacement || []) {
     const sid = row._id?.storeId;
     const pid = row._id?.productId;
@@ -349,11 +417,11 @@ export const stockFlowReportService = async (filters) => {
       (retailPrice / 100) * 18 * closingBalance + tpSale * closingBalance,
     )
       ? Number(
-          (
-            (retailPrice / 100) * 18 * closingBalance +
-            tpSale * closingBalance
-          ).toFixed(2),
-        )
+        (
+          (retailPrice / 100) * 18 * closingBalance +
+          tpSale * closingBalance
+        ).toFixed(2),
+      )
       : 0;
 
     const openingBoxes = round2(openingBalance);
@@ -532,6 +600,14 @@ export const stockFlowReportService = async (filters) => {
       replacementMode: buckets.replacementMode || "freshOut",
       skipSales,
       skipDc,
+      // Added only in location mode so the old response stays identical.
+      ...(hasLocation
+        ? {
+          locationId: locationKey,
+          includeInternalIn: true,
+          internalTransferInGroups: (buckets.transferInInternal || []).length,
+        }
+        : {}),
       formula:
         "Opening uses purchase before 2026-09-15 and RC from 2026-09-15. Remaining adds RC, not purchase. Opening + RC + TransferIn + SaleReturn - DC - Sale - TransferOut - Replacement - PurchaseReturn + AdjustIn - AdjustOut = Closing.",
       ms: Date.now() - t0,
