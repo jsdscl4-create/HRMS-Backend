@@ -27,14 +27,14 @@ const refVariants = (ref) => {
 const knockoffAmountOf = (row) =>
   money(
     row?.amount ??
-    row?.Amount ??
-    row?.ReceivedAmount ??
-    row?.RecivedAmount ??
-    row?.knockoffAmount ??
-    row?.paidAmount ??
-    row?.Credit ??
-    row?.Debit ??
-    0,
+      row?.Amount ??
+      row?.ReceivedAmount ??
+      row?.RecivedAmount ??
+      row?.knockoffAmount ??
+      row?.paidAmount ??
+      row?.Credit ??
+      row?.Debit ??
+      0,
   );
 
 /** Advance / Unrealize — cheque without invoice knock-off. */
@@ -466,13 +466,13 @@ export const applyInvoiceKnockoff = async ({
         ),
         apply: () =>
           applySalesOne(
-            {
-              invoice: salesInvoice,
-              amount,
-              meta: { ...meta, Ref: ref },
-              reverse,
-            },
-            session,
+        {
+          invoice: salesInvoice,
+          amount,
+          meta: { ...meta, Ref: ref },
+          reverse,
+        },
+        session,
           ),
       });
     }
@@ -503,24 +503,24 @@ export const applyInvoiceKnockoff = async ({
         hasVoucher: false,
         apply: () =>
           applyOpeningOne(
-            {
-              opening,
+        {
+          opening,
               invoiceNumber: String(openingLine.Invoice || ref).trim(),
-              amount,
-              reverse,
-            },
-            session,
+          amount,
+          reverse,
+        },
+        session,
           ),
       });
     }
 
     const chosen = pickKnockoffTarget(candidates, amount, reverse);
     if (!chosen) {
-      throw new AppError(
-        HTTP_STATUS.NOT_FOUND,
-        `${labels.knockoffInvoiceNotFound}: ${ref}`,
-      );
-    }
+    throw new AppError(
+      HTTP_STATUS.NOT_FOUND,
+      `${labels.knockoffInvoiceNotFound}: ${ref}`,
+    );
+  }
     await chosen.apply();
   }
 };

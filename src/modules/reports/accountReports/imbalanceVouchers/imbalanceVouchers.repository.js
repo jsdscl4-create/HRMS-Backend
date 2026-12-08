@@ -29,7 +29,12 @@ const toAmountExpr = (fieldPath) => ({
   $convert: {
     input: {
       $replaceAll: {
-        input: { $toString: { $ifNull: [fieldPath, "0"] } },
+        // Trim spaces — values like "2278.86 " fail $convert and become 0.
+        input: {
+          $trim: {
+            input: { $toString: { $ifNull: [fieldPath, "0"] } },
+          },
+        },
         find: ",",
         replacement: "",
       },
@@ -130,6 +135,7 @@ export class ImbalanceVouchersRepository {
       ...matchVoucherDateDayStages(startDate, endDate),
       {
         $addFields: {
+          // Sum Debit lines + sum Credit lines from VoucharData[]
           debitSum: { $round: [lineAmountSum("Debit"), 2] },
           creditSum: { $round: [lineAmountSum("Credit"), 2] },
           lineCount: { $size: { $ifNull: ["$VoucharData", []] } },
@@ -157,7 +163,7 @@ export class ImbalanceVouchersRepository {
           voucherType: "$VoucherType",
         },
       },
-      // Only real imbalances: rounded |debit-credit| >= 1.
+      // |sum(VoucharData.Debit) - sum(VoucharData.Credit)| >= 1
       {
         $match: {
           $expr: { $gte: ["$difference", 1] },
