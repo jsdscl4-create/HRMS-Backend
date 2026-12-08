@@ -6,6 +6,7 @@ import {
   createVendorOpeningService,
   deleteVendorOpeningService,
   updateVendorOpeningService,
+  vendorOpeningDetailService,
   vendorOpeningListService,
 } from "./vendorOpening.service.js";
 
@@ -45,5 +46,14 @@ export const vendorOpeningListController = catchAsync(async (req, res) => {
     success: true,
     message: labels.vendorOpeningFetchedSuccessfully,
     data: records,
+  });
+});
+
+export const vendorOpeningDetailController = catchAsync(async (req, res) => {
+  const record = await vendorOpeningDetailService(req.params.id);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.vendorOpeningFetchedSuccessfully,
+    data: record,
   });
 });

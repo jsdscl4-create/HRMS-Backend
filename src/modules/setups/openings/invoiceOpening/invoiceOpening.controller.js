@@ -5,6 +5,7 @@ import { sendResponse } from "../../../../utils/sendResponse.js";
 import {
   createInvoiceOpeningService,
   deleteInvoiceOpeningService,
+  invoiceOpeningDetailService,
   invoiceOpeningListService,
   invoiceOpeningRemainingService,
   updateInvoiceOpeningService,
@@ -57,5 +58,14 @@ export const invoiceOpeningRemainingController = catchAsync(async (req, res) => 
     success: true,
     message: labels.invoiceOpeningRemainingFetchedSuccessfully,
     data: lines,
+  });
+});
+
+export const invoiceOpeningDetailController = catchAsync(async (req, res) => {
+  const record = await invoiceOpeningDetailService(req.params.id);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.invoiceOpeningFetchedSuccessfully,
+    data: record,
   });
 });

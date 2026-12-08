@@ -81,3 +81,12 @@ export const deleteClientOpeningService = async (data, userId) => {
 export const clientOpeningListService = async () => {
   return await clientOpeningRepository.findAll();
 };
+
+export const clientOpeningDetailService = async (clientOpeningId) => {
+  const record =
+    await clientOpeningRepository.findDetailedById(clientOpeningId);
+  if (!record) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.clientOpeningNotFound);
+  }
+  return record;
+};

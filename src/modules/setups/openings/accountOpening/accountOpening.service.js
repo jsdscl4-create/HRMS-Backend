@@ -158,3 +158,12 @@ export const saveSundryCreditorAccountOpeningService = async (data, userId) => {
 export const accountOpeningListService = async () => {
   return await accountOpeningRepository.findAll();
 };
+
+export const accountOpeningDetailService = async (accountOpeningId) => {
+  const record =
+    await accountOpeningRepository.findDetailedById(accountOpeningId);
+  if (!record) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.accountOpeningNotFound);
+  }
+  return record;
+};
