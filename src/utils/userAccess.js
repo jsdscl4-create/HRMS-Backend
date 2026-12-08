@@ -105,12 +105,17 @@ export const loadUserAccess = async (userId) => {
   const isSuperAdmin =
     userType === SUPER_ADMIN_USER_TYPE || isAdminRole;
 
+  // Role document keyed by userId is the source of truth once it exists.
+  // Do NOT union leftover string labels on users.Roles — that re-adds
+  // permissions after User Edit removes them (update only wrote Role.permissions).
+  const hasRoleDoc = Boolean(role);
   let fromRole = permissionNames(role?.permissions);
-  // Legacy: User.Roles held Role document ObjectIds instead of labels.
-  if (!fromRole.length && Array.isArray(user.Roles) && user.Roles.length) {
-    const roleIds = user.Roles.map((value) => String(value?._id ?? value ?? "").trim()).filter(
-      (id) => /^[a-fA-F0-9]{24}$/.test(id),
-    );
+
+  // Legacy only: User.Roles held Role document ObjectIds (no Role-by-userId row).
+  if (!hasRoleDoc && Array.isArray(user.Roles) && user.Roles.length) {
+    const roleIds = user.Roles.map((value) =>
+      String(value?._id ?? value ?? "").trim(),
+    ).filter((id) => /^[a-fA-F0-9]{24}$/.test(id));
     if (roleIds.length) {
       const roleDocs = await Role.find({ _id: { $in: roleIds } })
         .select("permissions")
@@ -120,14 +125,17 @@ export const loadUserAccess = async (userId) => {
           Array.isArray(doc?.permissions) ? doc.permissions : [],
         ),
       );
+    } else {
+      // Very old rows: permission strings only on user.Roles, no Role doc yet.
+      fromRole = permissionNames(user.Roles);
     }
   }
-  const fromUser = permissionNames(user.Roles);
-  // Super Admin / Admin → every permission leaf in Roles (persisted + returned).
-  // Normal users: merge Role doc + legacy user.Roles (union, not either/or).
+
+  // Super Admin / Admin → every permission leaf (persisted + returned).
+  // Normal users with a Role doc → Role.permissions only.
   const permissions = isSuperAdmin
     ? allPermissionLabels()
-    : [...new Set([...fromRole, ...fromUser])];
+    : fromRole;
 
   // Keep Role document in sync so Admin Roles hold every route permission.
   if (isSuperAdmin) {
