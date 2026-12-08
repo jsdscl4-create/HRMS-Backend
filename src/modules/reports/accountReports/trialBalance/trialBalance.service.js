@@ -1,6 +1,3 @@
-import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
-import { AppError } from "../../../../errors/AppError.js";
-import { labels } from "../../../../labels/index.js";
 import { TrialBalanceRepository } from "./trialBalance.repository.js";
 
 const repo = new TrialBalanceRepository();
@@ -61,15 +58,10 @@ export const trialBalanceReportService = async (body) => {
     storeIds = [],
   } = body;
 
+  // Missing Account Opening year → treat openings as 0 (same as GL / Account Summary).
+  // Do not 404 — keeps the Trial Balance window usable.
   const firstOpening = await repo.findOpeningForStart(startDate);
-  if (!firstOpening) {
-    throw new AppError(
-      HTTP_STATUS.NOT_FOUND,
-      labels.trialBalanceOpeningNotFound,
-    );
-  }
-
-  const openingStart = firstOpening.DateStart || startDate;
+  const openingStart = firstOpening?.DateStart || startDate;
   const before = dayBefore(startDate);
   const fromCode = String(fromAccountCode || "").trim();
   const toCode = String(toAccountCode || "").trim();
@@ -84,9 +76,9 @@ export const trialBalanceReportService = async (body) => {
   ]);
 
   const openingMap = new Map();
-  const openingRows = Array.isArray(firstOpening.AccountsData)
+  const openingRows = Array.isArray(firstOpening?.AccountsData)
     ? firstOpening.AccountsData
-    : firstOpening.AccountsData
+    : firstOpening?.AccountsData
       ? Object.values(firstOpening.AccountsData)
       : [];
 
@@ -233,7 +225,7 @@ export const trialBalanceReportService = async (body) => {
     openingOnly: Boolean(openingOnly),
     mode: openingOnly ? "opening" : "full",
     openingStart,
-    openingEnd: firstOpening.DateEnd || "",
+    openingEnd: firstOpening?.DateEnd || "",
     beforeDate: before,
     store: storeIds,
     fromAccountCode: fromCode,
