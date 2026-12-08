@@ -11,3 +11,7 @@ tmp-*.js
 tmp-*.mjs
 tmp-*.out.txt
 tmp-*.out
+_tmp*
+# One-off debug / probe scripts (never commit or push)
+scripts/debug-*
+scripts/**/debug-*
