@@ -190,6 +190,14 @@ export const createEmployeeOpeningModule = ({
 
   const listService = async () => repository.findAll();
 
+  const detailService = async (openingId) => {
+    const record = await repository.findDetailedById(openingId);
+    if (!record) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, text.notFound);
+    }
+    return record;
+  };
+
   const employeeLineZod = z
     .object({
       _id: objectId("Employee account is required!"),
@@ -256,6 +264,15 @@ export const createEmployeeOpeningModule = ({
     });
   });
 
+  const detailController = catchAsync(async (req, res) => {
+    const record = await detailService(req.params.id);
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: text.fetched,
+      data: record,
+    });
+  });
+
   const routes = Router();
   routes.post(
     "/create",
@@ -276,6 +293,7 @@ export const createEmployeeOpeningModule = ({
     deleteController,
   );
   routes.get("/list", authMiddleware, listController);
+  routes.get("/:id", authMiddleware, detailController);
 
   return { routes, OpeningModel };
 };

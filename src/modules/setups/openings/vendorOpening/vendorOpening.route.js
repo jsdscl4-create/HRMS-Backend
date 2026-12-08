@@ -5,6 +5,7 @@ import {
   createVendorOpeningController,
   deleteVendorOpeningController,
   updateVendorOpeningController,
+  vendorOpeningDetailController,
   vendorOpeningListController,
 } from "./vendorOpening.controller.js";
 import {
@@ -37,5 +38,11 @@ vendorOpeningRoutes.patch(
 );
 
 vendorOpeningRoutes.get("/list", authMiddleware, vendorOpeningListController);
+
+vendorOpeningRoutes.get(
+  "/:id",
+  authMiddleware,
+  vendorOpeningDetailController,
+);
 
 export default vendorOpeningRoutes;

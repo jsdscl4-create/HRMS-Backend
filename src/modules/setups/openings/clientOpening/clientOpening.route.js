@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authMiddleware } from "../../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../../middleware/validation.middleware.js";
 import {
+  clientOpeningDetailController,
   clientOpeningListController,
   createClientOpeningController,
   deleteClientOpeningController,
@@ -37,5 +38,11 @@ clientOpeningRoutes.patch(
 );
 
 clientOpeningRoutes.get("/list", authMiddleware, clientOpeningListController);
+
+clientOpeningRoutes.get(
+  "/:id",
+  authMiddleware,
+  clientOpeningDetailController,
+);
 
 export default clientOpeningRoutes;

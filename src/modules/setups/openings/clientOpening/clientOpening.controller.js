@@ -3,6 +3,7 @@ import { labels } from "../../../../labels/index.js";
 import { catchAsync } from "../../../../utils/catchAsync.js";
 import { sendResponse } from "../../../../utils/sendResponse.js";
 import {
+  clientOpeningDetailService,
   clientOpeningListService,
   createClientOpeningService,
   deleteClientOpeningService,
@@ -47,5 +48,14 @@ export const clientOpeningListController = catchAsync(async (req, res) => {
     success: true,
     message: labels.clientOpeningFetchedSuccessfully,
     data: records,
+  });
+});
+
+export const clientOpeningDetailController = catchAsync(async (req, res) => {
+  const record = await clientOpeningDetailService(req.params.id);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.clientOpeningFetchedSuccessfully,
+    data: record,
   });
 });

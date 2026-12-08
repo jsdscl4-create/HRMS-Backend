@@ -122,6 +122,15 @@ export const invoiceOpeningListService = async () => {
   return await invoiceOpeningRepository.findAll();
 };
 
+export const invoiceOpeningDetailService = async (invoiceOpeningId) => {
+  const record =
+    await invoiceOpeningRepository.findDetailedById(invoiceOpeningId);
+  if (!record) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.invoiceOpeningNotFound);
+  }
+  return record;
+};
+
 export const invoiceOpeningRemainingService = async () => {
   const records = await invoiceOpeningRepository.findAll();
   return records.flatMap((record) =>

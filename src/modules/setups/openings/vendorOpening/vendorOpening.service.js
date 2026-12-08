@@ -76,3 +76,12 @@ export const deleteVendorOpeningService = async (data, userId) => {
 export const vendorOpeningListService = async () => {
   return await vendorOpeningRepository.findAll();
 };
+
+export const vendorOpeningDetailService = async (vendorOpeningId) => {
+  const record =
+    await vendorOpeningRepository.findDetailedById(vendorOpeningId);
+  if (!record) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorOpeningNotFound);
+  }
+  return record;
+};
