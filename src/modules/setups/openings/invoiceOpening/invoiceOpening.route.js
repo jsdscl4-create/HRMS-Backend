@@ -4,6 +4,7 @@ import { validationPipe } from "../../../../middleware/validation.middleware.js"
 import {
   createInvoiceOpeningController,
   deleteInvoiceOpeningController,
+  invoiceOpeningDetailController,
   invoiceOpeningListController,
   invoiceOpeningRemainingController,
   updateInvoiceOpeningController,
@@ -43,6 +44,12 @@ invoiceOpeningRoutes.get(
   "/remaining",
   authMiddleware,
   invoiceOpeningRemainingController,
+);
+
+invoiceOpeningRoutes.get(
+  "/:id",
+  authMiddleware,
+  invoiceOpeningDetailController,
 );
 
 export default invoiceOpeningRoutes;

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authMiddleware } from "../../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../../middleware/validation.middleware.js";
 import {
+  accountOpeningDetailController,
   accountOpeningListController,
   createAccountOpeningController,
   deleteAccountOpeningController,
@@ -46,5 +47,11 @@ accountOpeningRoutes.post(
 );
 
 accountOpeningRoutes.get("/list", authMiddleware, accountOpeningListController);
+
+accountOpeningRoutes.get(
+  "/:id",
+  authMiddleware,
+  accountOpeningDetailController,
+);
 
 export default accountOpeningRoutes;
