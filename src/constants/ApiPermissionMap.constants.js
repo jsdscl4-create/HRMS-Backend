@@ -83,6 +83,19 @@ export const apiPermissionMap = [
     "View Cheque Book",
     "Bounce Cheque",
   ]),
+  entry("/api/fixed-asset/create", ["FIXED ASSET ADD"], ["POST"]),
+  entry("/api/fixed-asset", [
+    "FIXED ASSET LIST",
+    "FIXED ASSET ADD",
+    "FIXEDASSETEDIT",
+    "FIXED ASSET VIEW",
+  ]),
+  entry("/api/FixedAsset", [
+    "FIXED ASSET LIST",
+    "FIXED ASSET ADD",
+    "FIXEDASSETEDIT",
+    "FIXED ASSET VIEW",
+  ]),
   entry("/api/administrative", ["Administrative", "Costing", "Account Transfer"]),
   entry(
     "/api/year-end",
