@@ -108,7 +108,12 @@ export const updateUserService = async (data, userId) => {
           ...rest,
           ...(hashedPassword ? { password: hashedPassword } : {}),
           ...(permissions
-            ? { permissionsAssigned: permissions.length > 0 }
+            ? {
+                // Permissions live on Role-by-userId. Clear stale string labels
+                // on users.Roles so loadUserAccess cannot re-add removed leaves.
+                Roles: [],
+                permissionsAssigned: permissions.length > 0,
+              }
             : {}),
           updatedBy: userId,
         },
