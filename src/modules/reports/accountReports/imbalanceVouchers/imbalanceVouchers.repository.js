@@ -89,7 +89,16 @@ export class ImbalanceVouchersRepository {
           : []),
       ],
     };
-    if (voucherType) match.VoucherType = voucherType;
+    // DB stores mixed case (Pr, SL, CR…) — match type case-insensitively.
+    const typeKey = text(voucherType).toUpperCase();
+    if (typeKey) {
+      match.$expr = {
+        $eq: [
+          { $toUpper: { $ifNull: ["$VoucherType", ""] } },
+          typeKey,
+        ],
+      };
+    }
     if (storeId && /^[a-fA-F0-9]{24}$/.test(String(storeId))) {
       match["VoucharData.store"] = {
         $in: oidList([storeId]),
