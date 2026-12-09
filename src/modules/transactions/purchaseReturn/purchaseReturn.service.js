@@ -73,7 +73,7 @@ const assertReturnStock = async (rows, Store, Location, productMap, session) => 
     }
 
     const existing = await purchaseReturnRepository.findStock(
-      { Product: product._id, ProductName: product.ProductName, Store, Location },
+      { Product: product._id, ProductName: product._id, Store, Location },
       session,
     );
     const available = Number(existing?.TotalQuantity) || 0;
@@ -188,7 +188,7 @@ const applyReturnStock = async (rows, Store, Location, productMap, session) => {
     }
 
     const existing = await purchaseReturnRepository.findStock(
-      { Product: product._id, ProductName: product.ProductName, Store, Location },
+      { Product: product._id, ProductName: product._id, Store, Location },
       session,
     );
     const result = buildStockDecrement({ row, product, existing });
@@ -237,7 +237,7 @@ const restoreReturnStock = async (rows, Store, Location, productMap, session) =>
     const product = productMap.get(productIdOf(row));
     if (!product || !hasValidPacking(product)) continue;
     const existing = await purchaseReturnRepository.findStock(
-      { Product: product._id, ProductName: product.ProductName, Store, Location },
+      { Product: product._id, ProductName: product._id, Store, Location },
       session,
     );
     const result = buildStockUpsert({

@@ -58,15 +58,46 @@ export const balanceKeyFilter = ({ ProductName, Product, Store, Location }) => {
   const locations = idOrString(Location);
   if (!productId || !stores.length || !locations.length) return null;
 
-  const or = [{ ProductName: productId }];
-  const productOid = toObjectId(productId);
-  if (productOid) or.push({ Product: { $in: idOrString(productId) } });
+  const productKeys = idOrString(productId);
+  // Legacy rows: ProductName = product _id string; newer: Product ObjectId (+ name in ProductName).
+  const or = [
+    { ProductName: { $in: productKeys } },
+    { Product: { $in: productKeys } },
+  ];
 
   return {
     Store: { $in: stores },
     Location: { $in: locations },
     $or: or,
   };
+};
+
+/** Other balances for the same product (debug / clearer shortage errors). */
+const findProductBalances = async (productId, session) => {
+  const productKeys = idOrString(productId);
+  if (!productKeys.length) return [];
+  return StockModal.collection
+    .find(
+      {
+        $or: [
+          { ProductName: { $in: productKeys } },
+          { Product: { $in: productKeys } },
+        ],
+        TotalQuantity: { $gt: 0 },
+      },
+      {
+        projection: {
+          Store: 1,
+          Location: 1,
+          TotalQuantity: 1,
+          Product: 1,
+          ProductName: 1,
+        },
+        ...sessionOpts(session),
+      },
+    )
+    .limit(10)
+    .toArray();
 };
 
 const sessionOpts = (session) => (session ? { session } : {});
@@ -165,18 +196,26 @@ export const reduceStock = async (entries = [], options = {}) => {
       Location: locationId,
     });
 
-    const existing = await StockModal.collection.findOne(
-      filter,
-      sessionOpts(session),
-    );
+    const existing = filter
+      ? await StockModal.collection.findOne(filter, sessionOpts(session))
+      : null;
     const available = money(existing?.TotalQuantity);
 
     if (!existing) {
+      const balances = await findProductBalances(productId, session);
       details.push({
         product: productId,
         available: 0,
         required: quantity,
         reason: "Product not found",
+        store: storeId,
+        location: locationId,
+        // Stock often exists under another Store/Location — surface it.
+        balances: balances.map((row) => ({
+          store: idOf(row.Store),
+          location: idOf(row.Location),
+          available: money(row.TotalQuantity),
+        })),
       });
       continue;
     }

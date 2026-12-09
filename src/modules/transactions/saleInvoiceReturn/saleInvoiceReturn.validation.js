@@ -80,35 +80,51 @@ const salesInvoiceReturnBody = {
     .min(1, "SalesFlowRef is required!"),
   OrderBooker: objectId("Order booker").optional(),
   PostStatus: z.union([z.boolean(), z.string().trim()]).optional(),
-  Condition: z
-    .string({ message: "Condition is required!" })
-    .trim()
-    .min(1, "Condition is required!"),
+  Condition: z.preprocess((value) => {
+    const text = String(value ?? "").trim().toLowerCase();
+    if (text === "damage" || text === "damaged") return "Damage";
+    if (text === "fresh") return "Fresh";
+    return value;
+  }, z.enum(["Fresh", "Damage"], { message: "Condition must be Fresh or Damage" })),
   SalesData: z
     .array(salesReturnLineSchema, { message: "SalesData is required!" })
     .min(1, "SalesData is required!"),
 };
 
-export const createSalesInvoiceReturnSchema = z
-  .object(salesInvoiceReturnBody)
-  .strict();
+/** Accept legacy `Damage` alias; map onto `Condition` before strict parse. */
+const withConditionAlias = (schema) =>
+  z.preprocess((raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+    const Condition = raw.Condition ?? raw.Damage;
+    const { Damage: _damage, ...rest } = raw;
+    return { ...rest, Condition };
+  }, schema);
+
+export const createSalesInvoiceReturnSchema = withConditionAlias(
+  z.object(salesInvoiceReturnBody).strict(),
+);
 
 export const bulkCreateSalesInvoiceReturnSchema = z
   .object({
     salesInvoiceReturns: z
-      .array(z.object(salesInvoiceReturnBody).strict(), {
-        message: "salesInvoiceReturns is required!",
-      })
+      .array(
+        withConditionAlias(z.object(salesInvoiceReturnBody).strict()),
+        {
+          message: "salesInvoiceReturns is required!",
+        },
+      )
       .min(1, "salesInvoiceReturns is required!"),
   })
   .strict();
 
-export const updateSalesInvoiceReturnSchema = z
-  .object({
-    salesInvoiceReturnId: objectId("Sales invoice return id"),
-    ...salesInvoiceReturnBody,
-  })
-  .strict();
+export const updateSalesInvoiceReturnSchema = withConditionAlias(
+  z
+    .object({
+      salesInvoiceReturnId: objectId("Sales invoice return id"),
+      ...salesInvoiceReturnBody,
+    })
+    .strict(),
+);
 
 const optStr = z.string().trim().optional();
 

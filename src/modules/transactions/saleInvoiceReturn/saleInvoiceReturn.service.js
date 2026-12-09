@@ -6,16 +6,17 @@ import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import {
   buildStockDecrement,
-  buildStockUpsert,
   calcTotalBoxes,
   hasValidPacking,
   isRcPosted,
+  productRate,
+  weightedAvgRate,
 } from "../../../utils/stock.js";
 import {
   assertSalesFlowRefUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
-import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { idOf, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { normalizeVoucharData } from "../../../utils/voucherBalance.js";
 import { buildSalesReturnVoucherNumber } from "../../../utils/voucherCode.js";
 import { SalesInvoiceReturnRepository } from "./saleInvoiceReturn.repository.js";
@@ -32,50 +33,117 @@ const loadProductMap = async (rows) => {
   return new Map(products.map((p) => [String(p._id), p]));
 };
 
-// return = stock PLUS (totalBox add)
-const plusStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
+/** Legacy stores "Damage"; older FE used "Damaged". Header-level for SR. */
+const normalizeCondition = (value) => {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "damage" || text === "damaged") return "Damage";
+  return "Fresh";
+};
 
-  const calc = calcTotalBoxes(row, product);
-  if (calc.totalBoxes <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
-    );
-  }
+const isDamageCondition = (condition) =>
+  normalizeCondition(condition) === "Damage";
 
-  const existing = await salesInvoiceReturnRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
+const lineRate = (row, product) => {
+  const explicit = Number(
+    row?.rate ?? row?.perBoxAmount ?? row?.ValueExclGstperBox,
+  );
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  const tpSale = Number(product?.TPSale);
+  if (Number.isFinite(tpSale) && tpSale > 0) return tpSale;
+  return productRate(product);
+};
+
+const lineAmount = (row, product, qty) => {
+  const net = Number(row?.netAmunt);
+  if (Number.isFinite(net) && net !== 0) return net;
+  return qty * lineRate(row, product);
+};
+
+const stockIdentity = (product) => {
+  const productId = idOf(product);
+  return {
+    Product: product?._id || productId || undefined,
+    ProductName: productId,
+  };
+};
+
+const applyDamageQty = async (
+  { product, Store, Location, qty, rate, amount, reverse = false },
+  session,
+) => {
+  if (qty <= 0) return;
+  const existing = await salesInvoiceReturnRepository.findDamage(
+    { ProductName: product._id, Store, Location },
     session,
   );
-  const result = buildStockUpsert({ row, product, Store, Location, existing });
+  const amountDelta = Number.isFinite(amount) ? amount : qty * rate;
 
-  if (result.create) {
-    await salesInvoiceReturnRepository.createStock(result.data, session);
+  if (!reverse) {
+    if (!existing) {
+      await salesInvoiceReturnRepository.createDamage(
+        {
+          ProductName: product._id,
+          Store,
+          Location,
+          TotalQuantity: qty,
+          AvgRate: rate,
+          Amount: amountDelta,
+        },
+        session,
+      );
+      return;
+    }
+    const oldQty = Number(existing.TotalQuantity) || 0;
+    const newQty = oldQty + qty;
+    const newAvg = weightedAvgRate(oldQty, existing.AvgRate, qty, rate);
+    const newAmount = (Number(existing.Amount) || 0) + amountDelta;
+    await salesInvoiceReturnRepository.updateDamageById(
+      existing._id,
+      {
+        TotalQuantity: newQty,
+        AvgRate: newAvg,
+        Amount: newAmount,
+      },
+      session,
+    );
     return;
   }
 
-  await salesInvoiceReturnRepository.updateStockById(
-    result._id,
-    result.data,
+  if (!existing) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.insufficientStockToReturn}: damage ${product.ProductName}`,
+    );
+  }
+  const available = Number(existing.TotalQuantity) || 0;
+  if (available < qty) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.insufficientStockToReturn}: damage ${product.ProductName}`,
+    );
+  }
+  const newQty = available - qty;
+  if (newQty <= 0) {
+    await salesInvoiceReturnRepository.deleteDamageById(existing._id, session);
+    return;
+  }
+  const avgRate = Number(existing.AvgRate) || 0;
+  const newAmount = Math.max((Number(existing.Amount) || 0) - amountDelta, 0);
+  await salesInvoiceReturnRepository.updateDamageById(
+    existing._id,
+    {
+      TotalQuantity: newQty,
+      AvgRate: avgRate,
+      Amount: newAmount,
+    },
     session,
   );
 };
 
-// update par purana return stock wapas minus
-const minusStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
-
+const applyFreshQty = async (
+  { row, product, Store, Location, reverse = false },
+  session,
+) => {
   const calc = calcTotalBoxes(row, product);
   if (calc.totalBoxes <= 0) {
     throw new AppError(
@@ -83,18 +151,42 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
       `Invalid quantity for product ${product.ProductName}`,
     );
   }
-
+  const rate = lineRate(row, product);
+  const amount = lineAmount(row, product, calc.totalBoxes);
   const existing = await salesInvoiceReturnRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
+    { Product: product._id, ProductName: product._id, Store, Location },
     session,
   );
-  const available = Number(existing?.TotalQuantity) || 0;
 
-  if (!existing || available < calc.totalBoxes) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcStockNotAvailable}: ${product.ProductName}. Required: ${calc.totalBoxes} boxes, Available: ${available}`,
+  if (!reverse) {
+    if (!existing) {
+      await salesInvoiceReturnRepository.createStock(
+        {
+          ...stockIdentity(product),
+          Store,
+          Location,
+          TotalQuantity: calc.totalBoxes,
+          AvgRate: rate,
+          Amount: amount,
+        },
+        session,
+      );
+      return;
+    }
+    const oldQty = Number(existing.TotalQuantity) || 0;
+    const newQty = oldQty + calc.totalBoxes;
+    const newAvg = weightedAvgRate(oldQty, existing.AvgRate, calc.totalBoxes, rate);
+    await salesInvoiceReturnRepository.updateStockById(
+      existing._id,
+      {
+        TotalQuantity: newQty,
+        AvgRate: newAvg,
+        Amount: (Number(existing.Amount) || 0) + amount,
+        ...stockIdentity(product),
+      },
+      session,
     );
+    return;
   }
 
   const result = buildStockDecrement({ row, product, existing });
@@ -102,27 +194,104 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       `${labels.rcStockNotAvailable}: ${product.ProductName}`,
+      {
+        errors: [
+          {
+            product: String(product._id),
+            productId: String(product._id),
+            productName: product.ProductName,
+            available: result.oldQty || 0,
+            tryingToDeduct: result.totalBoxes,
+          },
+        ],
+      },
     );
   }
-
+  if (result.newQty <= 0) {
+    // keep row with zero qty rather than delete — matches other modules
+  }
   await salesInvoiceReturnRepository.updateStockById(
     result._id,
-    result.data,
+    {
+      ...result.data,
+      Amount: Math.max((Number(existing?.Amount) || 0) - amount, 0),
+    },
     session,
   );
 };
 
-const plusReturnStock = async (rows, Store, Location, productMap, session) => {
+/** Create/update: packing + qty validation only — no stock writes. */
+const assertReturnLines = async (rows, productMap) => {
+  const withTotals = [];
   for (const row of rows) {
     const product = productMap.get(productIdOf(row));
-    await plusStockLine({ row, product, Store, Location }, session);
+    if (!product) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcProductNotFound);
+    }
+    if (!hasValidPacking(product)) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
+      );
+    }
+    const calc = calcTotalBoxes(row, product);
+    if (calc.totalBoxes <= 0) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `Invalid quantity for product ${product.ProductName}`,
+      );
+    }
+    withTotals.push({
+      ...row,
+      totalBox: calc.totalBoxes,
+    });
   }
+  return withTotals;
 };
 
-const minusReturnStock = async (rows, Store, Location, productMap, session) => {
+/**
+ * Post: Fresh → TotalProduct+; Damage → DamageProduct+.
+ * Unpost: reverse with sufficiency checks.
+ * Condition is header-level on Sales Invoice Return.
+ */
+const applySalesReturnStock = async (
+  rows,
+  Store,
+  Location,
+  productMap,
+  condition,
+  session,
+  { reverse = false } = {},
+) => {
+  const damage = isDamageCondition(condition);
   for (const row of rows) {
     const product = productMap.get(productIdOf(row));
-    await minusStockLine({ row, product, Store, Location }, session);
+    if (!product || !hasValidPacking(product)) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.rcProductPackingInvalid}: ${product?.ProductName || ""}`,
+      );
+    }
+    if (damage) {
+      const calc = calcTotalBoxes(row, product);
+      await applyDamageQty(
+        {
+          product,
+          Store,
+          Location,
+          qty: calc.totalBoxes,
+          rate: lineRate(row, product),
+          amount: lineAmount(row, product, calc.totalBoxes),
+          reverse,
+        },
+        session,
+      );
+    } else {
+      await applyFreshQty(
+        { row, product, Store, Location, reverse },
+        session,
+      );
+    }
   }
 };
 
@@ -151,25 +320,21 @@ const assertClientAndOrderBooker = async (data) => {
   }
 };
 
+/** Create = document only (PostStatus false). Stock moves on post. */
 const buildReturnDoc = async ({
   data,
   userId,
   salesReturnNumber,
-  session,
 }) => {
   await assertClientAndOrderBooker(data);
 
   const productMap = await loadProductMap(data.SalesData);
-  await plusReturnStock(
-    data.SalesData,
-    data.Store,
-    data.Location,
-    productMap,
-    session,
-  );
+  const SalesData = await assertReturnLines(data.SalesData, productMap);
 
   return {
     ...data,
+    SalesData,
+    Condition: normalizeCondition(data.Condition ?? data.Damage),
     SalesReturnNumber: salesReturnNumber,
     PostStatus: false,
     createdBy: userId,
@@ -178,6 +343,12 @@ const buildReturnDoc = async ({
 
 export const createSalesInvoiceReturnService = async (data, userId) => {
   await assertSalesFlowRefUnique(data.SalesFlowRef);
+  const closeMonths =
+    await salesInvoiceReturnRepository.findUserCloseMonths(userId);
+  if (isMonthClosed(data.SalesInvoiceReturnDate, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+
   const session = await mongoose.startSession();
   try {
     let created;
@@ -189,7 +360,6 @@ export const createSalesInvoiceReturnService = async (data, userId) => {
         data,
         userId,
         salesReturnNumber: SalesReturnNumber,
-        session,
       });
       created = await salesInvoiceReturnRepository.create(doc, userId, session);
     });
@@ -218,6 +388,14 @@ export const bulkCreateSalesInvoiceReturnService = async (data, userId) => {
     await assertSalesFlowRefUnique(row.SalesFlowRef);
   }
 
+  const closeMonths =
+    await salesInvoiceReturnRepository.findUserCloseMonths(userId);
+  for (const item of salesInvoiceReturns) {
+    if (isMonthClosed(item.SalesInvoiceReturnDate, closeMonths)) {
+      throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+    }
+  }
+
   const clientIds = [
     ...new Set(salesInvoiceReturns.map((r) => String(r.Client))),
   ];
@@ -241,7 +419,6 @@ export const bulkCreateSalesInvoiceReturnService = async (data, userId) => {
           data: item,
           userId,
           salesReturnNumber: lastCode,
-          session,
         });
         docs.push(doc);
       }
@@ -296,28 +473,13 @@ export const updateSalesInvoiceReturnService = async (data) => {
     });
   }
 
-  const oldProductMap = await loadProductMap(existing.SalesData || []);
-  const newProductMap = await loadProductMap(fields.SalesData);
+  const productMap = await loadProductMap(fields.SalesData);
+  const SalesData = await assertReturnLines(fields.SalesData, productMap);
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      // pehle purana stock minus, phir naya plus
-      await minusReturnStock(
-        existing.SalesData || [],
-        existing.Store,
-        existing.Location,
-        oldProductMap,
-        session,
-      );
-      await plusReturnStock(
-        fields.SalesData,
-        fields.Store,
-        fields.Location,
-        newProductMap,
-        session,
-      );
-
+      // Draft only — no stock move until post.
       await salesInvoiceReturnRepository.updateById(
         salesInvoiceReturnId,
         {
@@ -327,8 +489,8 @@ export const updateSalesInvoiceReturnService = async (data) => {
           Location: fields.Location,
           SalesInvoiceReturnDate: fields.SalesInvoiceReturnDate,
           SalesFlowRef: fields.SalesFlowRef,
-          SalesData: fields.SalesData,
-          Condition: fields.Condition,
+          SalesData,
+          Condition: normalizeCondition(fields.Condition ?? fields.Damage),
           PostStatus: false,
         },
         session,
@@ -414,6 +576,17 @@ const postOneSalesInvoiceReturn = async ({
     );
   }
 
+  const productMap = await loadProductMap(doc.SalesData || []);
+  await applySalesReturnStock(
+    doc.SalesData || [],
+    doc.Store,
+    doc.Location,
+    productMap,
+    doc.Condition,
+    session,
+    { reverse: false },
+  );
+
   await salesInvoiceReturnRepository.createVoucher(
     {
       VoucherType: item.VoucherType || "SR",
@@ -467,6 +640,17 @@ const unpostOneSalesInvoiceReturn = async ({
   const VoucherNumber =
     doc.VoucherRef ||
     buildSalesReturnVoucherNumber(doc.SalesReturnNumber);
+
+  const productMap = await loadProductMap(doc.SalesData || []);
+  await applySalesReturnStock(
+    doc.SalesData || [],
+    doc.Store,
+    doc.Location,
+    productMap,
+    doc.Condition,
+    session,
+    { reverse: true },
+  );
 
   await salesInvoiceReturnRepository.deleteVoucherByNumber(
     VoucherNumber,
@@ -609,14 +793,7 @@ export const deleteSalesInvoiceReturnService = async (data) => {
         );
       }
 
-      const productMap = await loadProductMap(salesReturn.SalesData || []);
-      await minusReturnStock(
-        salesReturn.SalesData || [],
-        salesReturn.Store,
-        salesReturn.Location,
-        productMap,
-        session,
-      );
+      // Draft only — stock was never applied on create.
       await salesInvoiceReturnRepository.deleteById(salesReturn._id, session);
       deletedId = salesReturn._id;
     });

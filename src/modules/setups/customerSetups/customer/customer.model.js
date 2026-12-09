@@ -10,6 +10,8 @@ const customerSchema = new mongoose.Schema(
     // backend se auto generate hota hai (01, 02 ...)
     code: { type: String, required: true, unique: true, trim: true },
     CutomerName: { ...text, required: true },
+    // Legacy typo field on some cutomers rows (e.g. "Al Shafa Store")
+    CustomorName: text,
     phone: text,
     email: { ...text, lowercase: true },
     SalesFlowRef: text,

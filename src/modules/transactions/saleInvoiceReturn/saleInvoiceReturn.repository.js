@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
+import DamageProduct from "../../../model/damageProduct.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
 import { REFS } from "../../../model/user.model.js";
@@ -13,7 +14,7 @@ import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { SalesInvoiceReturn } from "./saleInvoiceReturn.model.js";
 
 const PRODUCT_POPULATE =
-  "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate";
+  "code ProductName mastercode BoxinCarton PcsinBox TPSale TPPurchase OpeningRate SaleTaxPercent SaleTaxBy RetailPrice";
 
 const withDetails = (query) =>
   query
@@ -50,6 +51,7 @@ const clientIdOf = (value) => {
   return text === "[object Object]" ? "" : text;
 };
 
+/** True only when a display name is already present — code alone is not enough. */
 const hasPartyName = (party) =>
   Boolean(
     party &&
@@ -57,69 +59,126 @@ const hasPartyName = (party) =>
       (party.DistrbutorName ||
         party.CutomerName ||
         party.CustomerName ||
-        party.code ||
-        party.DistrbutorSystemCode),
+        party.CustomorName || // legacy typo in cutomers collection
+        party.ShopOwner),
   );
+
+const partyCodeOf = (party) => {
+  if (party == null) return "";
+  if (typeof party === "object") {
+    return String(
+      party.code || party.DistrbutorSystemCode || party.SalesFlowRef || "",
+    ).trim();
+  }
+  return String(party).trim();
+};
 
 /** Attach Customer or Distributor doc onto Client (for display; ignore softDelete). */
 const hydrateClients = async (docs) => {
   const list = Array.isArray(docs) ? docs : docs ? [docs] : [];
-  const ids = [
+  const rawKeys = [
     ...new Set(list.map((doc) => clientIdOf(doc?.Client)).filter(Boolean)),
   ];
-  if (!ids.length) return docs;
+  if (!rawKeys.length) return docs;
 
-  const objectIds = toObjectIds(ids);
-  if (!objectIds.length) return docs;
+  const objectIds = toObjectIds(rawKeys);
   const idFilter = objectIdIn(objectIds);
-  if (!idFilter) return docs;
+  // Legacy rows may store outlet/customer code instead of ObjectId.
+  const codeKeys = rawKeys.filter((key) => !toObjectId(key));
+  const codeFilter = codeKeys.length
+    ? { $in: codeKeys }
+    : null;
 
   // No softDelete filter: view must still show party name for old / soft-deleted rows.
+  const customerQuery = {
+    $or: [
+      ...(idFilter ? [{ _id: idFilter }] : []),
+      ...(codeFilter
+        ? [{ code: codeFilter }, { SalesFlowRef: codeFilter }]
+        : []),
+    ],
+  };
+  const distributorQuery = {
+    $or: [
+      ...(idFilter ? [{ _id: idFilter }] : []),
+      ...(codeFilter
+        ? [
+            { DistrbutorSystemCode: codeFilter },
+            { DistrbutorName: codeFilter },
+          ]
+        : []),
+    ],
+  };
+
+  if (!customerQuery.$or.length && !distributorQuery.$or.length) return docs;
+
   const [customers, distributors] = await Promise.all([
-    Customer.find({ _id: idFilter })
-      .select("code CutomerName CustomerName ShopOwner")
-      .lean(),
-    Distributor.find({ _id: idFilter })
-      .select("DistrbutorSystemCode DistrbutorName City")
-      .lean(),
+    customerQuery.$or.length
+      ? Customer.find(customerQuery)
+          .select(
+            "code CutomerName CustomerName CustomorName ShopOwner SalesFlowRef",
+          )
+          .lean()
+      : Promise.resolve([]),
+    distributorQuery.$or.length
+      ? Distributor.find(distributorQuery)
+          .select("DistrbutorSystemCode DistrbutorName City")
+          .lean()
+      : Promise.resolve([]),
   ]);
 
-  const customerMap = new Map();
+  const customerById = new Map();
+  const customerByCode = new Map();
   customers.forEach((row) => {
     const key = String(row._id).toLowerCase();
-    customerMap.set(key, row);
+    customerById.set(key, row);
+    const code = String(row.code || "").trim().toLowerCase();
+    const salesFlowRef = String(row.SalesFlowRef || "").trim().toLowerCase();
+    if (code) customerByCode.set(code, row);
+    if (salesFlowRef) customerByCode.set(salesFlowRef, row);
   });
-  const distributorMap = new Map();
+  const distributorById = new Map();
+  const distributorByCode = new Map();
   distributors.forEach((row) => {
     const key = String(row._id).toLowerCase();
-    distributorMap.set(key, row);
+    distributorById.set(key, row);
+    const code = String(row.DistrbutorSystemCode || "").trim().toLowerCase();
+    if (code) distributorByCode.set(code, row);
   });
+
+  const resolveParty = (raw, preferDistributor) => {
+    const id = String(raw || "").trim().toLowerCase();
+    if (!id) return null;
+    if (preferDistributor) {
+      return (
+        distributorById.get(id) ||
+        distributorByCode.get(id) ||
+        customerById.get(id) ||
+        customerByCode.get(id) ||
+        null
+      );
+    }
+    return (
+      customerById.get(id) ||
+      customerByCode.get(id) ||
+      distributorById.get(id) ||
+      distributorByCode.get(id) ||
+      null
+    );
+  };
 
   list.forEach((doc) => {
     if (hasPartyName(doc?.Client)) return;
-    const id = clientIdOf(doc?.Client).toLowerCase();
-    if (!id) return;
+    const raw = clientIdOf(doc?.Client) || partyCodeOf(doc?.Client);
+    if (!raw) return;
 
     const preferDistributor =
       doc?.isDistributor === true ||
       doc?.isDistributor === "true" ||
       doc?.ClientModel === REFS.distributor;
 
-    if (preferDistributor && distributorMap.has(id)) {
-      doc.Client = distributorMap.get(id);
-      return;
-    }
-    if (!preferDistributor && customerMap.has(id)) {
-      doc.Client = customerMap.get(id);
-      return;
-    }
-    if (distributorMap.has(id)) {
-      doc.Client = distributorMap.get(id);
-      return;
-    }
-    if (customerMap.has(id)) {
-      doc.Client = customerMap.get(id);
-    }
+    const party = resolveParty(raw, preferDistributor);
+    if (party) doc.Client = party;
   });
 
   return Array.isArray(docs) ? list : list[0];
@@ -170,7 +229,7 @@ export class SalesInvoiceReturnRepository {
 
   async findCustomerById(_id) {
     return await Customer.findOne({ _id, ...notDeleted })
-      .select("code CutomerName")
+      .select("code CutomerName AdvanceTaxApply Filler")
       .lean();
   }
 
@@ -310,7 +369,9 @@ export class SalesInvoiceReturnRepository {
       _id: objectIdIn(ids) ?? undefined,
       ...notDeleted,
     })
-      .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
+      .select(
+        "ProductName TPSale TPPurchase OpeningRate BoxinCarton PcsinBox SaleTaxPercent SaleTaxBy RetailPrice",
+      )
       .lean();
   }
 
@@ -328,6 +389,26 @@ export class SalesInvoiceReturnRepository {
       new: true,
       session,
     });
+  }
+
+  async findDamage(filter, session) {
+    return await DamageProduct.findOne(filter).session(session ?? null);
+  }
+
+  async createDamage(data, session) {
+    const [created] = await DamageProduct.create([data], { session });
+    return created;
+  }
+
+  async updateDamageById(_id, data, session) {
+    return await DamageProduct.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+
+  async deleteDamageById(_id, session) {
+    return await DamageProduct.findByIdAndDelete(_id, { session });
   }
 
   async deleteById(_id, session) {
