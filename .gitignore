@@ -12,6 +12,14 @@ tmp-*.mjs
 tmp-*.out.txt
 tmp-*.out
 _tmp*
-# One-off debug / probe scripts (never commit or push)
+# Local probe / one-off scripts (seed + grant helpers stay in repo)
+scripts/inspect-*
 scripts/debug-*
-scripts/**/debug-*
+scripts/smoke-*
+scripts/check-*
+scripts/compare-*
+scripts/tmp-*
+scripts/fix*
+scripts/apply*
+scripts/drop*
+scripts/wrap-*
