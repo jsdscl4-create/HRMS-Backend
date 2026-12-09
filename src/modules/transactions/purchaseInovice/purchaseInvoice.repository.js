@@ -77,6 +77,15 @@ export class PurchaseInvoiceRepository {
     return created;
   }
 
+  async updateVoucherByNumber(VoucherNumber, data, session) {
+    const { VoucherNumber: _ignore, ...rest } = data || {};
+    return await Voucher.findOneAndUpdate(
+      { VoucherNumber },
+      { $set: rest },
+      { new: true, session: session ?? null },
+    );
+  }
+
   async deleteVoucherByNumber(VoucherNumber, session) {
     return await Voucher.findOneAndDelete({ VoucherNumber }).session(
       session ?? null,

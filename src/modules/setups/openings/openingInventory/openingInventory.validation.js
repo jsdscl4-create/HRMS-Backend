@@ -13,14 +13,14 @@ const refId = (requiredMessage, invalidMessage) =>
     .regex(/^[a-fA-F0-9]{24}$/, invalidMessage);
 
 const inventoryLineSchema = z.object({
-  id: z.number(),
+  id: z.coerce.number().optional(),
   product: refId("Product is required!", "Invalid product id!"),
   Location: refId("Location is required!", "Invalid location id!"),
   Store: refId("Store is required!", "Invalid store id!"),
-  Type: z.string().trim().min(1, "Type is required!"),
-  opneingQty: z.number(),
-  opneingQtyValueExclGst: z.number(),
-  opneingQtyValueInclGst: z.number(),
+  Type: z.string().trim().min(1, "Type is required!").default("Open"),
+  opneingQty: z.coerce.number(),
+  opneingQtyValueExclGst: z.coerce.number(),
+  opneingQtyValueInclGst: z.coerce.number(),
 });
 
 const dateRange = {
@@ -44,11 +44,19 @@ const dateRangeRule = (data, ctx) => {
   }
 };
 
+/** Drop blank rows (no product). Empty InvoetoryData is allowed. */
+const inventoryLines = z.preprocess((value) => {
+  const list = Array.isArray(value) ? value : [];
+  return list.filter((row) => String(row?.product ?? "").trim());
+}, z
+  .array(inventoryLineSchema)
+  .transform((rows) =>
+    rows.map((row, index) => ({ ...row, id: index + 1 })),
+  ));
+
 const inventoryBody = {
   ...dateRange,
-  InvoetoryData: z
-    .array(inventoryLineSchema, { message: "InvoetoryData is required!" })
-    .min(1, "InvoetoryData is required!"),
+  InvoetoryData: inventoryLines.default([]),
   Status: z.string().trim().min(1, "Status is required!"),
 };
 

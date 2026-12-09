@@ -31,25 +31,49 @@ const applyInvoiceStock = async (rows, Store, Location, productMap, session) => 
   });
 };
 
-/** Dropdown sends 000123; some RC docs store 123. */
+/** Dropdown may send 000001 while RC docs store 01 / 1 / 000001. */
 const rcCodeVariants = (code) => {
   const text = String(code ?? "").trim();
   if (!text) return [];
   const digits = text.replace(/\D/g, "");
   const variants = new Set([text]);
   if (digits) {
+    const stripped = digits.replace(/^0+/, "") || "0";
     variants.add(digits);
-    variants.add(digits.replace(/^0+/, "") || "0");
-    variants.add(digits.padStart(6, "0"));
+    variants.add(stripped);
+    for (let len = 1; len <= 6; len += 1) {
+      variants.add(stripped.padStart(len, "0"));
+      variants.add(digits.padStart(len, "0"));
+    }
   }
   return [...variants];
 };
 
-const setRcPostStatus = async (rcNumber, status, session) => {
+/** Resolve linked RC by RcCode variants, zero-padded regex, or SalesFlowRef. */
+const findLinkedRc = async (invoice, session) => {
+  const rcNumber = String(invoice?.RCNumber ?? "").trim();
+  const salesFlowRef = String(invoice?.SalesFlowRef ?? "").trim();
   const codes = rcCodeVariants(rcNumber);
-  if (!codes.length) return;
+  const or = [];
+  if (codes.length) or.push({ RcCode: { $in: codes } });
+  const digits = rcNumber.replace(/\D/g, "");
+  const stripped = digits.replace(/^0+/, "") || "";
+  if (stripped && /^\d+$/.test(stripped)) {
+    or.push({ RcCode: new RegExp(`^0*${stripped}$`) });
+  }
+  if (salesFlowRef) or.push({ SalesFlowRef: salesFlowRef });
+  if (!or.length) return null;
+
+  return Rc.findOne({ $or: or })
+    .select("_id RcCode SalesFlowRef PostStatus")
+    .session(session ?? null)
+    .lean();
+};
+
+const setRcPostStatusById = async (rcId, status, session) => {
+  if (!rcId) return;
   const result = await Rc.collection.updateOne(
-    { RcCode: { $in: codes } },
+    { _id: rcId },
     { $set: { PostStatus: status } },
     { session },
   );
@@ -284,30 +308,50 @@ export const postPurchaseInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
   const VoucherNumber = buildPurchaseVoucherNumber(invoice.PurchaseInvoice);
+  const needsRc =
+    String(invoice.Type || "").trim() === "RC" ||
+    Boolean(String(invoice.RCNumber ?? "").trim());
+
+  // Resolve RC before voucher write — standalone Mongo does not roll back,
+  // so a failed RC lookup used to leave orphan PR vouchers in DB.
+  const linkedRc = needsRc ? await findLinkedRc(invoice) : null;
+  if (needsRc && !linkedRc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
+  }
+
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      await purchaseInvoiceRepository.createVoucher(
-        {
-          VoucherType: "PR",
-          VoucherNumber,
-          VoucherDate: invoice.PurchaseInvoiceDate,
-          Ref: invoice.PurchaseInvoice,
-          Type: invoice.Type,
-          VoucharData: data.VoucharData,
-          VoucherMainAccount: data.VoucherMainAccount,
-          TotalDebit: data.TotalDebit,
-          TotalCredit: data.TotalCredit,
-          Remarks: data.Remarks,
-          status: "Post",
-          createdBy: userId,
-        },
-        session,
-      );
+      const voucherPayload = {
+        VoucherType: "PR",
+        VoucherNumber,
+        VoucherDate: invoice.PurchaseInvoiceDate,
+        Ref: invoice.PurchaseInvoice,
+        Type: invoice.Type,
+        VoucharData: data.VoucharData,
+        VoucherMainAccount: data.VoucherMainAccount,
+        TotalDebit: data.TotalDebit,
+        TotalCredit: data.TotalCredit,
+        Remarks: data.Remarks,
+        status: true,
+        createdBy: userId,
+      };
 
-      const rcNumber = String(invoice.RCNumber ?? "").trim();
-      if (rcNumber) {
-        await setRcPostStatus(rcNumber, "Invoice", session);
+      const existingVoucher =
+        await purchaseInvoiceRepository.findVoucherByNumber(VoucherNumber);
+      if (existingVoucher?._id) {
+        // Recover from a previous failed post that already inserted the voucher.
+        await purchaseInvoiceRepository.updateVoucherByNumber(
+          VoucherNumber,
+          voucherPayload,
+          session,
+        );
+      } else {
+        await purchaseInvoiceRepository.createVoucher(voucherPayload, session);
+      }
+
+      if (linkedRc?._id) {
+        await setRcPostStatusById(linkedRc._id, "Invoice", session);
       }
 
       await purchaseInvoiceRepository.updateById(
@@ -393,9 +437,12 @@ export const unpostPurchaseInvoiceService = async (data) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      const rcNumber = String(invoice.RCNumber ?? "").trim();
-      if (rcNumber) {
-        await setRcPostStatus(rcNumber, true, session);
+      const linkedRc = await findLinkedRc(invoice, session);
+      if (String(invoice.RCNumber ?? "").trim() && !linkedRc) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
+      }
+      if (linkedRc?._id) {
+        await setRcPostStatusById(linkedRc._id, true, session);
       }
 
       await purchaseInvoiceRepository.deleteVoucherByNumber(
