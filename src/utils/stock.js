@@ -136,11 +136,17 @@ export const findStockByProductOrName = async (StockModel, filter, session) => {
   return StockModel.collection.findOne(query, options);
 };
 
-/** Keep TotalProduct.Product / ProductName canonical so remaining lookups stay consistent. */
-const stockIdentityPatch = (product) => ({
-  Product: product?._id,
-  ProductName: product?.ProductName || "",
-});
+/**
+ * Keep TotalProduct.Product / ProductName canonical.
+ * Legacy + rest of app: ProductName stores product _id (string), not display name.
+ */
+const stockIdentityPatch = (product) => {
+  const productId = idOf(product);
+  return {
+    Product: product?._id || productId || undefined,
+    ProductName: productId,
+  };
+};
 
 // stock se boxes minus — stock na ho ya kam ho to null
 export const buildStockDecrement = ({ row, product, existing }) => {
