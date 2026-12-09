@@ -51,6 +51,7 @@ export const errorHandler = (err, req, res, _next) => {
     res.status(statusCode).json({
         success: false,
         message,
+        ...(Array.isArray(err.errors) ? { errors: err.errors } : {}),
         ...(Array.isArray(err.reasons) ? { reasons: err.reasons } : {}),
         ...(Array.isArray(err.details) ? { details: err.details } : {}),
         ...(err.pending !== undefined ? { pending: err.pending } : {}),

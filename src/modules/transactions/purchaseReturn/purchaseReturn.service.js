@@ -10,6 +10,8 @@ import {
   calcTotalBoxes,
   hasValidPacking,
   isRcPosted,
+  productRate,
+  weightedAvgRate,
 } from "../../../utils/stock.js";
 import {
   assertSalesFlowRefUnique,
@@ -30,65 +32,246 @@ const loadProductMap = async (rows) => {
   return new Map(products.map((p) => [String(p._id), p]));
 };
 
-// PurchaseReturnData: totalBoxes = (carton × BoxinCarton) + box
-// pehle calculate + stock check, phir minus
-const reverseStockLine = async ({ row, product, Store, Location }, session) => {
-  if (!hasValidPacking(product)) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
-    );
-  }
-
-  const calc = calcTotalBoxes(row, product);
-  if (calc.totalBoxes <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
-    );
-  }
-
-  const existing = await purchaseReturnRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
-    session,
-  );
-  const available = Number(existing?.TotalQuantity) || 0;
-
-  if (!existing || available < calc.totalBoxes) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcStockNotAvailable}: ${product.ProductName}. Required: ${calc.totalBoxes} boxes (carton ${calc.ctn} × ${calc.boxInCtn} + box ${calc.box}), Available: ${available}`,
-    );
-  }
-
-  const result = buildStockDecrement({ row, product, existing });
-  if (!result.ok) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcStockNotAvailable}: ${product.ProductName}`,
-    );
-  }
-
-  await purchaseReturnRepository.updateStockById(
-    result._id,
-    result.data,
-    session,
-  );
-
-  return calc.totalBoxes;
+/** Legacy stores "Damage"; older FE used "Damaged". */
+const normalizeCondition = (value) => {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "damage" || text === "damaged") return "Damage";
+  return "Fresh";
 };
 
-const reverseReturnStock = async (rows, Store, Location, productMap, session) => {
+const isDamageLine = (row) => normalizeCondition(row?.Condition) === "Damage";
+
+const lineRate = (row, product) => {
+  const explicit = Number(row?.perBoxAmount ?? row?.rate);
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  return productRate(product);
+};
+
+/** Create: check stock only — no TotalProduct / DamageProduct writes. */
+const assertReturnStock = async (rows, Store, Location, productMap, session) => {
+  const stockErrors = [];
   const withTotals = [];
+
   for (const row of rows) {
     const product = productMap.get(productIdOf(row));
-    const totalBox = await reverseStockLine(
-      { row, product, Store, Location },
+    if (!product) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcProductNotFound);
+    }
+    if (!hasValidPacking(product)) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.rcProductPackingInvalid}: ${product.ProductName}`,
+      );
+    }
+
+    const calc = calcTotalBoxes(row, product);
+    if (calc.totalBoxes <= 0) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `Invalid quantity for product ${product.ProductName}`,
+      );
+    }
+
+    const existing = await purchaseReturnRepository.findStock(
+      { Product: product._id, ProductName: product.ProductName, Store, Location },
       session,
     );
-    withTotals.push({ ...row, totalBox });
+    const available = Number(existing?.TotalQuantity) || 0;
+    if (!existing || available < calc.totalBoxes) {
+      stockErrors.push({
+        product: String(product._id),
+        productId: String(product._id),
+        productName: product.ProductName,
+        available,
+        tryingToDeduct: calc.totalBoxes,
+        message: `${product.ProductName}: available ${available}, trying ${calc.totalBoxes}`,
+      });
+    }
+
+    withTotals.push({
+      ...row,
+      totalBox: calc.totalBoxes,
+      Condition: normalizeCondition(row.Condition),
+    });
   }
+
+  if (stockErrors.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.insufficientStockToReturn,
+      { errors: stockErrors },
+    );
+  }
+
   return withTotals;
+};
+
+const applyDamageQty = async (
+  { product, Store, Location, qty, rate, reverse = false },
+  session,
+) => {
+  if (qty <= 0) return;
+  const existing = await purchaseReturnRepository.findDamage(
+    { ProductName: product._id, Store, Location },
+    session,
+  );
+
+  if (!reverse) {
+    if (!existing) {
+      await purchaseReturnRepository.createDamage(
+        {
+          ProductName: product._id,
+          Store,
+          Location,
+          TotalQuantity: qty,
+          AvgRate: rate,
+          Amount: qty * rate,
+        },
+        session,
+      );
+      return;
+    }
+    const oldQty = Number(existing.TotalQuantity) || 0;
+    const newQty = oldQty + qty;
+    const newAvg = weightedAvgRate(oldQty, existing.AvgRate, qty, rate);
+    await purchaseReturnRepository.updateDamageById(
+      existing._id,
+      {
+        TotalQuantity: newQty,
+        AvgRate: newAvg,
+        Amount: newQty * newAvg,
+      },
+      session,
+    );
+    return;
+  }
+
+  if (!existing) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.insufficientStockToReturn}: damage ${product.ProductName}`,
+    );
+  }
+  const available = Number(existing.TotalQuantity) || 0;
+  if (available < qty) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.insufficientStockToReturn}: damage ${product.ProductName}`,
+    );
+  }
+  const newQty = available - qty;
+  if (newQty <= 0) {
+    await purchaseReturnRepository.deleteDamageById(existing._id, session);
+    return;
+  }
+  const avgRate = Number(existing.AvgRate) || 0;
+  await purchaseReturnRepository.updateDamageById(
+    existing._id,
+    {
+      TotalQuantity: newQty,
+      AvgRate: avgRate,
+      Amount: newQty * avgRate,
+    },
+    session,
+  );
+};
+
+/** Post: Fresh/Damage both leave TotalProduct; Damage also writes DamageProduct. */
+const applyReturnStock = async (rows, Store, Location, productMap, session) => {
+  for (const row of rows) {
+    const product = productMap.get(productIdOf(row));
+    if (!product || !hasValidPacking(product)) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        `${labels.rcProductPackingInvalid}: ${product?.ProductName || ""}`,
+      );
+    }
+
+    const existing = await purchaseReturnRepository.findStock(
+      { Product: product._id, ProductName: product.ProductName, Store, Location },
+      session,
+    );
+    const result = buildStockDecrement({ row, product, existing });
+    if (!result.ok) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.insufficientStockToReturn,
+        {
+          errors: [
+            {
+              product: String(product._id),
+              productId: String(product._id),
+              productName: product.ProductName,
+              available: result.oldQty || 0,
+              tryingToDeduct: result.totalBoxes,
+            },
+          ],
+        },
+      );
+    }
+    await purchaseReturnRepository.updateStockById(
+      result._id,
+      result.data,
+      session,
+    );
+
+    if (isDamageLine(row)) {
+      await applyDamageQty(
+        {
+          product,
+          Store,
+          Location,
+          qty: result.totalBoxes,
+          rate: lineRate(row, product),
+          reverse: false,
+        },
+        session,
+      );
+    }
+  }
+};
+
+/** Unpost: restore TotalProduct; reverse DamageProduct for Damage lines. */
+const restoreReturnStock = async (rows, Store, Location, productMap, session) => {
+  for (const row of rows) {
+    const product = productMap.get(productIdOf(row));
+    if (!product || !hasValidPacking(product)) continue;
+    const existing = await purchaseReturnRepository.findStock(
+      { Product: product._id, ProductName: product.ProductName, Store, Location },
+      session,
+    );
+    const result = buildStockUpsert({
+      row,
+      product,
+      Store,
+      Location,
+      existing,
+    });
+    if (result.create) {
+      await purchaseReturnRepository.createStock(result.data, session);
+    } else {
+      await purchaseReturnRepository.updateStockById(
+        result._id,
+        result.data,
+        session,
+      );
+    }
+
+    if (isDamageLine(row)) {
+      const calc = calcTotalBoxes(row, product);
+      await applyDamageQty(
+        {
+          product,
+          Store,
+          Location,
+          qty: calc.totalBoxes,
+          rate: lineRate(row, product),
+          reverse: true,
+        },
+        session,
+      );
+    }
+  }
 };
 
 const buildReturnDoc = async ({
@@ -107,7 +290,8 @@ const buildReturnDoc = async ({
   }
 
   const productMap = await loadProductMap(data.PurchaseReturnData);
-  const PurchaseReturnData = await reverseReturnStock(
+  // Create: stock availability check only (deduct happens on Post).
+  const PurchaseReturnData = await assertReturnStock(
     data.PurchaseReturnData,
     data.Store,
     data.Location,
@@ -134,6 +318,12 @@ export const createPurchaseReturnService = async (data, userId) => {
   const vendor = await purchaseReturnRepository.findVendorById(data.Vendor);
   if (!vendor) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
+  }
+
+  const closeMonths =
+    await purchaseReturnRepository.findUserCloseMonths(userId);
+  if (isMonthClosed(data.PurchaseReturnDate, closeMonths)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
 
   const session = await mongoose.startSession();
@@ -273,6 +463,15 @@ const postOneReturn = async ({ item, userId, closeMonths, session }) => {
     String(item.VoucherDate ?? "").trim() ||
     purchaseReturn.PurchaseReturnDate;
 
+  const productMap = await loadProductMap(purchaseReturn.PurchaseReturnData);
+  await applyReturnStock(
+    purchaseReturn.PurchaseReturnData,
+    purchaseReturn.Store,
+    purchaseReturn.Location,
+    productMap,
+    session,
+  );
+
   await purchaseReturnRepository.createVoucher(
     {
       VoucherType: item.VoucherType || "Prr",
@@ -320,6 +519,15 @@ const unpostOneReturn = async ({ purchaseReturnId, session }) => {
   const VoucherNumber =
     purchaseReturn.VoucherRef ||
     buildPurchaseReturnVoucherNumber(purchaseReturn.PurchaseReturn);
+
+  const productMap = await loadProductMap(purchaseReturn.PurchaseReturnData);
+  await restoreReturnStock(
+    purchaseReturn.PurchaseReturnData,
+    purchaseReturn.Store,
+    purchaseReturn.Location,
+    productMap,
+    session,
+  );
 
   await purchaseReturnRepository.deleteVoucherByNumber(VoucherNumber, session);
   // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
@@ -444,33 +652,6 @@ export const purchaseReturnDetailService = async (purchaseReturnId) => {
   return purchaseReturn;
 };
 
-const restoreReturnStock = async (rows, Store, Location, productMap, session) => {
-  for (const row of rows) {
-    const product = productMap.get(productIdOf(row));
-    if (!product || !hasValidPacking(product)) continue;
-    const existing = await purchaseReturnRepository.findStock(
-      { Product: product._id, ProductName: product.ProductName, Store, Location },
-      session,
-    );
-    const result = buildStockUpsert({
-      row,
-      product,
-      Store,
-      Location,
-      existing,
-    });
-    if (result.create) {
-      await purchaseReturnRepository.createStock(result.data, session);
-    } else {
-      await purchaseReturnRepository.updateStockById(
-        result._id,
-        result.data,
-        session,
-      );
-    }
-  }
-};
-
 export const deletePurchaseReturnService = async (data) => {
   const session = await mongoose.startSession();
   try {
@@ -490,14 +671,7 @@ export const deletePurchaseReturnService = async (data) => {
         );
       }
 
-      const productMap = await loadProductMap(purchaseReturn.PurchaseReturnData);
-      await restoreReturnStock(
-        purchaseReturn.PurchaseReturnData,
-        purchaseReturn.Store,
-        purchaseReturn.Location,
-        productMap,
-        session,
-      );
+      // Create does not deduct stock — delete must not restore.
       await purchaseReturnRepository.deleteById(purchaseReturn._id, session);
       deletedId = purchaseReturn._id;
     });
