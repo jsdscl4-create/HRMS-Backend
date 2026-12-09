@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
+import DamageProduct from "../../../model/damageProduct.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
@@ -18,7 +19,7 @@ const withDetails = (query) =>
     .populate("purchase", "PurchaseInvoice PurchaseInvoiceDate PostStatus")
     .populate(
       "PurchaseReturnData.product",
-      "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
+      "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate SaleTaxPercent SaleTaxBy RetailPrice",
     )
     .populate("createdBy", "firstname");
 
@@ -136,7 +137,9 @@ export class PurchaseReturnRepository {
       _id: objectIdIn(ids) ?? undefined,
       ...notDeleted,
     })
-      .select("ProductName TPPurchase OpeningRate BoxinCarton PcsinBox")
+      .select(
+        "ProductName TPPurchase OpeningRate BoxinCarton PcsinBox SaleTaxPercent SaleTaxBy RetailPrice",
+      )
       .lean();
   }
 
@@ -154,6 +157,26 @@ export class PurchaseReturnRepository {
   async createStock(data, session) {
     const [created] = await StockModal.create([data], { session });
     return created;
+  }
+
+  async findDamage(filter, session) {
+    return await DamageProduct.findOne(filter).session(session ?? null);
+  }
+
+  async createDamage(data, session) {
+    const [created] = await DamageProduct.create([data], { session });
+    return created;
+  }
+
+  async updateDamageById(_id, data, session) {
+    return await DamageProduct.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
+  }
+
+  async deleteDamageById(_id, session) {
+    return await DamageProduct.findByIdAndDelete(_id, { session });
   }
 
   async deleteById(_id, session) {

@@ -87,7 +87,10 @@ export class SkuRepository {
           populate: {
             path: "category",
             select: "code CategoryName vendor",
-            populate: { path: "vendor", select: "code VendorName" },
+            populate: {
+              path: "vendor",
+              select: "code VendorName ShortCode",
+            },
           },
         },
       })

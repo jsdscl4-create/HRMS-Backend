@@ -326,6 +326,7 @@ export const labels = {
   totalProductIdRequired: "Total product id is required",
   totalProductRateInvalid: "Average rate must be a non-negative number",
   insufficientStock: "Insufficient stock",
+  insufficientStockToReturn: "Insufficient stock to return",
   openingInventoryFetchedSuccessfully: "Opening inventory fetched successfully",
   openingInventoryYearsFetchedSuccessfully:
     "Opening inventory years fetched successfully",
