@@ -198,9 +198,9 @@ export const stockFlowReportService = async (filters) => {
     purchaseOpenTo,
     skipSales,
     skipDc,
-    // Internal Transfer has no InventoryTransferIn doc — count it at the destination.
-    // Only in location mode so old (store-wise) numbers stay untouched.
-    includeInternalIn: hasLocation,
+    // Internal TI is created on TO post; Transfer In column reads InventoryTransferIn.
+    // Do not also count Internal TO at destination (would double-count).
+    includeInternalIn: false,
   });
 
   const byKey = new Map();

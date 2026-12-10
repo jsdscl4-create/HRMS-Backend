@@ -17,6 +17,11 @@ import {
 } from "../../../utils/salesFlowRef.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { buildTransferOutVoucherNumber } from "../../../utils/voucherCode.js";
+import {
+  createTransferInFromTransferOut,
+  deleteUnreceivedTransferInForOut,
+  markTransferInReceivedNoStock,
+} from "../transferIn/transferIn.service.js";
 import { TransferOutRepository } from "./transferOut.repository.js";
 
 const transferOutRepository = new TransferOutRepository();
@@ -73,7 +78,7 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await transferOutRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
+    { Product: product._id, ProductName: product._id, Store, Location },
     session,
   );
   const available = Number(existing?.TotalQuantity) || 0;
@@ -123,7 +128,7 @@ const plusStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await transferOutRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
+    { Product: product._id, ProductName: product._id, Store, Location },
     session,
   );
   const result = buildStockUpsert({ row, product, Store, Location, existing });
@@ -150,13 +155,9 @@ const applyTransferStock = async (data, productMap, session) => {
     const product = productMap.get(productIdOf(row));
 
     if (TransferType === "Internal Transfer") {
-      // Internal: From check+minus, To plus
+      // Internal: source minus only — destination stock lands on TI Receive
       await minusStockLine(
         { row, product, Store: StoreFrom, Location: LocationFrom },
-        session,
-      );
-      await plusStockLine(
-        { row, product, Store: StoreTo, Location: LocationTo },
         session,
       );
     } else {
@@ -183,14 +184,18 @@ const reverseTransferStock = async (data, productMap, session) => {
     const product = productMap.get(productIdOf(row));
 
     if (TransferType === "Internal Transfer") {
-      await minusStockLine(
-        { row, product, Store: StoreTo, Location: LocationTo },
-        session,
-      );
+      // Always restore source
       await plusStockLine(
         { row, product, Store: StoreFrom, Location: LocationFrom },
         session,
       );
+      // Legacy Internal create also plussed destination — reverse that too
+      if (String(data.InternalStockMode || "") !== "sourceOnly") {
+        await minusStockLine(
+          { row, product, Store: StoreTo, Location: LocationTo },
+          session,
+        );
+      }
     } else {
       await plusStockLine(
         { row, product, Store: StoreTo, Location: LocationTo },
@@ -230,6 +235,9 @@ const buildTransferDoc = async ({ data, userId, transferCode, session }) => {
     ...withLines,
     TransferCode: transferCode,
     PostStatus: false,
+    ...(withLines.TransferType === "Internal Transfer"
+      ? { InternalStockMode: "sourceOnly" }
+      : {}),
     createdBy: userId,
   };
 };
@@ -353,6 +361,22 @@ const postOneTransferOut = async ({ item, userId, closeMonths, session }) => {
     session,
   );
 
+  // Internal: auto-create Transfer In
+  if (String(transfer.TransferType || "").trim() === "Internal Transfer") {
+    const transferIn = await createTransferInFromTransferOut(
+      transfer,
+      userId,
+      session,
+    );
+    // Legacy TO already plussed destination on create — mark TI received, no stock
+    if (
+      transferIn &&
+      String(transfer.InternalStockMode || "") !== "sourceOnly"
+    ) {
+      await markTransferInReceivedNoStock(transferIn._id, session);
+    }
+  }
+
   return transfer._id;
 };
 
@@ -421,6 +445,9 @@ const unpostOneTransferOut = async ({ transferOutId, session }) => {
   const VoucherNumber =
     transfer.VoucherRef ||
     buildTransferOutVoucherNumber(transfer.TransferCode);
+
+  // Drop linked TI first (blocks if sourceOnly + already received)
+  await deleteUnreceivedTransferInForOut(transfer, session);
 
   await transferOutRepository.deleteVoucherByNumber(VoucherNumber, session);
   await transferOutRepository.updateById(
@@ -534,6 +561,9 @@ export const updateTransferOutService = async (data) => {
           salesInvoice: withLines.salesInvoice,
           TransferData: withLines.TransferData,
           PostStatus: false,
+          ...(withLines.TransferType === "Internal Transfer"
+            ? { InternalStockMode: "sourceOnly" }
+            : {}),
         },
         session,
       );

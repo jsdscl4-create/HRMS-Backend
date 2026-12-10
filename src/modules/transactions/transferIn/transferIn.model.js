@@ -67,6 +67,12 @@ const inventoryTransferInSchema = new Schema(
 
     PostStatus: { type: Boolean, required: true, default: false },
     VoucherRef: { type: String, trim: true, unique: true, sparse: true },
+    /** Set when auto-created from Internal Transfer Out post */
+    TransferOutRef: {
+      type: Schema.Types.ObjectId,
+      ref: REFS.inventoryTransferOut,
+      default: null,
+    },
     TransferType: {
       type: String,
       required: true,
@@ -80,6 +86,10 @@ const inventoryTransferInSchema = new Schema(
 
 inventoryTransferInSchema.index({ StoreTo: 1, TransferInDate: 1 });
 inventoryTransferInSchema.index({ TransferType: 1, TransferInDate: 1 });
+inventoryTransferInSchema.index(
+  { TransferOutRef: 1 },
+  { unique: true, sparse: true },
+);
 
 export const InventoryTransferIn = mongoose.model(
   REFS.inventoryTransferIn,

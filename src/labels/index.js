@@ -513,6 +513,14 @@ export const labels = {
   transferInCannotUpdatePosted: "Posted transfer in cannot be updated",
   transferInCannotDeletePosted: "Posted transfer in cannot be deleted",
   transferInVoucherExists: "Voucher already exists for this transfer in",
+  transferInManualCreateDisabled:
+    "Transfer In cannot be added manually. Post an Internal Transfer Out to create it.",
+  transferInLinkedCannotUpdate:
+    "Transfer In created from Transfer Out cannot be edited",
+  transferOutCannotUnpostWithReceivedTransferIn:
+    "Cannot unpost Transfer Out: linked Transfer In is already received",
+  transferInAlreadyLinked:
+    "Transfer In already exists for this Transfer Out",
 
   transferOutCreatedSuccessfully: "Transfer out created successfully",
   transferOutBulkCreatedSuccessfully: "Transfer outs created successfully",

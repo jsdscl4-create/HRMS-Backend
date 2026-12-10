@@ -38,6 +38,12 @@ export class TransferInRepository {
     return await InventoryTransferIn.findById(_id).session(session ?? null);
   }
 
+  async findByTransferOutRef(transferOutId, session) {
+    return await InventoryTransferIn.findOne({
+      TransferOutRef: transferOutId,
+    }).session(session ?? null);
+  }
+
   async updateById(_id, data, session) {
     return await InventoryTransferIn.findByIdAndUpdate(_id, data, {
       new: true,

@@ -81,6 +81,14 @@ const inventoryTransferOutSchema = new Schema(
 
     PostStatus: { type: Boolean, required: true, default: false },
     VoucherRef: { type: String, trim: true, unique: true, sparse: true },
+    /**
+     * Internal only: "sourceOnly" = create minus From; dest stock on TI Receive.
+     * Missing/legacy = old create that also plussed To.
+     */
+    InternalStockMode: {
+      type: String,
+      enum: ["sourceOnly", "legacy"],
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: REFS.user },
   },
   { timestamps: true, collection: "inventorytransferouts" },

@@ -113,7 +113,7 @@ const applyProductToStock = async (
   }
 
   const existing = await stockReplacementRepository.findStock(
-    { Product: productTo._id, ProductName: productTo.ProductName, Store, Location },
+    { Product: productTo._id, ProductName: productTo._id, Store, Location },
     session,
   );
 
@@ -142,7 +142,8 @@ const applyProductToStock = async (
         TotalQuantity: newQty,
         AvgRate: avgRate,
         Amount: newQty * avgRate,
-        ProductName: productTo.ProductName,
+        Product: productTo._id,
+        ProductName: productTo._id,
       },
       session,
     );
@@ -157,7 +158,8 @@ const applyProductToStock = async (
       TotalQuantity: newQty,
       AvgRate: avgRate,
       Amount: newQty * avgRate,
-      ProductName: productTo.ProductName,
+      Product: productTo._id,
+      ProductName: productTo._id,
     },
     session,
   );
@@ -251,7 +253,7 @@ const assertProductFromInStock = async (
   session,
 ) => {
   const existing = await stockReplacementRepository.findStock(
-    { Product: productFrom._id, ProductName: productFrom.ProductName, Store, Location },
+    { Product: productFrom._id, ProductName: productFrom._id, Store, Location },
     session,
   );
   if (!existing) {
