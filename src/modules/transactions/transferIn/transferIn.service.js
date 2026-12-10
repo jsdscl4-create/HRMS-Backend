@@ -13,9 +13,8 @@ import {
 } from "../../../utils/stock.js";
 import {
   assertSalesFlowRefUnique,
-  assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
-import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { idOf, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { buildTransferInVoucherNumber } from "../../../utils/voucherCode.js";
 import { TransferInRepository } from "./transferIn.repository.js";
 
@@ -29,6 +28,8 @@ const loadProductMap = async (rows) => {
   }
   return new Map(products.map((p) => [String(p._id), p]));
 };
+
+const isLinkedFromTransferOut = (doc) => Boolean(idOf(doc?.TransferOutRef));
 
 const minusStockLine = async ({ row, product, Store, Location }, session) => {
   if (!hasValidPacking(product)) {
@@ -47,7 +48,7 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await transferInRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
+    { Product: product._id, ProductName: product._id, Store, Location },
     session,
   );
   const available = Number(existing?.TotalQuantity) || 0;
@@ -87,7 +88,7 @@ const plusStockLine = async ({ row, product, Store, Location }, session) => {
   }
 
   const existing = await transferInRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
+    { Product: product._id, ProductName: product._id, Store, Location },
     session,
   );
   const result = buildStockUpsert({ row, product, Store, Location, existing });
@@ -100,21 +101,11 @@ const plusStockLine = async ({ row, product, Store, Location }, session) => {
   await transferInRepository.updateStockById(result._id, result.data, session);
 };
 
-const applyTransferStock = async (data, productMap, session) => {
-  const { TransferType, TransferData, StoreFrom, LocationFrom, StoreTo, LocationTo } =
-    data;
-
+/** Destination only — used on Receive for TO-linked Internal TI. */
+const applyDestinationStock = async (data, productMap, session) => {
+  const { TransferData, StoreTo, LocationTo } = data;
   for (const row of TransferData) {
     const product = productMap.get(productIdOf(row));
-
-    // Internal: pehle From stock check + minus, phir To plus
-    if (TransferType === "Internal Transfer") {
-      await minusStockLine(
-        { row, product, Store: StoreFrom, Location: LocationFrom },
-        session,
-      );
-    }
-
     await plusStockLine(
       { row, product, Store: StoreTo, Location: LocationTo },
       session,
@@ -122,7 +113,19 @@ const applyTransferStock = async (data, productMap, session) => {
   }
 };
 
-const reverseTransferStock = async (data, productMap, session) => {
+const reverseDestinationStock = async (data, productMap, session) => {
+  const { TransferData, StoreTo, LocationTo } = data;
+  for (const row of TransferData) {
+    const product = productMap.get(productIdOf(row));
+    await minusStockLine(
+      { row, product, Store: StoreTo, Location: LocationTo },
+      session,
+    );
+  }
+};
+
+/** Legacy manual TI create path (From minus + To plus). Kept for delete reverse of old docs. */
+const reverseLegacyTransferStock = async (data, productMap, session) => {
   const {
     TransferType,
     TransferData,
@@ -147,103 +150,119 @@ const reverseTransferStock = async (data, productMap, session) => {
   }
 };
 
-const normalizeByType = (data) => {
-  if (data.TransferType === "External Transfer") {
-    return {
-      ...data,
-      LocationFrom: null,
-      StoreFrom: null,
-    };
+const mapTransferOutLinesToIn = (rows = []) =>
+  (Array.isArray(rows) ? rows : []).map((row, index) => ({
+    id: row.id ?? index + 1,
+    product: productIdOf(row) || row.product,
+    box: Number(row.box) || 0,
+    totalBox: Number(row.totalBox) || 0,
+    Rate: Number(row.Rate) || 0,
+    GrossAmount: Number(row.GrossAmount) || Number(row.value) || 0,
+  }));
+
+/**
+ * Auto-create Internal Transfer In from posted Transfer Out.
+ * No stock move — destination stock applies on Receive.
+ */
+export const createTransferInFromTransferOut = async (
+  transferOut,
+  userId,
+  session,
+) => {
+  if (String(transferOut?.TransferType || "").trim() !== "Internal Transfer") {
+    return null;
   }
-  return {
-    ...data,
-    Account: data.Account || null,
-  };
+
+  const transferOutId = transferOut._id;
+  const existing = await transferInRepository.findByTransferOutRef(
+    transferOutId,
+    session,
+  );
+  if (existing) {
+    throw new AppError(HTTP_STATUS.CONFLICT, labels.transferInAlreadyLinked);
+  }
+
+  const SalesFlowRef = `TI-${String(transferOut.TransferCode || "").trim()}`;
+  await assertSalesFlowRefUnique(SalesFlowRef, { session });
+
+  const lastCode = await transferInRepository.findLastTransferCode(session);
+  const TransferCode = getNextCode(lastCode);
+  const TransferData = mapTransferOutLinesToIn(transferOut.TransferData);
+
+  return await transferInRepository.create(
+    {
+      TransferCode,
+      SalesFlowRef,
+      TransferInDate: transferOut.TransferOutDate,
+      TransferType: "Internal Transfer",
+      LocationFrom: transferOut.LocationFrom,
+      StoreFrom: transferOut.StoreFrom,
+      LocationTo: transferOut.LocationTo,
+      StoreTo: transferOut.StoreTo,
+      Account: null,
+      TransferData,
+      TransferOutRef: transferOutId,
+      PostStatus: false,
+    },
+    userId,
+    session,
+  );
 };
 
-const buildTransferDoc = async ({ data, userId, transferCode, session }) => {
-  const normalized = normalizeByType(data);
-  const productMap = await loadProductMap(normalized.TransferData);
-  await applyTransferStock(normalized, productMap, session);
-
-  return {
-    ...normalized,
-    TransferCode: transferCode,
-    PostStatus: false,
-    createdBy: userId,
-  };
+/** Mark linked TI received without stock (legacy TO already moved dest stock). */
+export const markTransferInReceivedNoStock = async (transferInId, session) => {
+  if (!transferInId) return;
+  await transferInRepository.updateById(
+    transferInId,
+    { PostStatus: true },
+    session,
+  );
 };
 
-export const createTransferInService = async (data, userId) => {
-  await assertSalesFlowRefUnique(data.SalesFlowRef);
-  const session = await mongoose.startSession();
-  try {
-    let created;
-    await session.withTransaction(async () => {
-      const lastCode = await transferInRepository.findLastTransferCode(session);
-      const TransferCode = getNextCode(lastCode);
-      const doc = await buildTransferDoc({
-        data,
-        userId,
-        transferCode: TransferCode,
-        session,
-      });
-      created = await transferInRepository.create(doc, userId, session);
-    });
+/**
+ * Remove linked TI when Transfer Out is unposted.
+ * sourceOnly + received → block. Legacy auto-received → delete doc only.
+ */
+export const deleteUnreceivedTransferInForOut = async (
+  transferOut,
+  session,
+) => {
+  const transferOutId = transferOut?._id || transferOut;
+  const linked = await transferInRepository.findByTransferOutRef(
+    transferOutId,
+    session,
+  );
+  if (!linked) return null;
 
-    return await transferInRepository.findDetailedById(created._id);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error.code === 11000) {
-      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferInAlreadyExists);
-    }
-    throw error;
-  } finally {
-    session.endSession();
+  const sourceOnly =
+    String(transferOut?.InternalStockMode || "") === "sourceOnly";
+
+  if (isRcPosted(linked.PostStatus) && sourceOnly) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.transferOutCannotUnpostWithReceivedTransferIn,
+    );
   }
+
+  await transferInRepository.deleteById(linked._id, session);
+  return linked._id;
 };
 
-export const bulkCreateTransferInService = async (data, userId) => {
-  const { transferIns } = data;
-  assertSalesFlowRefsUniqueInList(transferIns.map((r) => r.SalesFlowRef));
-  for (const row of transferIns) {
-    await assertSalesFlowRefUnique(row.SalesFlowRef);
-  }
-  const session = await mongoose.startSession();
-  try {
-    let createdIds = [];
-    await session.withTransaction(async () => {
-      let lastCode = await transferInRepository.findLastTransferCode(session);
-      const docs = [];
-
-      for (const item of transferIns) {
-        lastCode = getNextCode(lastCode);
-        const doc = await buildTransferDoc({
-          data: item,
-          userId,
-          transferCode: lastCode,
-          session,
-        });
-        docs.push(doc);
-      }
-
-      const created = await transferInRepository.createMany(docs, session);
-      createdIds = created.map((d) => d._id);
-    });
-
-    return await transferInRepository.findDetailedByIds(createdIds);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error.code === 11000) {
-      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferInAlreadyExists);
-    }
-    throw error;
-  } finally {
-    session.endSession();
-  }
+export const createTransferInService = async () => {
+  throw new AppError(
+    HTTP_STATUS.BAD_REQUEST,
+    labels.transferInManualCreateDisabled,
+  );
 };
 
-/** Mark Received — PostStatus true only (no voucher, no stock change). */
+export const bulkCreateTransferInService = async () => {
+  throw new AppError(
+    HTTP_STATUS.BAD_REQUEST,
+    labels.transferInManualCreateDisabled,
+  );
+};
+
+/** Receive — destination stock + / PostStatus true. */
 export const receiveTransferInService = async (data) => {
   const transfer = await transferInRepository.findById(data.transferInId);
   if (!transfer) {
@@ -253,8 +272,27 @@ export const receiveTransferInService = async (data) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.transferInAlreadyPosted);
   }
 
-  await transferInRepository.updateById(transfer._id, { PostStatus: true });
-  return await transferInRepository.findDetailedById(transfer._id);
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const productMap = await loadProductMap(transfer.TransferData || []);
+      // Linked Internal TI: stock lands on receive. Legacy unlinked already moved on create.
+      if (isLinkedFromTransferOut(transfer)) {
+        await applyDestinationStock(transfer, productMap, session);
+      }
+      await transferInRepository.updateById(
+        transfer._id,
+        { PostStatus: true },
+        session,
+      );
+    });
+    return await transferInRepository.findDetailedById(transfer._id);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };
 
 export const postTransferInService = async (data, userId) => {
@@ -331,7 +369,7 @@ export const transferInDetailService = async (transferInId) => {
 };
 
 export const updateTransferInService = async (data) => {
-  const { transferInId, ...fields } = data;
+  const { transferInId } = data;
   const existing = await transferInRepository.findById(transferInId);
   if (!existing) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.transferInNotFound);
@@ -342,51 +380,16 @@ export const updateTransferInService = async (data) => {
       labels.transferInCannotUpdatePosted,
     );
   }
-
-  const normalized = normalizeByType(fields);
-  if (
-    String(normalized.SalesFlowRef || "").trim() !==
-    String(existing.SalesFlowRef || "").trim()
-  ) {
-    await assertSalesFlowRefUnique(normalized.SalesFlowRef, {
-      excludeId: transferInId,
-    });
+  if (isLinkedFromTransferOut(existing)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.transferInLinkedCannotUpdate,
+    );
   }
-  const oldProductMap = await loadProductMap(existing.TransferData || []);
-  const newProductMap = await loadProductMap(normalized.TransferData);
-
-  const session = await mongoose.startSession();
-  try {
-    await session.withTransaction(async () => {
-      await reverseTransferStock(existing, oldProductMap, session);
-      await applyTransferStock(normalized, newProductMap, session);
-      await transferInRepository.updateById(
-        transferInId,
-        {
-          SalesFlowRef: normalized.SalesFlowRef,
-          TransferInDate: normalized.TransferInDate,
-          TransferType: normalized.TransferType,
-          LocationFrom: normalized.LocationFrom,
-          StoreFrom: normalized.StoreFrom,
-          LocationTo: normalized.LocationTo,
-          StoreTo: normalized.StoreTo,
-          Account: normalized.Account,
-          TransferData: normalized.TransferData,
-          PostStatus: false,
-        },
-        session,
-      );
-    });
-    return await transferInRepository.findDetailedById(transferInId);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error.code === 11000) {
-      throw new AppError(HTTP_STATUS.CONFLICT, labels.transferInAlreadyExists);
-    }
-    throw error;
-  } finally {
-    session.endSession();
-  }
+  throw new AppError(
+    HTTP_STATUS.BAD_REQUEST,
+    labels.transferInManualCreateDisabled,
+  );
 };
 
 export const deleteTransferInService = async (data) => {
@@ -407,8 +410,14 @@ export const deleteTransferInService = async (data) => {
           labels.transferInCannotDeletePosted,
         );
       }
+
       const productMap = await loadProductMap(transfer.TransferData || []);
-      await reverseTransferStock(transfer, productMap, session);
+      if (isLinkedFromTransferOut(transfer)) {
+        // Unreceived linked TI — no destination stock yet
+      } else {
+        await reverseLegacyTransferStock(transfer, productMap, session);
+      }
+
       await transferInRepository.deleteById(transfer._id, session);
       deletedId = transfer._id;
     });

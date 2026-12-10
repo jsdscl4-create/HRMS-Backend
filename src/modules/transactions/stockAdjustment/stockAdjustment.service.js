@@ -46,7 +46,7 @@ const applyStockLine = async (
   if (qtyAdd <= 0 && qtyLess <= 0) return;
 
   const existing = await stockAdjustmentRepository.findStock(
-    { Product: product._id, ProductName: product.ProductName, Store, Location },
+    { Product: product._id, ProductName: product._id, Store, Location },
     session,
   );
 
@@ -88,7 +88,8 @@ const applyStockLine = async (
       TotalQuantity: newQty,
       AvgRate: avgRate,
       Amount: newAmount,
-      ProductName: product.ProductName,
+      Product: product._id,
+      ProductName: product._id,
     },
     session,
   );
