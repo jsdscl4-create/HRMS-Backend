@@ -123,7 +123,8 @@ const enrichLine = (line, lookups) => {
     recOrRejectDate: formatLedgerDate(line.recOrRejectDate),
     realizeDate: formatLedgerDate(line.realizeDate),
     depositOrReturnDate: formatLedgerDate(line.depositOrReturnDate),
-    orderBooker: textOf(booker?.OrderBookerName),
+    orderBooker:
+      textOf(booker?.OrderBookerName) || textOf(booker?.name) || "",
     remarks: line.remarks,
   };
 };
@@ -172,6 +173,12 @@ const mergeRows = (rows) => {
       current.customerId = row.customerId;
     }
     if (!current.bank || current.bank === "N/A") current.bank = row.bank;
+    if (!current.mainBank || current.mainBank === "N/A") {
+      current.mainBank = row.mainBank;
+    }
+    if (!current.orderBooker && row.orderBooker) {
+      current.orderBooker = row.orderBooker;
+    }
     if (!current.storeName) {
       current.storeName = row.storeName;
       current.storeId = row.storeId;

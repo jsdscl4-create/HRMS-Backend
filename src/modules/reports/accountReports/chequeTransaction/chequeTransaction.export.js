@@ -4,15 +4,17 @@ const FILE_NAME = "Cheque_Transaction_Report";
 
 export const chequeTransactionExportColumns = [
   { key: "customerName", header: "Customer Name" },
+  { key: "orderBooker", header: "Order Booker" },
   { key: "salesFlowRef", header: "SalesFlowRef" },
   { key: "recOrRejectDate", header: "Received Date" },
-  { key: "realizeDate", header: "Cheque Date" },
+  { key: "depositOrReturnDate", header: "Deposit Date" },
+  { key: "realizeDate", header: "Realize Date" },
   { key: "chqNumber", header: "Cheque No" },
   { key: "bank", header: "BANK" },
+  { key: "mainBank", header: "Main Bank" },
   { key: "amount", header: "Amount", numeric: true },
   { key: "storeName", header: "Store" },
   { key: "chqDate", header: "Cheque Rcvd Date" },
-  { key: "status", header: "Status" },
 ];
 
 const MIME = {
