@@ -6,6 +6,7 @@ import {
 import { oidList } from "../../../../utils/reportLookups.js";
 import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
+import { OrderBooker } from "../../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
 import { OpeningInventory } from "../../../setups/openings/openingInventory/openingInventory.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
@@ -309,7 +310,22 @@ export class ChequeTransactionRepository {
             ],
           },
           chqDate: stringExpr("$ChqDate"),
-          recOrRejectDate: stringExpr("$grouped.RecOrRejectDate"),
+          // Prefer stored RecOrRejectDate; else ChqDate so Received Date is not blank
+          recOrRejectDate: {
+            $let: {
+              vars: {
+                raw: stringExpr("$grouped.RecOrRejectDate"),
+                chq: stringExpr("$ChqDate"),
+              },
+              in: {
+                $cond: [
+                  { $gt: [{ $strLenCP: "$$raw" }, 0] },
+                  "$$raw",
+                  "$$chq",
+                ],
+              },
+            },
+          },
           depositOrReturnDate: stringExpr("$grouped.DepositOrReturn"),
           realizeDateRaw: {
             $let: {
@@ -441,7 +457,12 @@ export class ChequeTransactionRepository {
       invoices.size
         ? SalesInvoice.collection
             .find(
-              { SalesInvoice: { $in: [...invoices] } },
+              {
+                $or: [
+                  { SalesInvoice: { $in: [...invoices] } },
+                  { SalesFlowRef: { $in: [...invoices] } },
+                ],
+              },
               {
                 projection: {
                   SalesInvoice: 1,
@@ -480,25 +501,45 @@ export class ChequeTransactionRepository {
           .toArray()
       : [];
 
-    const bookers = bookerIds.size
-      ? await DistributorOrderBooker.collection
-          .find(
-            { _id: { $in: oidList([...bookerIds]) } },
-            { projection: { OrderBookerName: 1 } },
-          )
-          .toArray()
-      : [];
+    // Sales Invoice OrderBooker → Product-OrderBooker; also try distributor bookers.
+    const bookerOidList = bookerIds.size ? oidList([...bookerIds]) : [];
+    const [customerBookers, distributorBookers] = await Promise.all([
+      bookerOidList.length
+        ? OrderBooker.collection
+            .find(
+              { _id: { $in: bookerOidList } },
+              { projection: { OrderBookerName: 1 } },
+            )
+            .toArray()
+        : [],
+      bookerOidList.length
+        ? DistributorOrderBooker.collection
+            .find(
+              { _id: { $in: bookerOidList } },
+              { projection: { OrderBookerName: 1 } },
+            )
+            .toArray()
+        : [],
+    ]);
 
     const toMap = (docs) => new Map(docs.map((doc) => [String(doc._id), doc]));
-    const invoiceByNumber = new Map(
-      salesInvoices.map((doc) => [text(doc.SalesInvoice), doc]),
-    );
+    const bookerById = new Map([
+      ...toMap(distributorBookers),
+      ...toMap(customerBookers),
+    ]);
+    const invoiceByNumber = new Map();
+    for (const doc of salesInvoices) {
+      const salesNo = text(doc.SalesInvoice);
+      const flowRef = text(doc.SalesFlowRef);
+      if (salesNo) invoiceByNumber.set(salesNo, doc);
+      if (flowRef) invoiceByNumber.set(flowRef, doc);
+    }
 
     return {
       customerById: toMap(customers),
       storeById: toMap([...stores, ...extraStores]),
       accountById: toMap(accounts),
-      bookerById: toMap(bookers),
+      bookerById,
       invoiceByNumber,
     };
   }

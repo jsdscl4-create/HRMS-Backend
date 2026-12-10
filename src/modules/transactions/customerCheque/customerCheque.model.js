@@ -48,6 +48,10 @@ const GroupedSchema = new Schema(
     },
     items: { type: [ChqItemSchema], default: [] },
     knockoffReversed: { type: Boolean, default: false },
+    /** Set when status → Received / Rejected */
+    RecOrRejectDate: { type: String, trim: true, default: "" },
+    /** Set when status → Deposit / Return To Customer */
+    DepositOrReturn: { type: String, trim: true, default: "" },
     Bank: {
       type: Schema.Types.ObjectId,
       ref: REFS.chartOfAccount,

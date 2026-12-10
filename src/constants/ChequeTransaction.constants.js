@@ -39,10 +39,13 @@ export const chequeTransactionSortFields = [
   "depositOrReturnDate",
   "amount",
   "customerName",
+  "orderBooker",
+  "salesFlowRef",
   "chqNumber",
   "status",
   "storeName",
   "bank",
+  "mainBank",
 ];
 
 export const chequeTransactionCollections = [

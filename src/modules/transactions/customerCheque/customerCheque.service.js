@@ -322,6 +322,8 @@ const ensureDocInvoiceNos = async (doc, session, chqFilter = null) => {
   doc.grouped = nextGrouped;
 };
 
+const todayIsoDate = () => new Date().toLocaleDateString("en-CA");
+
 const setStatusOnDoc = (doc, status, chqFilter, extra = {}) => {
   const targetChq = chqFilter ? String(chqFilter).trim() : null;
 
@@ -343,7 +345,7 @@ const setStatusOnDoc = (doc, status, chqFilter, extra = {}) => {
     if (targetChq && String(plain.chq || "").trim() !== targetChq) {
       return plain;
     }
-    return {
+    const next = {
       ...plain,
       status,
       knockoffReversed:
@@ -365,6 +367,13 @@ const setStatusOnDoc = (doc, status, chqFilter, extra = {}) => {
         };
       }),
     };
+    if (extra.RecOrRejectDate !== undefined) {
+      next.RecOrRejectDate = extra.RecOrRejectDate;
+    }
+    if (extra.DepositOrReturn !== undefined) {
+      next.DepositOrReturn = extra.DepositOrReturn;
+    }
+    return next;
   });
 
   if (!targetChq) {
@@ -605,9 +614,23 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
           }
           await reverseChequeKnockoff(doc, group.chq, session);
         }
+        const rollbackDate =
+          data.RealizeDate ||
+          data.RecOrRejectDate ||
+          doc.ChqDate ||
+          todayIsoDate();
         setStatusOnDoc(doc, status, chqFilter, {
           knockoffReversed: true,
           RealizeDate: data.RealizeDate || "",
+          ...(status === "Rejected"
+            ? { RecOrRejectDate: rollbackDate }
+            : {}),
+          ...(status === "Return To Customer"
+            ? {
+                RecOrRejectDate: rollbackDate,
+                DepositOrReturn: rollbackDate,
+              }
+            : {}),
         });
       } else if (status === "Clear") {
         if (!data.VoucherMainAccount || !data.Account) {
@@ -656,10 +679,27 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
             );
           }
         }
+        const statusDate =
+          data.RealizeDate ||
+          data.RecOrRejectDate ||
+          data.DepositOrReturn ||
+          doc.ChqDate ||
+          todayIsoDate();
         setStatusOnDoc(doc, status, chqFilter, {
           RealizeDate: data.RealizeDate,
-          ...(status === "Deposit"
-            ? { Bank: data.Bank || data.VoucherMainAccount || undefined }
+          ...(status === "Received" || status === "Rejected"
+            ? { RecOrRejectDate: statusDate }
+            : {}),
+          ...(status === "Deposit" || status === "Return To Customer"
+            ? {
+                DepositOrReturn: statusDate,
+                ...(status === "Deposit"
+                  ? {
+                      Bank:
+                        data.Bank || data.VoucherMainAccount || undefined,
+                    }
+                  : {}),
+              }
             : {}),
         });
       }
