@@ -67,6 +67,7 @@ export const loadUserAccess = async (userId) => {
       Roles: [],
       ChartOfAccounts: [],
       Store: [],
+      Vendor: [],
       City: null,
       permissionsAssigned: false,
       isSuperAdmin: false,
@@ -78,7 +79,7 @@ export const loadUserAccess = async (userId) => {
   const [user, role] = await Promise.all([
     UserModel.findById(userId)
       .select(
-        "userType selectRole isBoss isDistributor ChartOfAccounts Store City permissionsAssigned softDelete Roles",
+        "userType selectRole isBoss isDistributor ChartOfAccounts Store Vendor City permissionsAssigned softDelete Roles",
       )
       .lean(),
     Role.findOne({ userId }).select("permissions").lean(),
@@ -91,6 +92,7 @@ export const loadUserAccess = async (userId) => {
       Roles: [],
       ChartOfAccounts: [],
       Store: [],
+      Vendor: [],
       City: null,
       permissionsAssigned: false,
       isSuperAdmin: false,
@@ -162,6 +164,7 @@ export const loadUserAccess = async (userId) => {
     Roles: permissions,
     ChartOfAccounts: idsOf(user.ChartOfAccounts),
     Store: idsOf(user.Store),
+    Vendor: idsOf(user.Vendor),
     City: user.City ? String(user.City) : null,
     permissionsAssigned: Boolean(user.permissionsAssigned) || isSuperAdmin,
     isSuperAdmin,

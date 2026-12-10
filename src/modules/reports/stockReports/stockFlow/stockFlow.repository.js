@@ -1040,7 +1040,8 @@ export const StockFlowRepository = {
           },
         ]),
 
-      // Sales Return — New: SalesReturnData only + posted
+      // Sales Return — new docs write SalesData; legacy used SalesReturnData.
+      // DSF + Stock Flow both read this bucket via loadBuckets.
       agg(SalesInvoiceReturn, [
         {
           $match: {
@@ -1055,6 +1056,33 @@ export const StockFlowRepository = {
           $addFields: {
             _srd: ymd("$SalesInvoiceReturnDate"),
             _storeId: storeIdExpr,
+            _returnLines: {
+              $let: {
+                vars: {
+                  modern: {
+                    $cond: [
+                      { $isArray: "$SalesData" },
+                      "$SalesData",
+                      [],
+                    ],
+                  },
+                  legacy: {
+                    $cond: [
+                      { $isArray: "$SalesReturnData" },
+                      "$SalesReturnData",
+                      [],
+                    ],
+                  },
+                },
+                in: {
+                  $cond: [
+                    { $gt: [{ $size: "$$modern" }, 0] },
+                    "$$modern",
+                    "$$legacy",
+                  ],
+                },
+              },
+            },
           },
         },
         {
@@ -1063,14 +1091,22 @@ export const StockFlowRepository = {
             _storeId: { $ne: "" },
           },
         },
-        { $unwind: "$SalesReturnData" },
+        { $unwind: "$_returnLines" },
         {
           $addFields: {
-            _productId: productIdExpr("$SalesReturnData.product"),
-            _sretBox: salesReturnBoxExpr,
+            _productId: productIdExpr("$_returnLines.product"),
+            _sretBox: lineBoxExpr(
+              "$_returnLines.totalBox",
+              "$_returnLines.box",
+            ),
           },
         },
-        { $match: productIdOk },
+        {
+          $match: {
+            ...productIdOk,
+            _sretBox: { $gt: 0 },
+          },
+        },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
@@ -1297,9 +1333,9 @@ export const StockFlowRepository = {
         },
       ]),
 
-      // Internal Transfer IN — Internal transfers are saved only in
-      // InventoryTransferOut (no InventoryTransferIn doc), so count them at the
-      // destination: StoreTo + LocationTo, dated by TransferOutDate.
+      // Legacy Internal Transfer IN — only when includeInternalIn is true.
+      // New flow: Internal TO post auto-creates InventoryTransferIn; leave
+      // includeInternalIn false or Transfer In doubles (TI + TO@StoreTo).
       includeInternalIn
         ? agg(InventoryTransferOut, [
           {

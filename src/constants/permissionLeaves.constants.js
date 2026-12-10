@@ -1627,11 +1627,11 @@ export const permissionLeaves = [
     "label": "All Stock"
   },
   {
-    "id": "StockFlow",
+    "id": "StockFlowReport",
     "label": "Stock Flow Report"
   },
   {
-    "id": "DistributorStockFlow",
+    "id": "DistributorStockFlowReport",
     "label": "Distributor Stock Flow Report"
   },
   {
@@ -1819,6 +1819,10 @@ export const permissionLeaves = [
 export const permissionIdToLabel = Object.fromEntries(
   permissionLeaves.map((leaf) => [leaf.id, leaf.label]),
 );
+
+/** Legacy tree ids kept for roles saved before StockFlow / DistributorStockFlow rename. */
+permissionIdToLabel.StockFlow = "Stock Flow Report";
+permissionIdToLabel.DistributorStockFlow = "Distributor Stock Flow Report";
 
 export const permissionLabelSet = new Set(
   permissionLeaves.map((leaf) => leaf.label),
