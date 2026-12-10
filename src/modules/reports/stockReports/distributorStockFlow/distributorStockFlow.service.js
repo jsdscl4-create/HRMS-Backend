@@ -576,8 +576,9 @@ export const distributorStockFlowReportService = async (filters = {}) => {
     purchaseOpenTo,
     skipSales: true,
     skipDc: false,
-    // Internal Transfer has no InventoryTransferIn doc — count it at destination.
-    includeInternalIn: true,
+    // Internal TI is auto-created on TO post; Transfer In reads InventoryTransferIn.
+    // Counting Internal TO at StoreTo as well doubles Transfer In (e.g. 50 → 100).
+    includeInternalIn: false,
   });
 
   const byKey = new Map();

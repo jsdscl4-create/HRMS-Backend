@@ -20,16 +20,46 @@ import { StockAdjustment as StockAdjustmentModal } from "../../../transactions/s
 // few MB without changing any number the frontend computes. The group key keeps
 // product, type, date and the store/location fields so client-side store
 // filtering (StoreTo/StoreFrom) and date-ordered processing still work.
+const dumpId = (value) => String(value?._id ?? value ?? "").trim();
+
+/** Query Store=id,id → Set of hex strings (ObjectId rows must compare as strings). */
+const storeIdSet = (Store) =>
+  new Set(
+    String(Store || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+
+const matchesStoreFilter = (item, storeSet) => {
+  if (!storeSet?.size) return true;
+  return (
+    storeSet.has(dumpId(item?.Store)) ||
+    storeSet.has(dumpId(item?.StoreTo)) ||
+    storeSet.has(dumpId(item?.StoreFrom))
+  );
+};
+
+const matchesLocationFilter = (item, Location) => {
+  const loc = dumpId(Location);
+  if (!loc) return true;
+  return (
+    dumpId(item?.Location) === loc ||
+    dumpId(item?.LocationTo) === loc ||
+    dumpId(item?.LocationFrom) === loc
+  );
+};
+
 const collapseRows = (rows) => {
     const map = new Map();
     for (const row of rows) {
         const key = [
-            row?.product || row?.productFrom || row?.productTo || "",
+            dumpId(row?.product || row?.productFrom || row?.productTo),
             row?.type || "",
             row?.date || "",
-            row?.Store || "",
-            row?.StoreTo || "",
-            row?.StoreFrom || "",
+            dumpId(row?.Store),
+            dumpId(row?.StoreTo),
+            dumpId(row?.StoreFrom),
             row?.Condition || "",
             row?.PostStatus ?? "",
         ].join("|");
@@ -54,7 +84,7 @@ export const getSalesInvoiceByDate = async (req, res) => {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
 console.log(startDate, endDate);
 
-        const StoreArray = [...(Store?.split(",") || [])];
+        const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
             DateStart: { $lte: startDate },
             DateEnd: { $gte: startDate }
@@ -1034,7 +1064,7 @@ console.log(startDate, endDate);
             },
         ], { allowDiskUse: true });
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData
+        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
 
 
         if (status == "Post") {
@@ -1070,16 +1100,8 @@ console.log(startDate, endDate);
                             ? item?.product == product
                             || item?.productTo === product ||
                             item?.productTo === product : true;
-                        const locationMatch = Location
-                            ? item?.LocationTo === Location ||
-                            item?.LocationFrom === Location ||
-                            item?.Location === Location
-                            : true;
-
-                        const storeMatch = !Store ||
-                            StoreArray.includes(item?.StoreTo) ||
-                            StoreArray.includes(item?.StoreFrom) ||
-                            StoreArray.includes(item?.Store);
+                        const locationMatch = matchesLocationFilter(item, Location);
+                        const storeMatch = matchesStoreFilter(item, storeSet);
                         return productMatch && locationMatch && storeMatch;
                     });
 
@@ -1127,16 +1149,8 @@ console.log(startDate, endDate);
             else if (damage == "Fresh") {
                 if (Location || Store) {
                     const data = falsemarge.filter((item) => {
-                        const locationMatch = Location
-                            ? item?.LocationTo === Location ||
-                            item?.LocationFrom === Location ||
-                            item?.Location === Location
-                            : true;
-
-                        const storeMatch = !Store ||
-                            StoreArray.includes(item?.StoreTo) ||
-                            StoreArray.includes(item?.StoreFrom) ||
-                            StoreArray.includes(item?.Store);
+                        const locationMatch = matchesLocationFilter(item, Location);
+                        const storeMatch = matchesStoreFilter(item, storeSet);
                         return locationMatch && storeMatch;
                     });
 
@@ -1157,16 +1171,8 @@ console.log(startDate, endDate);
             const bothdata = mergedStockReplacementData.concat(YearOpening).concat(mergedDataPurchase).concat(mergedDataSale).concat(mergedPurchaseReturnData).concat(TotalPurchaseReturnBefore).concat(mergedDataPurchaseBefore).concat(TotalSalesDataBefore).concat(mergedInventoryOutData).concat(mergedInventoryOutDataBefore).concat(mergedInventoryinDataBefore).concat(mergedInventoryInData).concat(mergedDataReturn).concat(TotalSalesReturnDataBefore).concat(TotalDcDataBefore).concat(mergedDCData).concat(mergedStockAdjustmentData).concat(mergedStockAdjustmentBefore)
             if (Location || Store) {
                 const data = bothdata.filter((item) => {
-                    const locationMatch = Location
-                        ? item?.LocationTo === Location ||
-                        item?.LocationFrom === Location ||
-                        item?.Location === Location
-                        : true;
-
-                    const storeMatch = !Store ||
-                        StoreArray.includes(item?.StoreTo) ||
-                        StoreArray.includes(item?.StoreFrom) ||
-                        StoreArray.includes(item?.Store);
+                    const locationMatch = matchesLocationFilter(item, Location);
+                    const storeMatch = matchesStoreFilter(item, storeSet);
                     return locationMatch && storeMatch;
                 });
 
@@ -1190,7 +1196,7 @@ export const getSalesInvoiceByDateByProduct = async (req, res) => {
     try {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
         console.log(product)
-        const StoreArray = [...(Store?.split(",") || [])];
+        const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
             DateStart: { $lte: startDate },
             DateEnd: { $gte: startDate }
@@ -2105,7 +2111,7 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
             },
         ], { allowDiskUse: true });
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData
+        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
 
 
         if (status == "Post") {
@@ -2142,16 +2148,8 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
                             ? item?.product == product
                             || item?.productTo === product ||
                             item?.productTo === product : true;
-                        const locationMatch = Location
-                            ? item?.LocationTo === Location ||
-                            item?.LocationFrom === Location ||
-                            item?.Location === Location
-                            : true;
-
-                        const storeMatch = !Store ||
-                            StoreArray.includes(item?.StoreTo) ||
-                            StoreArray.includes(item?.StoreFrom) ||
-                            StoreArray.includes(item?.Store);
+                        const locationMatch = matchesLocationFilter(item, Location);
+                        const storeMatch = matchesStoreFilter(item, storeSet);
                         return productMatch && locationMatch && storeMatch;
                     });
 
@@ -2197,14 +2195,8 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
             else if (damage == "Fresh") {
                 if (Location || Store) {
                     const data = falsemarge.filter((item) => {
-                        const locationMatch = Location
-                            ? item?.LocationTo === Location || item?.LocationFrom === Location || item?.Location === Location
-                            : true;
-
-                        const storeMatch = !Store ||
-                            StoreArray.includes(item?.StoreTo) ||
-                            StoreArray.includes(item?.StoreFrom) ||
-                            StoreArray.includes(item?.Store);
+                        const locationMatch = matchesLocationFilter(item, Location);
+                        const storeMatch = matchesStoreFilter(item, storeSet);
                         return locationMatch && storeMatch;
                     });
 
@@ -2230,16 +2222,8 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
                         ? item?.product == product
                         || item?.productTo === product ||
                         item?.productTo === product : true;
-                    const locationMatch = Location
-                        ? item?.LocationTo === Location ||
-                        item?.LocationFrom === Location ||
-                        item?.Location === Location
-                        : true;
-
-                    const storeMatch = !Store ||
-                        StoreArray.includes(item?.StoreTo) ||
-                        StoreArray.includes(item?.StoreFrom) ||
-                        StoreArray.includes(item?.Store);
+                    const locationMatch = matchesLocationFilter(item, Location);
+                    const storeMatch = matchesStoreFilter(item, storeSet);
                     return productMatch && locationMatch && storeMatch;
                 });
 
@@ -2263,7 +2247,7 @@ export const getSalesInvoiceByDateFrYearEnd = async (req, res) => {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
 console.log(startDate, endDate);
 
-        
+        const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
             DateStart: { $lte: startDate },
             DateEnd: { $gte: startDate }
@@ -3286,7 +3270,7 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
         ], { allowDiskUse: true });
 
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData
+        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
 
 
            if (status == "Post") {
@@ -3315,17 +3299,14 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
                 res.json(Damagedata)
             }
             else if (damage == "Fresh") {
-                if (product || Location) {  // Store hataya
+                if (product || Location || Store) {
                     const data = truemarge.filter((item) => {
                         const productMatch = product
                             ? item?.product == product || item?.productTo === product
                             : true;
-                        
-                        const locationMatch = Location
-                            ? item?.LocationTo === Location || item?.LocationFrom === Location || item?.Location === Location
-                            : true;
-
-                        return productMatch && locationMatch;
+                        const locationMatch = matchesLocationFilter(item, Location);
+                        const storeMatch = matchesStoreFilter(item, storeSet);
+                        return productMatch && locationMatch && storeMatch;
                     });
                     res.json(data);
                 }
@@ -3364,16 +3345,8 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
             else if (damage == "Fresh") {
                 if (Location || Store) {
                     const data = falsemarge.filter((item) => {
-                        const locationMatch = Location
-                            ? item?.LocationTo === Location ||
-                            item?.LocationFrom === Location ||
-                            item?.Location === Location
-                            : true;
-
-                        const storeMatch = !Store ||
-                            StoreArray.includes(item?.StoreTo) ||
-                            StoreArray.includes(item?.StoreFrom) ||
-                            StoreArray.includes(item?.Store);
+                        const locationMatch = matchesLocationFilter(item, Location);
+                        const storeMatch = matchesStoreFilter(item, storeSet);
                         return locationMatch && storeMatch;
                     });
 
@@ -3394,16 +3367,8 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
             const bothdata = mergedStockReplacementData.concat(YearOpening).concat(mergedDataPurchase).concat(mergedDataSale).concat(mergedPurchaseReturnData).concat(TotalPurchaseReturnBefore).concat(mergedDataPurchaseBefore).concat(TotalSalesDataBefore).concat(mergedInventoryOutData).concat(mergedInventoryOutDataBefore).concat(mergedInventoryinDataBefore).concat(mergedInventoryInData).concat(mergedDataReturn).concat(TotalSalesReturnDataBefore).concat(TotalDcDataBefore).concat(mergedDCData)
             if (Location || Store) {
                 const data = bothdata.filter((item) => {
-                    const locationMatch = Location
-                        ? item?.LocationTo === Location ||
-                        item?.LocationFrom === Location ||
-                        item?.Location === Location
-                        : true;
-
-                    const storeMatch = !Store ||
-                        StoreArray.includes(item?.StoreTo) ||
-                        StoreArray.includes(item?.StoreFrom) ||
-                        StoreArray.includes(item?.Store);
+                    const locationMatch = matchesLocationFilter(item, Location);
+                    const storeMatch = matchesStoreFilter(item, storeSet);
                     return locationMatch && storeMatch;
                 });
 

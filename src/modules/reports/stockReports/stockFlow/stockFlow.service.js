@@ -94,7 +94,6 @@ export const stockFlowReportService = async (filters) => {
     locationId = "",
     damage = "Fresh",
   } = filters || {};
-  console.log("locationId44444---->", locationId)
   const locationKey = String(locationId || "").trim();
   const hasLocation = Boolean(locationKey);
   let storeIds = requestedStoreIds;

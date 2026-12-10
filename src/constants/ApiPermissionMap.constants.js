@@ -334,6 +334,28 @@ export const apiPermissionMap = [
     "Edit Bad Debt Opening",
   ]),
 
+  // Shared voucher fetch used by Sales / Purchase / Returns / Distributor invoice details.
+  // Longer prefix than /api/purchase-invoice so View Sales (etc.) is enough — not Purchase-only.
+  entry(
+    "/api/purchase-invoice/voucher",
+    [
+      "List Purchase",
+      "View Purchase",
+      "List PurchaseReturn",
+      "View PurchaseReturn",
+      "List Sales",
+      "View Sales",
+      "List SalesReturn",
+      "View SalesReturn",
+      "Distributor Invoice List",
+      "View Distributor Invoice",
+      "List Distributor Sales Return",
+      "View Distributor Sales Return",
+      "List Journal Voucher",
+      "View Journal Voucher",
+    ],
+    ["GET"],
+  ),
   // Transaction / distributor docs — gate GET + writes
   entry(
     "/api/purchase-invoice",
@@ -988,9 +1010,27 @@ export const apiPermissionMap = [
   entry("/api/distributor/attandance", ["Booker Attendance"], null),
 
   entry("/api/reports/stock-reports/all-stock", ["All Stock"], null),
+  // Dedicated prefixes — do NOT share via catch-all /api/reports.
+  // Otherwise "Distributor Stock Flow Report" alone unlocks Stock Flow API.
+  entry(
+    "/api/reports/stock-reports/stock-flow",
+    ["Stock Flow Report"],
+    null,
+  ),
   entry(
     "/api/reports/stock-reports/distributor-stock-flow",
     ["Distributor Stock Flow Report"],
+    null,
+  ),
+  entry("/api/reports/stock-reports/store-ledger", ["Store Ledger"], null),
+  entry(
+    "/api/reports/stock-reports/inventory-valuation-summary",
+    ["Inventory Valuation Summary"],
+    null,
+  ),
+  entry(
+    "/api/reports/stock-reports/inventory-valuation",
+    ["Inventory Valuation"],
     null,
   ),
   entry("/api/total-product", ["All Stock"], null),
@@ -999,8 +1039,6 @@ export const apiPermissionMap = [
     "/api/reports",
     [
       "All Stock",
-      "Stock Flow Report",
-      "Distributor Stock Flow Report",
       "Inventory Valuation",
       "Inventory Valuation Summary",
       "Invoice Aging",
