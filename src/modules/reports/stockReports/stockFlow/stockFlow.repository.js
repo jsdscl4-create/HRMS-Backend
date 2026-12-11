@@ -100,8 +100,35 @@ const lineBoxExpr = (totalBoxPath, boxPath) => ({
   },
 });
 
-/** Match NewStockFlowReportController: prefer totalBox, else box (no product $lookup). */
-const rcBoxExpr = lineBoxExpr("$RcData.totalBox", "$RcData.box");
+/**
+ * RC lines store ctn + loose box (often no totalBox). Convert like calcTotalBoxes:
+ * totalBox if set, else (ctn|carton) × BoxinCarton + box.
+ */
+const rcBoxesFromLineExpr = (boxInCartonPath) => ({
+  $let: {
+    vars: {
+      tb: toDouble("$RcData.totalBox"),
+      ctn: toDouble({
+        $ifNull: ["$RcData.ctn", { $ifNull: ["$RcData.carton", 0] }],
+      }),
+      box: toDouble("$RcData.box"),
+      bic: {
+        $let: {
+          vars: { raw: toDouble(boxInCartonPath) },
+          in: { $cond: [{ $gt: ["$$raw", 0] }, "$$raw", 1] },
+        },
+      },
+    },
+    in: {
+      $cond: [
+        { $gt: [{ $abs: "$$tb" }, 0] },
+        "$$tb",
+        { $add: [{ $multiply: ["$$ctn", "$$bic"] }, "$$box"] },
+      ],
+    },
+  },
+});
+
 const purchaseBoxExpr = lineBoxExpr(
   "$PurchaseData.totalBox",
   "$PurchaseData.box",
@@ -872,10 +899,32 @@ export const StockFlowRepository = {
             _productId: productIdExpr({
               $ifNull: ["$RcData.product", "$RcData.productId"],
             }),
-            _rcBox: rcBoxExpr,
           },
         },
         { $match: productIdOk },
+        {
+          $lookup: {
+            from: Sku.collection.collectionName,
+            let: { pidStr: "$_productId" },
+            pipeline: [
+              {
+                $match: {
+                  $expr: { $eq: [{ $toString: "$_id" }, "$$pidStr"] },
+                },
+              },
+              { $project: { _id: 0, BoxinCarton: 1 } },
+              { $limit: 1 },
+            ],
+            as: "_skuPack",
+          },
+        },
+        {
+          $addFields: {
+            _rcBox: rcBoxesFromLineExpr({
+              $ifNull: [{ $arrayElemAt: ["$_skuPack.BoxinCarton", 0] }, 0],
+            }),
+          },
+        },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
