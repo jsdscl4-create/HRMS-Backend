@@ -26,10 +26,14 @@ const sameId = (a, b) => {
 
 /**
  * Before-row store gate (old popup isAllowed).
- * Opening (`opneingQty`) always allowed when store filter is on.
+ * Opening / adjustment before rows match on Store (ObjectId-safe via sameId).
  */
 const isBeforeAllowed = (item, selectedStoreId) => {
   if (!selectedStoreId) return true;
+
+  if (has(item, "opneingQty")) {
+    return sameId(item.Store, selectedStoreId);
+  }
 
   if (
     has(item, "totalSaleBoxBefore") ||
@@ -38,7 +42,9 @@ const isBeforeAllowed = (item, selectedStoreId) => {
     has(item, "totalBoxesToReplacementBefore") ||
     has(item, "totalPurchaseReturnBoxBefore") ||
     has(item, "totalRCBoxBefore") ||
-    has(item, "totalDCBoxBefore")
+    has(item, "totalDCBoxBefore") ||
+    has(item, "totalAdjustmentLessBoxBefore") ||
+    has(item, "totalAdjustmentAddBoxBefore")
   ) {
     return sameId(item.Store, selectedStoreId);
   }

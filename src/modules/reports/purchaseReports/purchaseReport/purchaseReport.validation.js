@@ -75,6 +75,7 @@ export const purchaseReportSchema = z
         path: ["endDate"],
       });
     }
+    // Location required so multi-location stores (e.g. PCL) can be scoped.
     if (!value.location) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -98,7 +99,7 @@ export const purchaseReportSchema = z
       endDate,
       vendor: value.vendor ?? "",
       store: value.store,
-      location: value.location,
+      location: value.location ?? "",
       postStatus: value.postStatus ?? "",
       type: value.type ?? "",
       summary: value.summary || "detail",
