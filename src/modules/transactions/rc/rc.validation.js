@@ -17,6 +17,7 @@ const rcLineSchema = z
     productId: objectId("Product"),
     ctn: qty("Ctn"),
     box: qty("Box"),
+    totalBox: qty("TotalBox").optional(),
   })
   .strict()
   .superRefine((row, ctx) => {

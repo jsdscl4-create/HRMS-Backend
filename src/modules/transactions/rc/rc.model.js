@@ -10,6 +10,8 @@ const rcItemSchema = new mongoose.Schema(
     },
     ctn: { type: Number, default: 0 },
     box: { type: Number, default: 0 },
+    /** Persisted (ctn × BoxinCarton) + box for reports that sum totalBox. */
+    totalBox: { type: Number, default: 0 },
   },
   { _id: false },
 );

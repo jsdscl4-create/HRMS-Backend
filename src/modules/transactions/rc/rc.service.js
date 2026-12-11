@@ -48,6 +48,20 @@ const normalizeRcLine = (row) => {
   return { productId, product: productId, ctn, carton: ctn, box, totalBox };
 };
 
+/** Persist totalBox = (ctn × BoxinCarton) + box so Stock Flow / dumps can sum it. */
+const withPersistedTotalBoxes = (rows, productMap) =>
+  (Array.isArray(rows) ? rows : []).map((row) => {
+    const line = normalizeRcLine(row);
+    const product = productMap.get(String(line.productId));
+    const { totalBoxes } = calcTotalBoxes(line, product);
+    return {
+      productId: line.productId,
+      ctn: line.ctn,
+      box: line.box,
+      totalBox: totalBoxes,
+    };
+  });
+
 const lineProduct = (row, productMap) => {
   const line = normalizeRcLine(row);
   const product = productMap.get(String(line.productId));
@@ -163,10 +177,11 @@ export const createRcService = async (data, userId) => {
       const RcCode = getNextCode(lastCode);
       const PostStatus = toBoolStatus(data.PostStatus);
 
+      const RcData = withPersistedTotalBoxes(data.RcData, productMap);
       created = await rcRepository.create(
         {
           RcCode,
-          RcData: data.RcData,
+          RcData,
           Vendor: data.Vendor,
           Store: data.Store,
           Location: data.Location,
@@ -179,7 +194,7 @@ export const createRcService = async (data, userId) => {
       );
 
       await applyRcStock(
-        data.RcData,
+        RcData,
         data.Store,
         data.Location,
         productMap,
@@ -216,8 +231,8 @@ export const updateRcService = async (data, userId) => {
     await assertSalesFlowRefUnique(fields.SalesFlowRef, { excludeId: rcId });
   }
 
-  const newRows = fields.RcData;
-  const productMap = await loadProductMap(newRows);
+  const productMap = await loadProductMap(fields.RcData);
+  const newRows = withPersistedTotalBoxes(fields.RcData, productMap);
 
   const session = await mongoose.startSession();
   try {

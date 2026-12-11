@@ -5,6 +5,7 @@ import { money } from "../../../../utils/number.js";
 import {
   StoreWiseClientLedgerRepository,
   dayBefore,
+  sameStoreId,
   textOf,
   toMatchIds,
 } from "./storeWiseClientLedger.repository.js";
@@ -20,6 +21,8 @@ const asNum = (value) => {
 
 const clientCodeOf = (client) =>
   textOf(client?.SalesFlowRef) || textOf(client?.code);
+
+const clientIdOf = (value) => textOf(value?._id ?? value);
 
 export const storeWiseClientLedgerService = async (body = {}) => {
   const {
@@ -39,9 +42,8 @@ export const storeWiseClientLedgerService = async (body = {}) => {
 
   await repo.ensureIndexes();
 
-  const [store, customers, openingDoc] = await Promise.all([
+  const [store, openingDoc] = await Promise.all([
     repo.findStore(storeId),
-    repo.findCustomersByStore(storeId),
     repo.findOpeningForStart(startDate),
   ]);
 
@@ -51,6 +53,9 @@ export const storeWiseClientLedgerService = async (body = {}) => {
       labels.storeWiseClientLedgerStoreNotFound,
     );
   }
+
+  // Opening first so store-tagged ClientData lines seed the party list.
+  const customers = await repo.findCustomersByStore(storeId, openingDoc);
 
   const clients = new Map(
     customers.map((item) => [String(item._id), item]),
@@ -85,8 +90,8 @@ export const storeWiseClientLedgerService = async (body = {}) => {
   const openingByClient = new Map();
 
   const addOpening = (client, debit, credit) => {
-    const id = String(client || "");
-    if (!clients.has(id)) return;
+    const id = clientIdOf(client);
+    if (!id || !clients.has(id)) return;
     const current = openingByClient.get(id) || { debit: 0, credit: 0 };
     current.debit = money(current.debit + asNum(debit));
     current.credit = money(current.credit + asNum(credit));
@@ -99,10 +104,11 @@ export const storeWiseClientLedgerService = async (body = {}) => {
 
   let rows = [];
 
-  // Seed year-book openings once (both views).
-  (openingDoc?.ClientData || []).forEach((item) =>
-    addOpening(item.Client, item.Debit, item.Credit),
-  );
+  // Only opening lines tagged with this store (ClientData.store).
+  (openingDoc?.ClientData || []).forEach((item) => {
+    if (!sameStoreId(item?.store, storeId)) return;
+    addOpening(item.Client, item.Debit, item.Credit);
+  });
 
   if (view === "Summary") {
     // Parallel narrow scans: before-period → opening fold, period → debit/credit.
