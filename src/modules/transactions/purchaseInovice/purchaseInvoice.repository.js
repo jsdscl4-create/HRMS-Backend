@@ -18,7 +18,7 @@ const withDetails = (query) =>
       "PurchaseData.product",
       "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
     )
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class PurchaseInvoiceRepository {
   async create(data, userId, session) {
@@ -110,7 +110,7 @@ export class PurchaseInvoiceRepository {
         select: "code StoreName Location",
         populate: { path: "Location", select: "code LocationName" },
       })
-      .populate("createdBy", "firstname")
+      .populate("createdBy", "firstname lastname username")
       .lean();
   }
 

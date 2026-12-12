@@ -40,7 +40,7 @@ export class RcRepository {
         "RcData.productId",
         "code ProductName mastercode TPPurchase OpeningRate BoxinCarton PcsinBox PurchaseDiscountPer SaleTaxPercent RetailPrice",
       )
-      .populate("createBy", "firstname");
+      .populate("createBy", "firstname lastname username");
   }
 
   async findDetailedById(_id) {
@@ -75,7 +75,7 @@ export class RcRepository {
       .populate("Vendor", "code VendorName")
       .populate("Store", "code StoreName")
       .populate("Location", "code LocationName")
-      .populate("createBy", "firstname")
+      .populate("createBy", "firstname lastname username")
       .sort({ createdAt: -1 });
   }
 

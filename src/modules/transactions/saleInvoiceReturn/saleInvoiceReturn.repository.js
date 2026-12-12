@@ -23,7 +23,7 @@ const withDetails = (query) =>
     .populate("Location", "code LocationName")
     .populate("SalesData.product", PRODUCT_POPULATE)
     .populate("SalesReturnData.product", PRODUCT_POPULATE)
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 /** Legacy rows use SalesReturnData; API/UI expect SalesData. */
 const normalizeSalesLines = (docs) => {

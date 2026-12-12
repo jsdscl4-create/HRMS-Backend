@@ -63,7 +63,7 @@ const withDetails = (query) =>
       "code ProductCode ProductName OpeningRate RetailPrice",
     )
     .populate("InvoiceData.Store", "code StoreName")
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class DistributorSaleInvoiceRepository {
   async findDistributorById(_id) {
@@ -162,7 +162,7 @@ export class DistributorSaleInvoiceRepository {
         "DistrbutorSystemCode DistrbutorName City CreditLimit CreditDays PriceList",
       )
       .populate("Store", "code StoreName")
-      .populate("createdBy", "firstname")
+      .populate("createdBy", "firstname lastname username")
       .sort({ createdAt: -1 });
   }
 

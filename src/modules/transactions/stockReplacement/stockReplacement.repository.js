@@ -18,7 +18,7 @@ const withDetails = (query) =>
     .populate("Customer", "code CutomerName")
     .populate("ReplacementData.productFrom", productSelect)
     .populate("ReplacementData.productTo", productSelect)
-    .populate("createdBy", "firstname")
+    .populate("createdBy", "firstname lastname username")
     .populate("updatedBy", "firstname");
 
 export class StockReplacementRepository {

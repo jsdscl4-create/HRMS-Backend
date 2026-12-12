@@ -14,7 +14,7 @@ const withDetails = (query) =>
       "AdjustmentData.product",
       "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
     )
-    .populate("createdBy", "firstname")
+    .populate("createdBy", "firstname lastname username")
     .populate("updatedBy", "firstname");
 
 export class StockAdjustmentRepository {

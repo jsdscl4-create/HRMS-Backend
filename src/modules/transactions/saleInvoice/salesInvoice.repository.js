@@ -20,7 +20,7 @@ const withDetails = (query) =>
       "SalesData.product",
       "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
     )
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class SalesInvoiceRepository {
   async create(data, userId, session) {
@@ -136,7 +136,7 @@ export class SalesInvoiceRepository {
       .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
       .populate("Store", "code StoreName")
       .populate("Location", "code LocationName")
-      .populate("createdBy", "firstname")
+      .populate("createdBy", "firstname lastname username")
       .sort({ createdAt: -1 });
   }
 

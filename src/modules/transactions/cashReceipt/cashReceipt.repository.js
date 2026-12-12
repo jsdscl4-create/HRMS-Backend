@@ -17,7 +17,7 @@ const withDetails = (query) =>
       select: "code StoreName Location",
       populate: { path: "Location", select: "code LocationName" },
     })
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class CashReceiptRepository {
   async create(data, session) {
@@ -86,7 +86,7 @@ export class CashReceiptRepository {
     return Voucher.find(this.listFilter(search))
       .select("-VoucharData")
       .populate("VoucherMainAccount", accountSelect)
-      .populate("createdBy", "firstname")
+      .populate("createdBy", "firstname lastname username")
       .sort({ createdAt: -1 });
   }
 
