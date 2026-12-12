@@ -12,7 +12,7 @@ const withDetails = (query) =>
     .populate("Voucher", "VoucherNumber VoucherType VoucherDate status")
     .populate("grouped.Voucher", "VoucherNumber VoucherType VoucherDate status")
     .populate("grouped.Bank", "AccountCode AccountName")
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class CustomerChequeRepository {
   /**

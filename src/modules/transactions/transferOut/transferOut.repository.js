@@ -20,7 +20,7 @@ const withDetails = (query) =>
       "TransferData.product",
       "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
     )
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class TransferOutRepository {
   async create(data, userId, session) {

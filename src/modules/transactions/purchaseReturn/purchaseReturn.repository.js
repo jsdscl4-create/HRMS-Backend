@@ -21,7 +21,7 @@ const withDetails = (query) =>
       "PurchaseReturnData.product",
       "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate SaleTaxPercent SaleTaxBy RetailPrice",
     )
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class PurchaseReturnRepository {
   async create(data, userId, session) {
@@ -187,7 +187,7 @@ export class PurchaseReturnRepository {
     return await Voucher.findOne({ VoucherNumber })
       .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
       .populate("VoucharData.store", "code StoreName")
-      .populate("createdBy", "firstname")
+      .populate("createdBy", "firstname lastname username")
       .lean();
   }
 }

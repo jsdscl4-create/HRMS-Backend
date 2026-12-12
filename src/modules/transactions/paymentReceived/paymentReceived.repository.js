@@ -10,7 +10,7 @@ const withDetails = (query) =>
     .populate("ReciptData.Client", "code CutomerName")
     .populate("ReciptData.store", "code StoreName")
     .populate("Voucher", "VoucherNumber VoucherType VoucherDate status")
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class PaymentReceivedRepository {
   async create(data, session) {

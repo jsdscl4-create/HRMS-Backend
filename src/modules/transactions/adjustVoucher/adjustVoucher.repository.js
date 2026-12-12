@@ -14,7 +14,7 @@ const withVoucherDetails = (query) =>
     .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
     .populate("VoucharData.Client", "code CutomerName")
     .populate("VoucharData.store", "code StoreName")
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class AdjustVoucherRepository {
   async findUserCloseMonths(userId) {

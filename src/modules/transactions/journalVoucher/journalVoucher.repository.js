@@ -15,7 +15,7 @@ const withDetails = (query) =>
     .populate("VoucharData.Distrbutor", distributorSelect)
     .populate("VoucharData.vendor", vendorSelect)
     .populate("VoucharData.store", storeSelect)
-    .populate("createdBy", "firstname");
+    .populate("createdBy", "firstname lastname username");
 
 export class JournalVoucherRepository {
   async create(data, session) {

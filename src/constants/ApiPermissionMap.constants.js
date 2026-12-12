@@ -356,49 +356,117 @@ export const apiPermissionMap = [
     ],
     ["GET"],
   ),
-  // Transaction / distributor docs — gate GET + writes
+  // Transaction docs — action-specific (Add/Edit must NOT authorize Post/UnPost)
   entry(
-    "/api/purchase-invoice",
-    [
-      "List Purchase",
-      "Add Purchase",
-      "Edit Purchase",
-      "Delete Purchase",
-      "View Purchase",
-      "Post Purchase",
-      "UnPost Purchase",
-      "Add Purchase Bulk",
-    ],
-    null,
+    "/api/purchase-invoice/create",
+    ["Add Purchase", "Add Purchase Bulk"],
+    ["POST"],
+  ),
+  entry("/api/purchase-invoice/update", ["Edit Purchase"], ["PATCH"]),
+  entry("/api/purchase-invoice/post", ["Post Purchase"], ["PATCH"]),
+  entry("/api/purchase-invoice/unpost", ["UnPost Purchase"], ["PATCH"]),
+  entry(
+    "/api/purchase-invoice/list",
+    ["List Purchase", "View Purchase"],
+    ["GET"],
   ),
   entry(
-    "/api/purchase-return",
-    [
-      "List PurchaseReturn",
-      "Add PurchaseReturn",
-      "Edit PurchaseReturn",
-      "Delete PurchaseReturn",
-      "View PurchaseReturn",
-      "Post PurchaseReturn",
-      "UnPost PurchaseReturn",
-      "Add PurchaseReturn Bulk",
-    ],
-    null,
+    "/api/purchase-invoice/",
+    ["List Purchase", "View Purchase"],
+    ["GET"],
   ),
   entry(
-    "/api/sales-invoice",
-    withRealize(
-      "List Sales",
-      "Add Sales",
-      "Edit Sales",
-      "Delete Sales",
-      "View Sales",
-      "Post Sales",
-      "UnPost Sales",
-      "Add Sales Bulk",
-      "Add Remarks",
-    ),
-    null,
+    "/api/purchase-return/create",
+    ["Add PurchaseReturn", "Add PurchaseReturn Bulk"],
+    ["POST"],
+  ),
+  entry(
+    "/api/purchase-return/bulk-create",
+    ["Add PurchaseReturn Bulk", "Add PurchaseReturn"],
+    ["POST"],
+  ),
+  entry(
+    "/api/purchase-return/post",
+    ["Post PurchaseReturn"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/purchase-return/bulk-post",
+    ["Post PurchaseReturn"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/purchase-return/unpost",
+    ["UnPost PurchaseReturn"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/purchase-return/bulk-unpost",
+    ["UnPost PurchaseReturn"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/purchase-return/delete",
+    ["Delete PurchaseReturn"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/purchase-return/list",
+    ["List PurchaseReturn", "View PurchaseReturn"],
+    ["GET"],
+  ),
+  entry(
+    "/api/purchase-return/",
+    ["List PurchaseReturn", "View PurchaseReturn"],
+    ["GET"],
+  ),
+  entry(
+    "/api/sales-invoice/create",
+    withRealize("Add Sales", "Add Sales Bulk"),
+    ["POST"],
+  ),
+  entry(
+    "/api/sales-invoice/bulk-create",
+    withRealize("Add Sales Bulk", "Add Sales"),
+    ["POST"],
+  ),
+  entry("/api/sales-invoice/update", withRealize("Edit Sales"), ["PATCH"]),
+  entry("/api/sales-invoice/post", ["Post Sales"], ["PATCH"]),
+  entry("/api/sales-invoice/bulk-post", ["Post Sales"], ["PATCH"]),
+  entry("/api/sales-invoice/unpost", ["UnPost Sales"], ["PATCH"]),
+  entry("/api/sales-invoice/bulk-unpost", ["UnPost Sales"], ["PATCH"]),
+  entry("/api/sales-invoice/remarks", withRealize("Add Remarks", "Edit Sales"), [
+    "PATCH",
+  ]),
+  entry(
+    "/api/sales-invoice/list",
+    withRealize("List Sales", "View Sales"),
+    ["GET"],
+  ),
+  entry(
+    "/api/sales-invoice/options",
+    withRealize("List Sales", "View Sales", "Add Sales", "Edit Sales"),
+    ["GET"],
+  ),
+  entry(
+    "/api/sales-invoice/by-ids",
+    withRealize("List Sales", "View Sales"),
+    ["POST"],
+  ),
+  entry(
+    "/api/sales-invoice/remaining-by-refs",
+    withRealize("List Sales", "View Sales"),
+    ["POST"],
+  ),
+  entry(
+    "/api/sales-invoice/open-by-client",
+    withRealize("List Sales", "View Sales"),
+    ["GET"],
+  ),
+  entry(
+    "/api/sales-invoice/",
+    withRealize("List Sales", "View Sales"),
+    ["GET"],
   ),
   entry(
     "/api/sales-invoice-return/create",
@@ -456,57 +524,147 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry(
-    "/api/transfer-out",
-    [
-      "List TransferOut",
-      "Add TransferOut",
-      "Edit TransferOut",
-      "Delete TransferOut",
-      "View TransferOut",
-      "Post TransferOut",
-      "UnPost TransferOut",
-      "Add TransferOut Bulk",
-    ],
-    null,
+    "/api/transfer-out/create",
+    ["Add TransferOut", "Add TransferOut Bulk"],
+    ["POST"],
   ),
   entry(
-    "/api/transfer-in",
-    [
-      "List TransferIn",
-      "Edit TransferIn",
-      "Delete TransferIn",
-      "View TransferIn",
-      "Received Transfer In",
-      "Add TransferIn Bulk",
-    ],
-    null,
+    "/api/transfer-out/bulk-create",
+    ["Add TransferOut Bulk", "Add TransferOut"],
+    ["POST"],
+  ),
+  entry("/api/transfer-out/update", ["Edit TransferOut"], ["PATCH"]),
+  entry("/api/transfer-out/delete", ["Delete TransferOut"], ["PATCH"]),
+  entry("/api/transfer-out/post", ["Post TransferOut"], ["PATCH"]),
+  entry("/api/transfer-out/bulk-post", ["Post TransferOut"], ["PATCH"]),
+  entry("/api/transfer-out/unpost", ["UnPost TransferOut"], ["PATCH"]),
+  entry("/api/transfer-out/bulk-unpost", ["UnPost TransferOut"], ["PATCH"]),
+  entry(
+    "/api/transfer-out/list",
+    ["List TransferOut", "View TransferOut"],
+    ["GET"],
   ),
   entry(
-    "/api/stock-replacement",
-    [
-      "List Stock Replacement",
-      "Add Stock Replacement",
-      "Edit Stock Replacement",
-      "Delete Stock Replacement",
-      "View Stock Replacement",
-      "Post Stock Replacement",
-      "UnPost Stock Replacement",
-      "Add Stock Replacement Bulk",
-    ],
-    null,
+    "/api/transfer-out/",
+    ["List TransferOut", "View TransferOut"],
+    ["GET"],
   ),
   entry(
-    "/api/stock-adjustment",
-    [
-      "List Stock Adjustment",
-      "Add Stock Adjustment",
-      "Edit Stock Adjustment",
-      "Delete Stock Adjustment",
-      "View Stock Adjustment",
-      "Post Stock Adjustment",
-      "UnPost Stock Adjustment",
-    ],
-    null,
+    "/api/transfer-in/create",
+    ["Add TransferIn Bulk", "Received Transfer In"],
+    ["POST"],
+  ),
+  entry(
+    "/api/transfer-in/bulk-create",
+    ["Add TransferIn Bulk"],
+    ["POST"],
+  ),
+  entry("/api/transfer-in/update", ["Edit TransferIn"], ["PATCH"]),
+  entry("/api/transfer-in/delete", ["Delete TransferIn"], ["PATCH"]),
+  entry(
+    "/api/transfer-in/post",
+    ["Received Transfer In", "Edit TransferIn"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/transfer-in/receive",
+    ["Received Transfer In"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/transfer-in/list",
+    ["List TransferIn", "View TransferIn"],
+    ["GET"],
+  ),
+  entry(
+    "/api/transfer-in/",
+    ["List TransferIn", "View TransferIn"],
+    ["GET"],
+  ),
+  entry(
+    "/api/stock-replacement/create",
+    ["Add Stock Replacement", "Add Stock Replacement Bulk"],
+    ["POST"],
+  ),
+  entry(
+    "/api/stock-replacement/bulk-create",
+    ["Add Stock Replacement Bulk", "Add Stock Replacement"],
+    ["POST"],
+  ),
+  entry(
+    "/api/stock-replacement/update",
+    ["Edit Stock Replacement"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-replacement/delete",
+    ["Delete Stock Replacement"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-replacement/post",
+    ["Post Stock Replacement"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-replacement/bulk-post",
+    ["Post Stock Replacement"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-replacement/unpost",
+    ["UnPost Stock Replacement"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-replacement/bulk-unpost",
+    ["UnPost Stock Replacement"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-replacement/list",
+    ["List Stock Replacement", "View Stock Replacement"],
+    ["GET"],
+  ),
+  entry(
+    "/api/stock-replacement/",
+    ["List Stock Replacement", "View Stock Replacement"],
+    ["GET"],
+  ),
+  entry(
+    "/api/stock-adjustment/create",
+    ["Add Stock Adjustment"],
+    ["POST"],
+  ),
+  entry(
+    "/api/stock-adjustment/update",
+    ["Edit Stock Adjustment"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-adjustment/bulk-post",
+    ["Post Stock Adjustment"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-adjustment/bulk-unpost",
+    ["UnPost Stock Adjustment"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/stock-adjustment/delete",
+    ["Delete Stock Adjustment"],
+    ["DELETE"],
+  ),
+  entry(
+    "/api/stock-adjustment/list",
+    ["List Stock Adjustment", "View Stock Adjustment"],
+    ["GET"],
+  ),
+  entry(
+    "/api/stock-adjustment/",
+    ["List Stock Adjustment", "View Stock Adjustment"],
+    ["GET"],
   ),
   entry(
     "/api/physical-vs-system-stock",
@@ -555,89 +713,158 @@ export const apiPermissionMap = [
   // Realize leaf alone is enough (FEATURE_API_GRANTS + map).
   entry(
     "/api/cash-receipt/create",
-    withRealize("Add Cash Receipt"),
+    withRealize("Add Cash Receipt", "Post Cash Receipt"),
     ["POST"],
   ),
   entry(
-    "/api/cash-receipt",
+    "/api/cash-receipt/update",
+    withRealize("Edit Cash Receipt", "Post Cash Receipt", "UnPost Cash Receipt"),
+    ["PATCH"],
+  ),
+  entry(
+    "/api/cash-receipt/delete",
+    withRealize("Delete Cash Receipt"),
+    ["PATCH", "DELETE"],
+  ),
+  entry(
+    "/api/cash-receipt/list",
+    withRealize("List Cash Receipt Voucher", "View Cash Receipt"),
+    ["GET"],
+  ),
+  entry(
+    "/api/cash-receipt/",
+    withRealize("List Cash Receipt Voucher", "View Cash Receipt"),
+    ["GET"],
+  ),
+  entry(
+    "/api/cash-payment/create",
+    ["Add Cash Payment", "Post Cash Payment"],
+    ["POST"],
+  ),
+  entry(
+    "/api/cash-payment/update",
+    ["Edit Cash Payment", "Post Cash Payment", "UnPost Cash Payment"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/cash-payment/delete",
+    ["Delete Cash Payment"],
+    ["DELETE"],
+  ),
+  entry(
+    "/api/cash-payment/list",
+    ["List Cash Payment Voucher", "View Cash Payment"],
+    ["GET"],
+  ),
+  entry(
+    "/api/cash-payment/",
+    ["List Cash Payment Voucher", "View Cash Payment"],
+    ["GET"],
+  ),
+  entry(
+    "/api/bank-receipt/create",
+    ["Add Bank Receipt", "Post Bank Receipt"],
+    ["POST"],
+  ),
+  entry(
+    "/api/bank-receipt/update",
+    ["Edit Bank Receipt", "Post Bank Receipt", "UnPost Bank Receipt"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/bank-receipt/list",
+    ["List Bank Receipt Voucher", "View Bank Receipt"],
+    ["GET"],
+  ),
+  entry(
+    "/api/bank-receipt/",
+    ["List Bank Receipt Voucher", "View Bank Receipt"],
+    ["GET"],
+  ),
+  entry(
+    "/api/bank-payment/create",
+    ["Add Bank Payment", "Post Bank Payment"],
+    ["POST"],
+  ),
+  entry(
+    "/api/bank-payment/update",
+    ["Edit Bank Payment", "Post Bank Payment", "UnPost Bank Payment"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/bank-payment/delete",
+    ["Delete Bank Payment"],
+    ["DELETE"],
+  ),
+  entry(
+    "/api/bank-payment/list",
+    ["List Bank Payment Voucher", "View Bank Payment"],
+    ["GET"],
+  ),
+  entry(
+    "/api/bank-payment/",
+    ["List Bank Payment Voucher", "View Bank Payment"],
+    ["GET"],
+  ),
+  entry(
+    "/api/journal-voucher/create",
+    ["Add Journal Voucher", "Post Journal Voucher"],
+    ["POST"],
+  ),
+  entry(
+    "/api/journal-voucher/update",
+    ["Edit Journal Voucher", "Post Journal Voucher", "UnPost Journal Voucher"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/journal-voucher/list",
+    ["List Journal Voucher", "View Journal Voucher"],
+    ["GET"],
+  ),
+  entry(
+    "/api/journal-voucher/",
+    ["List Journal Voucher", "View Journal Voucher"],
+    ["GET"],
+  ),
+  entry(
+    "/api/payment-received/create",
     withRealize(
-      "List Cash Receipt Voucher",
-      "Add Cash Receipt",
-      "Edit Cash Receipt",
-      "Delete Cash Receipt",
-      "View Cash Receipt",
-      "Post Cash Receipt",
-      "UnPost Cash Receipt",
+      "Add Payment Receipt",
+      "Add Distributor Payment Receipt",
     ),
-    null,
+    ["POST"],
   ),
   entry(
-    "/api/cash-payment",
-    [
-      "List Cash Payment Voucher",
-      "Add Cash Payment",
-      "Edit Cash Payment",
-      "Delete Cash Payment",
-      "View Cash Payment",
-      "Post Cash Payment",
-      "UnPost Cash Payment",
-    ],
-    null,
-  ),
-  entry(
-    "/api/bank-receipt",
-    [
-      "List Bank Receipt Voucher",
-      "Add Bank Receipt",
-      "Edit Bank Receipt",
-      "Delete Bank Receipt",
-      "View Bank Receipt",
-      "Post Bank Receipt",
-      "UnPost Bank Receipt",
-    ],
-    null,
-  ),
-  entry(
-    "/api/bank-payment",
-    [
-      "List Bank Payment Voucher",
-      "Add Bank Payment",
-      "Edit Bank Payment",
-      "Delete Bank Payment",
-      "View Bank Payment",
-      "Post Bank Payment",
-      "UnPost Bank Payment",
-    ],
-    null,
-  ),
-  entry(
-    "/api/journal-voucher",
-    [
-      "List Journal Voucher",
-      "Add Journal Voucher",
-      "Edit Journal Voucher",
-      "Delete Journal Voucher",
-      "View Journal Voucher",
-      "Post Journal Voucher",
-      "UnPost Journal Voucher",
-    ],
-    null,
-  ),
-  entry(
-    "/api/payment-received",
+    "/api/payment-received/post-voucher",
     withRealize(
-      "Payment Receipt List",
       "Add Payment Receipt",
       "Edit Payment Receipt",
-      "View Payment Receipt",
       "Payment Recipt Edit",
-      "Distributor Payment Receipt List",
       "Add Distributor Payment Receipt",
       "Edit Distributor Payment Receipt",
-      "View Distributor Payment Receipt",
       "Distributor Realize Payment",
     ),
-    null,
+    ["POST"],
+  ),
+  entry(
+    "/api/payment-received/list",
+    withRealize(
+      "Payment Receipt List",
+      "View Payment Receipt",
+      "Distributor Payment Receipt List",
+      "View Distributor Payment Receipt",
+    ),
+    ["GET"],
+  ),
+  entry(
+    "/api/payment-received/",
+    withRealize(
+      "Payment Receipt List",
+      "View Payment Receipt",
+      "Distributor Payment Receipt List",
+      "View Distributor Payment Receipt",
+    ),
+    ["GET"],
   ),
   entry(
     "/api/adjust-voucher/invoice-adjust-jv",
@@ -684,36 +911,73 @@ export const apiPermissionMap = [
     ["POST"],
   ),
   entry(
-    "/api/customer-cheque",
+    "/api/customer-cheque/status",
+    withRealize(
+      "ChangeStatus",
+      "Cheque Deposit",
+      "Chq Cleare",
+      "Cheque register",
+    ),
+    ["PATCH"],
+  ),
+  entry(
+    "/api/customer-cheque/list",
     withRealize(
       "List Customer Cheque",
-      "Add Customer Cheque",
-      "Delete Customer Cheque",
       "View Customer Cheque",
-      "ChangeStatus",
       "Cheque register",
       "Cheque Deposit",
       "Chq Cleare",
     ),
-    null,
+    ["GET"],
   ),
   entry(
-    "/api/rc",
+    "/api/customer-cheque/",
+    withRealize(
+      "List Customer Cheque",
+      "View Customer Cheque",
+      "Cheque register",
+      "Cheque Deposit",
+      "Chq Cleare",
+    ),
+    ["GET"],
+  ),
+  entry(
+    "/api/rc/create",
+    ["Add RC", "Add Distributor RC", "Post RC", "Post Distributor RC"],
+    ["POST"],
+  ),
+  entry(
+    "/api/rc/update",
+    ["Edit RC", "Edit Distributor RC", "Post RC", "Post Distributor RC"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/rc/unpost",
+    ["UnPost RC", "UnPost Distributor RC"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/rc/list",
     [
-      "Distributor RC List",
-      "Add Distributor RC",
-      "Edit Distributor RC",
-      "View Distributor RC",
-      "Post Distributor RC",
-      "UnPost Distributor RC",
       "RC List",
-      "Add RC",
-      "Edit RC",
       "View RC",
-      "Post RC",
-      "UnPost RC",
+      "Distributor RC List",
+      "View Distributor RC",
+      "Edit RC",
+      "Edit Distributor RC",
     ],
-    null,
+    ["GET"],
+  ),
+  entry(
+    "/api/rc/",
+    [
+      "RC List",
+      "View RC",
+      "Distributor RC List",
+      "View Distributor RC",
+    ],
+    ["GET"],
   ),
   entry(
     "/api/distributor-sale-order",
@@ -1139,6 +1403,48 @@ const OPEN_API_PATHS = new Set(["/api/user/profile"]);
 
 const LIST_OR_VIEW = /^(List|View)\s+/i;
 
+/** Infer CRUD/post action from API path so Add never authorizes UnPost. */
+const inferWriteAction = (path) => {
+  const p = String(path || "").toLowerCase();
+  if (p.includes("/bulk-unpost") || /\/unpost(?:\/|$)/.test(p)) return "unpost";
+  if (
+    p.includes("/bulk-post") ||
+    p.includes("/post-voucher") ||
+    /\/post(?:\/|$)/.test(p)
+  ) {
+    return "post";
+  }
+  if (p.includes("/bulk-create") || /\/create(?:\/|$)/.test(p)) return "add";
+  if (/\/delete(?:\/|$)/.test(p)) return "delete";
+  if (/\/update(?:\/|$)/.test(p) || /\/remarks(?:\/|$)/.test(p)) return "edit";
+  if (/\/status(?:\/|$)/.test(p) || /\/receive(?:\/|$)/.test(p)) return "status";
+  return null;
+};
+
+const matchesWriteAction = (permission, action) => {
+  const text = String(permission || "").trim();
+  switch (action) {
+    case "unpost":
+      return /^(UnPost|Unpost)\b/i.test(text);
+    case "post":
+      return (
+        /^(Post|Received)\b/i.test(text) && !/^(UnPost|Unpost)\b/i.test(text)
+      );
+    case "add":
+      return /^(Add|Received)\b/i.test(text);
+    case "edit":
+      return /^(Edit|ChangeStatus|Payment Recipt Edit)\b/i.test(text);
+    case "delete":
+      return /^Delete\b/i.test(text);
+    case "status":
+      return /^(ChangeStatus|Cheque Deposit|Chq Cleare|Cheque register|Edit|Received)\b/i.test(
+        text,
+      );
+    default:
+      return true;
+  }
+};
+
 export const resolveApiPermissions = (path, method) => {
   const normalized = String(path || "")
     .split("?")[0]
@@ -1152,8 +1458,19 @@ export const resolveApiPermissions = (path, method) => {
   });
   const anyOf = hit?.anyOf ?? null;
   if (!anyOf?.length) return anyOf;
-  // List/View must not authorize POST/PATCH/PUT/DELETE — need Add/Edit/Delete/Post…
+  // GET stays any-of (List/View/…)
   if (!WRITE.includes(verb)) return anyOf;
+
+  // Path action wins: /unpost → UnPost* only, /create → Add*, etc.
+  const action = inferWriteAction(normalized);
+  if (action) {
+    const matched = anyOf.filter((permission) =>
+      matchesWriteAction(permission, action),
+    );
+    if (matched.length) return matched;
+  }
+
+  // List/View must not authorize writes when action cannot be inferred.
   const writeOnly = anyOf.filter((p) => !LIST_OR_VIEW.test(String(p)));
   return writeOnly.length ? writeOnly : anyOf;
 };
