@@ -25,6 +25,7 @@ import chqBookRoutes from "./modules/setups/accountSetups/chqBook/chqBook.route.
 import fixedAssetRoutes from "./modules/setups/accountSetups/fixedAsset/fixedAsset.route.js";
 import openingInventoryRoutes from "./modules/setups/openings/openingInventory/openingInventory.route.js";
 import yearEndRoutes from "./modules/setups/openings/yearEnd/yearEnd.route.js";
+import costingRoutes from "./modules/administrative/costing/costing.route.js";
 import financialYearRoutes from "./modules/setups/openings/financialYear/financialYear.route.js";
 import totalProductRoutes from "./modules/setups/inventory/totalProduct/totalProduct.route.js";
 import accountOpeningRoutes from "./modules/setups/openings/accountOpening/accountOpening.route.js";
@@ -251,6 +252,7 @@ app.use("/api/fixed-asset", fixedAssetRoutes);
 app.use("/api/FixedAsset", fixedAssetRoutes);
 app.use("/api/opening-inventory", openingInventoryRoutes);
 app.use("/api/year-end", yearEndRoutes);
+app.use("/api/costing", costingRoutes);
 app.use("/api/financial-year", financialYearRoutes);
 app.use("/api/total-product", totalProductRoutes);
 app.use("/api/TotalProduct", totalProductRoutes);

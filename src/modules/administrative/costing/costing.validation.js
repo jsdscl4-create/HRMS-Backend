@@ -1,0 +1,97 @@
+import { z } from "zod";
+
+const day = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+const storeId = z.preprocess((value) => {
+  if (value == null) return undefined;
+  const text = String(value).trim();
+  return text || undefined;
+}, z.string().regex(/^[a-fA-F0-9]{24}$/, "Invalid Store id").optional());
+
+const boolish = z.preprocess((value) => {
+  if (value === true || value === false) return value;
+  if (value == null || value === "") return undefined;
+  const text = String(value).trim().toLowerCase();
+  if (["1", "true", "yes", "y"].includes(text)) return true;
+  if (["0", "false", "no", "n"].includes(text)) return false;
+  return value;
+}, z.boolean().optional());
+
+export const costingRatesQuerySchema = z
+  .object({
+    endDate: day,
+    startDate: day.optional(),
+    Store: storeId,
+    store: storeId,
+  })
+  .transform((value) => ({
+    endDate: value.endDate,
+    startDate: value.startDate,
+    Store: value.Store || value.store,
+  }));
+
+export const costingAvgRateQuerySchema = costingRatesQuerySchema;
+
+export const costingReportQuerySchema = z
+  .object({
+    endDate: day,
+    Store: storeId,
+    store: storeId,
+  })
+  .transform((value) => ({
+    endDate: value.endDate,
+    Store: value.Store || value.store,
+  }));
+
+export const costingRecalculateBodySchema = z
+  .object({
+    startDate: day,
+    endDate: day,
+    Store: storeId,
+    store: storeId,
+    Distributor: boolish,
+  })
+  .superRefine((value, ctx) => {
+    if (value.startDate > value.endDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "endDate must be on or after startDate",
+        path: ["endDate"],
+      });
+    }
+  })
+  .transform((value) => ({
+    startDate: value.startDate,
+    endDate: value.endDate,
+    Store: value.Store || value.store,
+    Distributor: value.Distributor,
+  }));
+
+export const costingRecalculateWithRatesBodySchema = z
+  .object({
+    startDate: day,
+    endDate: day,
+    Store: storeId,
+    store: storeId,
+    Distributor: boolish,
+    rateData: z.array(z.record(z.any())).min(1, "rateData is required"),
+  })
+  .superRefine((value, ctx) => {
+    if (value.startDate > value.endDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "endDate must be on or after startDate",
+        path: ["endDate"],
+      });
+    }
+  })
+  .transform((value) => ({
+    startDate: value.startDate,
+    endDate: value.endDate,
+    Store: value.Store || value.store,
+    Distributor: value.Distributor,
+    rateData: value.rateData,
+  }));
