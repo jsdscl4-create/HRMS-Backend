@@ -141,9 +141,8 @@ const voucherLineSchema = z
 
 const postSalesInvoiceReturnBody = {
   salesInvoiceReturnId: objectId("Sales invoice return id"),
-  VoucharData: z
-    .array(voucherLineSchema, { message: "VoucharData is required!" })
-    .min(1, "VoucharData is required!"),
+  // Server rebuilds from Administrative — FE lines ignored / optional.
+  VoucharData: z.array(voucherLineSchema).optional(),
   VoucherDate: optStr,
   VoucherType: optStr,
   status: optStr,

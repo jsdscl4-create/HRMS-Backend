@@ -269,6 +269,8 @@ export const labels = {
   chartOfAccountCreatedSuccessfully: "Chart of account created successfully",
   chartOfAccountUpdatedSuccessfully: "Chart of account updated successfully",
   chartOfAccountDeletedSuccessfully: "Chart of account deleted successfully",
+  chartOfAccountUsedInAdministrative:
+    "Cannot delete account. It is used in Administrative",
   chartOfAccountNotFound: "Chart of account not found",
   chartOfAccountFetchedSuccessfully: "Chart of account fetched successfully",
   chartOfAccountStage4FetchedSuccessfully:
@@ -435,6 +437,10 @@ export const labels = {
   purchaseInvoiceVoucherExists: "Voucher already exists for this purchase invoice",
   purchaseInvoiceVoucherNotFound: "Voucher not found",
   purchaseInvoiceVoucherRefRequired: "VoucherRef is required",
+  purchaseInvoiceZeroAmount:
+    "Cannot post purchase invoice with zero amount. Add products and quantities first",
+  purchaseInvoiceAdminAccountsMissing:
+    "Voucher cannot be created because account is not selected on Administrative",
   monthIsClosed: "This month is closed. Voucher cannot be created",
 
   administrativeFetchedSuccessfully: "Administrative settings fetched successfully",

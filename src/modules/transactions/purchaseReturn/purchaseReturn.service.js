@@ -18,6 +18,8 @@ import {
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildPurchaseReturnVoucher } from "../../../utils/buildPurchaseReturnVoucher.js";
 import { buildPurchaseReturnVoucherNumber } from "../../../utils/voucherCode.js";
 import { PurchaseReturnRepository } from "./purchaseReturn.repository.js";
 
@@ -438,7 +440,7 @@ export const bulkCreatePurchaseReturnService = async (data, userId) => {
   }
 };
 
-const postOneReturn = async ({ item, userId, closeMonths, session }) => {
+const postOneReturn = async ({ item, userId, closeMonths, session, admin }) => {
   const purchaseReturn = await purchaseReturnRepository.findById(
     item.purchaseReturnId,
     session,
@@ -455,6 +457,9 @@ const postOneReturn = async ({ item, userId, closeMonths, session }) => {
   if (isMonthClosed(purchaseReturn.PurchaseReturnDate, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
+
+  const adminDoc = admin || (await loadAdministrativeStrict());
+  const built = buildPurchaseReturnVoucher(purchaseReturn, adminDoc);
 
   const VoucherNumber = buildPurchaseReturnVoucherNumber(
     purchaseReturn.PurchaseReturn,
@@ -478,11 +483,11 @@ const postOneReturn = async ({ item, userId, closeMonths, session }) => {
       VoucherNumber,
       VoucherDate,
       Ref: purchaseReturn.PurchaseReturn,
-      VoucharData: item.VoucharData,
-      VoucherMainAccount: item.VoucherMainAccount,
-      TotalDebit: item.TotalDebit,
-      TotalCredit: item.TotalCredit,
-      Remarks: item.Remarks,
+      VoucharData: built.VoucharData,
+      VoucherMainAccount: built.VoucherMainAccount,
+      TotalDebit: built.TotalDebit,
+      TotalCredit: built.TotalCredit,
+      Remarks: built.Remarks || item.Remarks,
       status: item.status || "Post",
       createdBy: userId,
     },
@@ -546,12 +551,19 @@ const unpostOneReturn = async ({ purchaseReturnId, session }) => {
 export const postPurchaseReturnService = async (data, userId) => {
   const closeMonths =
     await purchaseReturnRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
 
   const session = await mongoose.startSession();
   try {
     let id;
     await session.withTransaction(async () => {
-      id = await postOneReturn({ item: data, userId, closeMonths, session });
+      id = await postOneReturn({
+        item: data,
+        userId,
+        closeMonths,
+        session,
+        admin,
+      });
     });
     return await purchaseReturnRepository.findDetailedById(id);
   } catch (error) {
@@ -571,6 +583,7 @@ export const postPurchaseReturnService = async (data, userId) => {
 export const bulkPostPurchaseReturnService = async (data, userId) => {
   const closeMonths =
     await purchaseReturnRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
 
   const session = await mongoose.startSession();
   try {
@@ -582,6 +595,7 @@ export const bulkPostPurchaseReturnService = async (data, userId) => {
           userId,
           closeMonths,
           session,
+          admin,
         });
         ids.push(id);
       }

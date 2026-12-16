@@ -17,7 +17,8 @@ import {
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
 import { idOf, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
-import { normalizeVoucharData } from "../../../utils/voucherBalance.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildSalesReturnVoucher } from "../../../utils/buildSalesReturnVoucher.js";
 import { buildSalesReturnVoucherNumber } from "../../../utils/voucherCode.js";
 import { SalesInvoiceReturnRepository } from "./saleInvoiceReturn.repository.js";
 
@@ -551,6 +552,7 @@ const postOneSalesInvoiceReturn = async ({
   userId,
   closeMonths,
   session,
+  admin,
 }) => {
   const doc = await salesInvoiceReturnRepository.findById(
     item.salesInvoiceReturnId,
@@ -572,17 +574,12 @@ const postOneSalesInvoiceReturn = async ({
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
 
+  const adminDoc = admin || (await loadAdministrativeStrict());
+  const built = buildSalesReturnVoucher(doc, adminDoc);
+
   const VoucherNumber = buildSalesReturnVoucherNumber(doc.SalesReturnNumber);
   const VoucherDate =
     String(item.VoucherDate ?? "").trim() || doc.SalesInvoiceReturnDate;
-
-  const balanced = normalizeVoucharData(item.VoucharData);
-  if (!balanced.balanced) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.salesInvoiceReturnVoucherBalanceInvalid} (Debit: ${balanced.TotalDebit}, Credit: ${balanced.TotalCredit})`,
-    );
-  }
 
   const productMap = await loadProductMap(doc.SalesData || []);
   await applySalesReturnStock(
@@ -601,11 +598,11 @@ const postOneSalesInvoiceReturn = async ({
       VoucherNumber,
       VoucherDate,
       Ref: doc.SalesReturnNumber,
-      VoucharData: balanced.VoucharData,
-      VoucherMainAccount: item.VoucherMainAccount,
-      TotalDebit: balanced.TotalDebit,
-      TotalCredit: balanced.TotalCredit,
-      Remarks: item.Remarks,
+      VoucharData: built.VoucharData,
+      VoucherMainAccount: built.VoucherMainAccount,
+      TotalDebit: built.TotalDebit,
+      TotalCredit: built.TotalCredit,
+      Remarks: built.Remarks || item.Remarks,
       status: item.status || "Post",
       createdBy: userId,
     },
@@ -680,6 +677,7 @@ const unpostOneSalesInvoiceReturn = async ({
 export const postSalesInvoiceReturnService = async (data, userId) => {
   const closeMonths =
     await salesInvoiceReturnRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
   const session = await mongoose.startSession();
   try {
     let id;
@@ -689,6 +687,7 @@ export const postSalesInvoiceReturnService = async (data, userId) => {
         userId,
         closeMonths,
         session,
+        admin,
       });
     });
     return await salesInvoiceReturnRepository.findDetailedById(id);
@@ -709,6 +708,7 @@ export const postSalesInvoiceReturnService = async (data, userId) => {
 export const bulkPostSalesInvoiceReturnService = async (data, userId) => {
   const closeMonths =
     await salesInvoiceReturnRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
   const session = await mongoose.startSession();
   try {
     let ids = [];
@@ -719,6 +719,7 @@ export const bulkPostSalesInvoiceReturnService = async (data, userId) => {
           userId,
           closeMonths,
           session,
+          admin,
         });
         ids.push(id);
       }

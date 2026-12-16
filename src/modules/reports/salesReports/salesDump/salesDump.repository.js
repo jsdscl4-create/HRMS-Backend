@@ -84,6 +84,8 @@ const saleFields = (line) => ({
   SpecialTO: num(`${line}.SpecialTO`),
   TTS: num(`${line}.TTS`),
   discount: zero,
+  FreeBox: zero,
+  Rate: zero,
 });
 
 const distributorFields = (line) => ({
@@ -115,6 +117,8 @@ const distributorFields = (line) => ({
   SpecialTO: num(`${line}.SpecialTO`),
   TTS: zero,
   discount: num(`${line}.discount`),
+  FreeBox: num(`${line}.FreeBox`),
+  Rate: num(`${line}.Rate`),
 });
 
 const returnFields = (line) => ({
@@ -146,6 +150,8 @@ const returnFields = (line) => ({
   SpecialTO: zero,
   TTS: negative(`${line}.TTS`),
   discount: zero,
+  FreeBox: zero,
+  Rate: zero,
 });
 
 /** Totals: every amount summed, trade offer falls back to discount line by line. */
@@ -153,11 +159,15 @@ const tradeOfferExpr = {
   $cond: [{ $ne: ["$TradeOffer", 0] }, "$TradeOffer", "$discount"],
 };
 
+const freeBoxValueExpr = { $multiply: ["$FreeBox", "$Rate"] };
+
 const totalsGroup = {
   _id: null,
   salesBox: { $sum: "$carton" },
   totalBox: { $sum: "$totalBox1" },
   box: { $sum: "$box" },
+  freeBox: { $sum: "$FreeBox" },
+  freeBoxValue: { $sum: freeBoxValueExpr },
   grossAmount: { $sum: "$GrossAmount" },
   gst: { $sum: "$Gst" },
   advanceTax: { $sum: "$Advancetax" },

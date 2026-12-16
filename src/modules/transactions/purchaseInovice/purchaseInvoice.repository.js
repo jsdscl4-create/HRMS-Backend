@@ -87,7 +87,11 @@ export class PurchaseInvoiceRepository {
     return await Voucher.findOneAndUpdate(
       { VoucherNumber },
       { $set: rest },
-      { new: true, session: session ?? null },
+      {
+        new: true,
+        session: session ?? null,
+        runValidators: true,
+      },
     );
   }
 

@@ -99,9 +99,8 @@ const voucherLineSchema = z
 export const postPurchaseInvoiceSchema = z
   .object({
     purchaseInvoiceId: objectId("Purchase invoice id"),
-    VoucharData: z
-      .array(voucherLineSchema, { message: "VoucharData is required!" })
-      .min(1, "VoucharData is required!"),
+    // Server rebuilds from Administrative — FE lines ignored / optional.
+    VoucharData: z.array(voucherLineSchema).optional(),
     VoucherMainAccount: optStr,
     TotalDebit: optStr,
     TotalCredit: optStr,

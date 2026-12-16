@@ -9,6 +9,8 @@ import { addStockForLines } from "../../../utils/stockApply.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildPurchaseInvoiceVoucher } from "../../../utils/buildPurchaseInvoiceVoucher.js";
 import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
 import { Rc } from "../rc/rc.model.js";
 import { PurchaseInvoiceRepository } from "./purchaseInvoice.repository.js";
@@ -319,6 +321,10 @@ export const postPurchaseInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
   }
 
+  // Server rebuilds voucher from Administrative — FE lines cannot bypass missing GST/etc.
+  const admin = await loadAdministrativeStrict();
+  const built = buildPurchaseInvoiceVoucher(invoice, admin);
+
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -328,11 +334,11 @@ export const postPurchaseInvoiceService = async (data, userId) => {
         VoucherDate: invoice.PurchaseInvoiceDate,
         Ref: invoice.PurchaseInvoice,
         Type: invoice.Type,
-        VoucharData: data.VoucharData,
-        VoucherMainAccount: data.VoucherMainAccount,
-        TotalDebit: data.TotalDebit,
-        TotalCredit: data.TotalCredit,
-        Remarks: data.Remarks,
+        VoucharData: built.VoucharData,
+        VoucherMainAccount: built.VoucherMainAccount,
+        TotalDebit: built.TotalDebit,
+        TotalCredit: built.TotalCredit,
+        Remarks: built.Remarks || data.Remarks,
         status: true,
         createdBy: userId,
       };

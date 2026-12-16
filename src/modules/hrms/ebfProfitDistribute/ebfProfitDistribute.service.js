@@ -4,6 +4,7 @@ import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
 import { resolveAdminAccountId } from "../../../utils/administrativeAccounts.js";
+import { assertVoucherLinesHaveAccounts } from "../../../utils/assertAdminVoucherAccounts.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { idHex as idOf } from "../../../utils/objectId.js";
 import {
@@ -454,6 +455,7 @@ export const createEbfProfitJvService = async ({ month, userId }) => {
     ebfPayableId,
     month: key,
   });
+  assertVoucherLinesHaveAccounts(lines);
 
   const session = await mongoose.startSession();
   let voucherId = "";

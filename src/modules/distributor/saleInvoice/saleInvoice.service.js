@@ -10,6 +10,7 @@ import {
   normalizeAdministrativeAccounts,
   resolveAdminAccountId,
 } from "../../../utils/administrativeAccounts.js";
+import { assertVoucherLinesHaveAccounts } from "../../../utils/assertAdminVoucherAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { loadClientLedger } from "../../../utils/knockoff.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
@@ -222,6 +223,8 @@ const buildDslVoucher = ({
 
   TotalDebit = money(TotalDebit);
   TotalCredit = money(TotalCredit);
+
+  assertVoucherLinesHaveAccounts(VoucharData);
 
   return {
     VoucherType: "DSL",

@@ -121,11 +121,17 @@ const figures = (line, product) => {
   const grossAmount = asNum(line.GrossAmount);
   const gst = asNum(line.Gst);
   const advanceTax = asNum(line.Advancetax);
+  const freeBox = asNum(line.FreeBox);
+  const rate = asNum(line.Rate);
+  // Free goods value at line TPSale / Rate (scheme box free qty).
+  const freeBoxValue = freeBox * rate;
 
   return {
     salesBox: carton,
     totalBox: asNum(line.totalBox1),
     box: asNum(line.box),
+    freeBox,
+    freeBoxValue,
     salesCarton: carton / boxInCarton,
     salesUnit: carton * pcsInBox,
     kg: (pcsInBox * carton * gram) / 1000,
@@ -217,6 +223,8 @@ const toTotals = (sums, byProduct, masters, variant, cost) => {
     "salesBox",
     "totalBox",
     "box",
+    "freeBox",
+    "freeBoxValue",
     "grossAmount",
     "gst",
     "advanceTax",

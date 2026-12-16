@@ -16,6 +16,8 @@ import {
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildTransferOutVoucher } from "../../../utils/buildTransferOutVoucher.js";
 import { buildTransferOutVoucherNumber } from "../../../utils/voucherCode.js";
 import {
   createTransferInFromTransferOut,
@@ -312,7 +314,13 @@ export const bulkCreateTransferOutService = async (data, userId) => {
   }
 };
 
-const postOneTransferOut = async ({ item, userId, closeMonths, session }) => {
+const postOneTransferOut = async ({
+  item,
+  userId,
+  closeMonths,
+  session,
+  admin,
+}) => {
   const transfer = await transferOutRepository.findById(
     item.transferOutId,
     session,
@@ -330,6 +338,9 @@ const postOneTransferOut = async ({ item, userId, closeMonths, session }) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
 
+  const adminDoc = admin || (await loadAdministrativeStrict());
+  const built = buildTransferOutVoucher(transfer, adminDoc);
+
   const VoucherNumber = buildTransferOutVoucherNumber(transfer.TransferCode);
   const VoucherDate =
     String(item.VoucherDate ?? "").trim() || transfer.TransferOutDate;
@@ -341,11 +352,11 @@ const postOneTransferOut = async ({ item, userId, closeMonths, session }) => {
       VoucherDate,
       Ref: transfer.TransferCode,
       Type: transfer.TransferType,
-      VoucharData: item.VoucharData,
-      VoucherMainAccount: item.VoucherMainAccount,
-      TotalDebit: item.TotalDebit,
-      TotalCredit: item.TotalCredit,
-      Remarks: item.Remarks,
+      VoucharData: built.VoucharData,
+      VoucherMainAccount: built.VoucherMainAccount,
+      TotalDebit: built.TotalDebit,
+      TotalCredit: built.TotalCredit,
+      Remarks: built.Remarks || item.Remarks,
       status: item.status || "Post",
       createdBy: userId,
     },
@@ -382,6 +393,7 @@ const postOneTransferOut = async ({ item, userId, closeMonths, session }) => {
 
 export const postTransferOutService = async (data, userId) => {
   const closeMonths = await transferOutRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
   const session = await mongoose.startSession();
   try {
     let id;
@@ -391,6 +403,7 @@ export const postTransferOutService = async (data, userId) => {
         userId,
         closeMonths,
         session,
+        admin,
       });
     });
     return await transferOutRepository.findDetailedById(id);
@@ -407,6 +420,7 @@ export const postTransferOutService = async (data, userId) => {
 
 export const bulkPostTransferOutService = async (data, userId) => {
   const closeMonths = await transferOutRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
   const session = await mongoose.startSession();
   try {
     let ids = [];
@@ -417,6 +431,7 @@ export const bulkPostTransferOutService = async (data, userId) => {
           userId,
           closeMonths,
           session,
+          admin,
         });
         ids.push(id);
       }

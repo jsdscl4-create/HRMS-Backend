@@ -14,6 +14,8 @@ import {
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildSalesInvoiceVoucher } from "../../../utils/buildSalesInvoiceVoucher.js";
 import { buildSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { SalesInvoiceRepository } from "./salesInvoice.repository.js";
 
@@ -332,7 +334,13 @@ export const addSalesInvoiceRemarksService = async (data) => {
   return await salesInvoiceRepository.findDetailedById(invoice._id);
 };
 
-const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
+const postOneSalesInvoice = async ({
+  item,
+  userId,
+  closeMonths,
+  session,
+  admin,
+}) => {
   const invoice = await salesInvoiceRepository.findById(
     item.salesInvoiceId,
     session,
@@ -349,6 +357,9 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
   if (isMonthClosed(invoice.SalesInvoiceDate, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
+
+  const adminDoc = admin || (await loadAdministrativeStrict());
+  const built = buildSalesInvoiceVoucher(invoice, adminDoc);
 
   // Stock + store/location validation only on Post SI (not on create/bulk).
   await assertStoreAndLocation(invoice);
@@ -376,11 +387,11 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
       VoucherNumber,
       VoucherDate,
       Ref: invoice.SalesInvoice,
-      VoucharData: item.VoucharData,
-      VoucherMainAccount: item.VoucherMainAccount,
-      TotalDebit: item.TotalDebit,
-      TotalCredit: item.TotalCredit,
-      Remarks: item.Remarks,
+      VoucharData: built.VoucharData,
+      VoucherMainAccount: built.VoucherMainAccount,
+      TotalDebit: built.TotalDebit,
+      TotalCredit: built.TotalCredit,
+      Remarks: built.Remarks || item.Remarks,
       status: item.status || "Post",
       createdBy: userId,
     },
@@ -442,6 +453,7 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
 
 export const postSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
   const session = await mongoose.startSession();
   try {
     let id;
@@ -451,6 +463,7 @@ export const postSalesInvoiceService = async (data, userId) => {
         userId,
         closeMonths,
         session,
+        admin,
       });
     });
     return await salesInvoiceRepository.findDetailedById(id);
@@ -470,6 +483,7 @@ export const postSalesInvoiceService = async (data, userId) => {
 
 export const bulkPostSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
   const session = await mongoose.startSession();
   try {
     let ids = [];
@@ -480,6 +494,7 @@ export const bulkPostSalesInvoiceService = async (data, userId) => {
           userId,
           closeMonths,
           session,
+          admin,
         });
         ids.push(id);
       }

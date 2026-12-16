@@ -2,9 +2,14 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { filterAccountsByAccess } from "../../../../utils/userAccess.js";
+import {
+  ADMINISTRATIVE_ACCOUNT_FIELD_LABELS,
+  AdministrativeRepository,
+} from "../administrative/administrative.repository.js";
 import { ChartOfAccountRepository } from "./chartOfAccount.repository.js";
 
 const chartOfAccountRepository = new ChartOfAccountRepository();
+const administrativeRepository = new AdministrativeRepository();
 
 const sameId = (left, right) => String(left) === String(right);
 
@@ -166,6 +171,18 @@ export const deleteChartOfAccountService = async (data, _userId) => {
   );
   if (!record) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chartOfAccountNotFound);
+  }
+
+  const adminFields =
+    await administrativeRepository.findAccountFieldsInUse(chartOfAccountId);
+  if (adminFields.length) {
+    const fieldNames = adminFields
+      .map((key) => ADMINISTRATIVE_ACCOUNT_FIELD_LABELS[key] || key)
+      .join(", ");
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.chartOfAccountUsedInAdministrative}: ${fieldNames}`,
+    );
   }
 
   const deleted = await chartOfAccountRepository.hardDeleteById(

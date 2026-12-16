@@ -8,7 +8,13 @@ import {
   resolveInvoiceAdjustKnockoff,
 } from "../../../utils/knockoff.js";
 import { money } from "../../../utils/number.js";
-import { idOf } from "../../../utils/objectId.js";
+import { idHex, idOf } from "../../../utils/objectId.js";
+import {
+  assertAdminAccountsPresent,
+  assertVoucherLinesHaveAccounts,
+  loadAdministrativeStrict,
+  requireAdminAccount,
+} from "../../../utils/assertAdminVoucherAccounts.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -394,10 +400,34 @@ const normalizeStatus = (value) => {
 /** Invoice adjust: JV create + knockoff against invoiceData.inv */
 export const invoiceAdjustJvService = async (data, userId) => {
   await assertMonthOpen(data.VoucherDate, userId);
-  const { TotalDebit, TotalCredit } = assertJvBalance(data.VoucharData);
+
+  // Credit side must use Administrative Customers — FE cannot bypass with empty/wrong Account.
+  const admin = await loadAdministrativeStrict();
+  const customers = requireAdminAccount(admin, "customers", "Customers");
+  assertAdminAccountsPresent(admin, customers.id ? [] : [customers.missing]);
+
+  const debitAccount = idHex(data?.VoucharData?.[0]?.Account);
+  if (!debitAccount) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.adjustVoucherInvoiceDataRequired,
+    );
+  }
+
+  const sourceLines = Array.isArray(data.VoucharData) ? data.VoucharData : [];
+  const VoucharData = sourceLines.map((line, index) => {
+    const plain = line?.toObject?.() || { ...line };
+    if (index === 0) {
+      return { ...plain, Account: debitAccount };
+    }
+    return { ...plain, Account: customers.id };
+  });
+  assertVoucherLinesHaveAccounts(VoucharData);
+
+  const { TotalDebit, TotalCredit } = assertJvBalance(VoucharData);
   const invoiceData = resolveInvoiceAdjustKnockoff(
     data.invoiceData,
-    data.VoucharData,
+    VoucharData,
   );
 
   if (!invoiceData.length) {
@@ -437,7 +467,7 @@ export const invoiceAdjustJvService = async (data, userId) => {
               ? true
               : data.status,
           ),
-          VoucharData: data.VoucharData,
+          VoucharData,
           TotalDebit,
           TotalCredit,
           invoiceData,
