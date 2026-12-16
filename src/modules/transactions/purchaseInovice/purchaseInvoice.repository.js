@@ -1,6 +1,11 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../utils/notDeleted.js";
-import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
+import {
+  objectIdIn,
+  refIdMatch,
+  toObjectId,
+  toObjectIds,
+} from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
@@ -44,9 +49,11 @@ export class PurchaseInvoiceRepository {
   }
 
   async findLastInvoiceCode(vendorId, session) {
-    // Max numeric invoiceCode for this vendor (not newest _id).
+    const vendor = refIdMatch(vendorId);
+    if (!vendor) return null;
+    // Max numeric invoiceCode for this vendor (not newest `_id`).
     return findMaxNumericCode(PurchaseInvoice, "invoiceCode", {
-      filter: { Vendor: vendorId },
+      filter: { Vendor: vendor },
       session,
     });
   }

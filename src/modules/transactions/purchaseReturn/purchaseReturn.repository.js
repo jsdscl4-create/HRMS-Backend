@@ -1,6 +1,11 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../utils/notDeleted.js";
-import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
+import {
+  objectIdIn,
+  refIdMatch,
+  toObjectId,
+  toObjectIds,
+} from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import DamageProduct from "../../../model/damageProduct.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
@@ -67,8 +72,10 @@ export class PurchaseReturnRepository {
   }
 
   async findLastReturnCode(vendorId, session) {
+    const vendor = refIdMatch(vendorId);
+    if (!vendor) return null;
     return findMaxNumericCode(PurchaseReturn, "returnCode", {
-      filter: { Vendor: vendorId },
+      filter: { Vendor: vendor },
       session,
     });
   }

@@ -73,6 +73,20 @@ export const idOf = (value) => {
   return String(value?._id ?? value).trim();
 };
 
+/**
+ * Match a ref that may be stored as ObjectId OR legacy hex string.
+ * Aggregation $match does not cast like find(), so both forms are required.
+ */
+export const refIdMatch = (value) => {
+  const objectId = toObjectId(value);
+  if (!objectId) {
+    const text = idOf(value);
+    return text || null;
+  }
+  const hex = String(objectId);
+  return mongoose.trusted({ $in: [objectId, hex] });
+};
+
 /** Valid ObjectId only → hex string, else null. */
 export const idHex = (value) => {
   const objectId = toObjectId(value);

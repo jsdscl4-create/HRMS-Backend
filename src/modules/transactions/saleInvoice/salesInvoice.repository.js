@@ -9,6 +9,8 @@ import { Customer } from "../../setups/customerSetups/customer/customer.model.js
 import { OrderBooker } from "../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { Location } from "../../setups/userSetups/location/location.model.js";
+import { Store } from "../../setups/userSetups/store/store.model.js";
 import { SalesInvoice } from "./salesInvoice.model.js";
 
 const withDetails = (query) =>
@@ -75,6 +77,18 @@ export class SalesInvoiceRepository {
   async findOrderBookerById(_id) {
     return await OrderBooker.findOne({ _id, ...notDeleted })
       .select("MasterCode OrderBookerName")
+      .lean();
+  }
+
+  async findStoreById(_id) {
+    return await Store.findOne({ _id, ...notDeleted })
+      .select("code StoreName Location")
+      .lean();
+  }
+
+  async findLocationById(_id) {
+    return await Location.findOne({ _id, ...notDeleted })
+      .select("code LocationName")
       .lean();
   }
 
