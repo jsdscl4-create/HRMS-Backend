@@ -110,6 +110,10 @@ export class SalesInvoiceRepository {
     );
   }
 
+  async deleteById(_id, session) {
+    return await SalesInvoice.findByIdAndDelete(_id).session(session ?? null);
+  }
+
   async findDetailedById(_id) {
     return await withDetails(SalesInvoice.findById(_id)).lean();
   }

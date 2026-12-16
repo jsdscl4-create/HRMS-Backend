@@ -551,3 +551,35 @@ export const bulkUnpostSalesInvoiceService = async (data) => {
     session.endSession();
   }
 };
+
+export const deleteSalesInvoiceService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const invoice = await salesInvoiceRepository.findById(
+        data.salesInvoiceId,
+        session,
+      );
+      if (!invoice) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
+      }
+      if (isRcPosted(invoice.PostStatus)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.salesInvoiceCannotDeletePosted,
+        );
+      }
+
+      // Draft only — stock / voucher never applied on create.
+      await salesInvoiceRepository.deleteById(invoice._id, session);
+      deletedId = invoice._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};

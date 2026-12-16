@@ -398,6 +398,53 @@ export const distributorSaleInvoiceDetailService = async (invoiceId) => {
   return doc;
 };
 
+export const deleteDistributorSaleInvoiceService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const invoice = await repository.findById(
+        data.distributorSaleInvoiceId,
+        session,
+      );
+      if (!invoice) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.distributorSaleInvoiceNotFound,
+        );
+      }
+
+      if (money(invoice.RecivedAmount) > 0) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.distributorSaleInvoiceCannotDeletePaid,
+        );
+      }
+
+      const voucherNumber =
+        String(invoice.VoucherRef || "").trim() ||
+        buildDistributorSalesVoucherNumber(invoice.DitributorInvoiceCode);
+      if (voucherNumber) {
+        await repository.deleteVoucherByNumber(voucherNumber, session);
+      }
+
+      const dcCode = String(invoice.DcNumber || "").trim();
+      if (dcCode) {
+        await repository.updateDcStatusByCode(dcCode, "Delivered", session);
+      }
+
+      await repository.deleteById(invoice._id, session);
+      deletedId = invoice._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
 export const distributorLedgerService = async (distributorId, asOfDate) => {
   const oid = toObjectId(distributorId);
   if (!oid) {

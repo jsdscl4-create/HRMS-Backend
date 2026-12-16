@@ -478,6 +478,8 @@ export const labels = {
   salesInvoiceAlreadyPosted: "Sales invoice is already posted",
   salesInvoiceNotPosted: "Sales invoice is not posted",
   salesInvoiceCannotUpdatePosted: "Posted sales invoice cannot be updated",
+  salesInvoiceCannotDeletePosted: "Posted sales invoice cannot be deleted",
+  salesInvoiceDeletedSuccessfully: "Sales invoice deleted successfully",
   salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
 
   salesInvoiceReturnCreatedSuccessfully:
@@ -746,11 +748,15 @@ export const labels = {
 
   distributorSaleInvoiceCreatedSuccessfully:
     "Distributor sale invoice created successfully",
+  distributorSaleInvoiceDeletedSuccessfully:
+    "Distributor sale invoice deleted successfully",
   distributorSaleInvoiceFetchedSuccessfully:
     "Distributor sale invoice fetched successfully",
   distributorSaleInvoiceAlreadyExists:
     "Distributor sale invoice already exists",
   distributorSaleInvoiceNotFound: "Distributor sale invoice not found",
+  distributorSaleInvoiceCannotDeletePaid:
+    "Cannot delete distributor sale invoice. Payment has been received",
   distributorSaleInvoiceVoucherBalanceInvalid:
     "DSL voucher total debit must equal total credit and be greater than 0",
   distributorSaleInvoiceAdminNotFound:

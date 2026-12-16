@@ -7,6 +7,7 @@ import {
   bulkPostSalesInvoiceController,
   bulkUnpostSalesInvoiceController,
   createSalesInvoiceController,
+  deleteSalesInvoiceController,
   postSalesInvoiceController,
   salesInvoiceByIdsController,
   salesInvoiceDetailController,
@@ -23,6 +24,7 @@ import {
   bulkPostSalesInvoiceSchema,
   bulkUnpostSalesInvoiceSchema,
   createSalesInvoiceSchema,
+  deleteSalesInvoiceSchema,
   postSalesInvoiceSchema,
   salesInvoiceByIdsSchema,
   salesInvoiceRemainingByRefsSchema,
@@ -86,6 +88,13 @@ salesInvoiceRoutes.patch(
   authMiddleware,
   validationPipe(addSalesInvoiceRemarksSchema),
   addSalesInvoiceRemarksController,
+);
+
+salesInvoiceRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteSalesInvoiceSchema),
+  deleteSalesInvoiceController,
 );
 
 salesInvoiceRoutes.get("/list", authMiddleware, salesInvoiceListController);

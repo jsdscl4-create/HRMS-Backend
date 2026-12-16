@@ -16,10 +16,16 @@ const idsOf = (values) =>
     .map((value) => String(value?._id ?? value ?? "").trim())
     .filter(Boolean);
 
+const PERMISSION_ALIASES = {
+  "Delete Sales": "Delete Sales Invoice",
+  "Delete Sale Invoice": "Delete Sales Invoice",
+};
+
 /** Map tree id or label → canonical leaf label used by ApiPermissionMap. */
 const canonicalPermission = (value) => {
   const text = String(value ?? "").trim();
   if (!text) return "";
+  if (PERMISSION_ALIASES[text]) return PERMISSION_ALIASES[text];
   if (permissionLabelSet.has(text)) return text;
   if (permissionIdToLabel[text]) return permissionIdToLabel[text];
   return text;

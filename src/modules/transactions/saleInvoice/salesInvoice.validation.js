@@ -137,6 +137,12 @@ export const bulkUnpostSalesInvoiceSchema = z
   })
   .strict();
 
+export const deleteSalesInvoiceSchema = z
+  .object({
+    salesInvoiceId: objectId("Sales invoice id"),
+  })
+  .strict();
+
 export const addSalesInvoiceRemarksSchema = z
   .object({
     SalesInvoice: z

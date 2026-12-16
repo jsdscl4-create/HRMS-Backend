@@ -8,6 +8,7 @@ import {
   bulkPostSalesInvoiceService,
   bulkUnpostSalesInvoiceService,
   createSalesInvoiceService,
+  deleteSalesInvoiceService,
   postSalesInvoiceService,
   salesInvoiceByIdsService,
   salesInvoiceDetailService,
@@ -156,6 +157,15 @@ export const addSalesInvoiceRemarksController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.salesInvoiceRemarksUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const deleteSalesInvoiceController = catchAsync(async (req, res) => {
+  const data = await deleteSalesInvoiceService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.salesInvoiceDeletedSuccessfully,
     data,
   });
 });

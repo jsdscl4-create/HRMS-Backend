@@ -3,12 +3,16 @@ import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   createDistributorSaleInvoiceController,
+  deleteDistributorSaleInvoiceController,
   distributorLedgerController,
   distributorPriceListController,
   distributorSaleInvoiceDetailController,
   distributorSaleInvoiceListController,
 } from "./saleInvoice.controller.js";
-import { createDistributorSaleInvoiceSchema } from "./saleInvoice.validation.js";
+import {
+  createDistributorSaleInvoiceSchema,
+  deleteDistributorSaleInvoiceSchema,
+} from "./saleInvoice.validation.js";
 
 const distributorSaleInvoiceRoutes = Router();
 
@@ -17,6 +21,13 @@ distributorSaleInvoiceRoutes.post(
   authMiddleware,
   validationPipe(createDistributorSaleInvoiceSchema),
   createDistributorSaleInvoiceController,
+);
+
+distributorSaleInvoiceRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteDistributorSaleInvoiceSchema),
+  deleteDistributorSaleInvoiceController,
 );
 
 distributorSaleInvoiceRoutes.get(

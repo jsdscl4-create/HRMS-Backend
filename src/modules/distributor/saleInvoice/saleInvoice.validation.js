@@ -101,3 +101,9 @@ export const createDistributorSaleInvoiceSchema = z
     Remarks: optStr,
   })
   .strict();
+
+export const deleteDistributorSaleInvoiceSchema = z
+  .object({
+    distributorSaleInvoiceId: objectId("Distributor sale invoice id"),
+  })
+  .strict();

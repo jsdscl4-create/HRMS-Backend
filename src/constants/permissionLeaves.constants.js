@@ -1063,6 +1063,10 @@ export const permissionLeaves = [
     "label": "View Distributor Invoice"
   },
   {
+    "id": "DeleteDistributorInvoice",
+    "label": "Delete Distributor Invoice"
+  },
+  {
     "id": "ListDistributorSalesReturn",
     "label": "List Distributor Sales Return"
   },
@@ -1264,7 +1268,7 @@ export const permissionLeaves = [
   },
   {
     "id": "DeleteSales",
-    "label": "Delete Sales"
+    "label": "Delete Sales Invoice"
   },
   {
     "id": "ListSales",

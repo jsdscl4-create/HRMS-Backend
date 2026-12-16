@@ -119,6 +119,30 @@ export class DistributorSaleInvoiceRepository {
     return created;
   }
 
+  async findById(_id, session) {
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await DistrbutorInvoice.findById(objectId)
+      .session(session ?? null)
+      .lean();
+  }
+
+  async deleteById(_id, session) {
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await DistrbutorInvoice.findByIdAndDelete(objectId)
+      .session(session ?? null)
+      .lean();
+  }
+
+  async deleteVoucherByNumber(VoucherNumber, session) {
+    const number = String(VoucherNumber || "").trim();
+    if (!number) return null;
+    return await Voucher.findOneAndDelete({ VoucherNumber: number }).session(
+      session ?? null,
+    );
+  }
+
   async findDetailedById(_id) {
     return await withDetails(DistrbutorInvoice.findById(_id)).lean();
   }

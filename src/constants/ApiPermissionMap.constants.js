@@ -436,6 +436,11 @@ export const apiPermissionMap = [
   entry("/api/sales-invoice/bulk-post", ["Post Sales"], ["PATCH"]),
   entry("/api/sales-invoice/unpost", ["UnPost Sales"], ["PATCH"]),
   entry("/api/sales-invoice/bulk-unpost", ["UnPost Sales"], ["PATCH"]),
+  entry(
+    "/api/sales-invoice/delete",
+    ["Delete Sales Invoice", "Delete Sales"],
+    ["PATCH"],
+  ),
   entry("/api/sales-invoice/remarks", withRealize("Add Remarks", "Edit Sales"), [
     "PATCH",
   ]),
@@ -1016,11 +1021,17 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry(
+    "/api/distributor-sale-invoice/delete",
+    ["Delete Distributor Invoice"],
+    ["PATCH"],
+  ),
+  entry(
     "/api/distributor-sale-invoice",
     [
       "Distributor Invoice List",
       "Add Distributor Invoice",
       "View Distributor Invoice",
+      "Delete Distributor Invoice",
     ],
     null,
   ),

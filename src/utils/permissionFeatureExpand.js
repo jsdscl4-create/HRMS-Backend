@@ -3,9 +3,15 @@ import {
   permissionLabelSet,
 } from "../constants/permissionLeaves.constants.js";
 
+const PERMISSION_ALIASES = {
+  "Delete Sales": "Delete Sales Invoice",
+  "Delete Sale Invoice": "Delete Sales Invoice",
+};
+
 const canonical = (value) => {
   const text = String(value ?? "").trim();
   if (!text) return "";
+  if (PERMISSION_ALIASES[text]) return PERMISSION_ALIASES[text];
   if (permissionLabelSet.has(text)) return text;
   if (permissionIdToLabel[text]) return permissionIdToLabel[text];
   return text;
