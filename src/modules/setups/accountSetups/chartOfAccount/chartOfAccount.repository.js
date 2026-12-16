@@ -98,16 +98,20 @@ export class ChartOfAccountRepository {
     );
   }
 
-  async deleteById(data) {
-    const objectId = toObjectId(data?._id);
+  /** Permanent remove from chartofaccounts collection. */
+  async hardDeleteById(_id) {
+    const objectId = toObjectId(_id);
     if (!objectId) return null;
-    return await ChartOfAccount.findByIdAndUpdate(
-      objectId,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
+    return await ChartOfAccount.findByIdAndDelete(objectId).lean();
+  }
+
+  /** Drop deleted id from every user's assigned ChartOfAccounts. */
+  async pullFromUserAssignments(accountId) {
+    const objectId = toObjectId(accountId);
+    if (!objectId) return;
+    await UserModel.updateMany(
+      { ChartOfAccounts: objectId },
+      { $pull: { ChartOfAccounts: objectId } },
     );
   }
 

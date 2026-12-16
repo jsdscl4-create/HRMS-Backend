@@ -159,17 +159,24 @@ export const updateChartOfAccountService = async (data, userId) => {
   return await chartOfAccountRepository.findDetailedById(chartOfAccountId);
 };
 
-export const deleteChartOfAccountService = async (data, userId) => {
+export const deleteChartOfAccountService = async (data, _userId) => {
   const { chartOfAccountId } = data;
-  const record = await chartOfAccountRepository.findById(chartOfAccountId);
+  const record = await chartOfAccountRepository.findDetailedById(
+    chartOfAccountId,
+  );
   if (!record) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chartOfAccountNotFound);
   }
-  await chartOfAccountRepository.deleteById({
-    _id: chartOfAccountId,
-    userId,
-  });
-  return await chartOfAccountRepository.findDetailedById(chartOfAccountId);
+
+  const deleted = await chartOfAccountRepository.hardDeleteById(
+    chartOfAccountId,
+  );
+  if (!deleted) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chartOfAccountNotFound);
+  }
+
+  await chartOfAccountRepository.pullFromUserAssignments(chartOfAccountId);
+  return record;
 };
 
 export const chartOfAccountListService = async (access) => {
