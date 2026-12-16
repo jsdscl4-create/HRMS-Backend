@@ -10,9 +10,73 @@ import {
   sumLineField,
 } from "./assertAdminVoucherAccounts.js";
 
+const toCents = (value) => Math.round(money(value) * 100);
+const fromCents = (cents) => money(cents / 100);
+
+/**
+ * Header TTS is saved as sum(line.TradeOffer) on create/bulk — do not add both.
+ */
+const resolveTtsTotal = (lineTrade, headerTts) => {
+  const trade = money(lineTrade);
+  const header = money(headerTts);
+  if (trade > 0 && header > 0 && Math.abs(header - trade) < 0.02) {
+    return header;
+  }
+  if (header > 0 && trade > 0) {
+    return money(Math.max(header, trade));
+  }
+  return money(header || trade);
+};
+
+/** Force Dr === Cr in integer cents (avoids 0.01 float false-pass). */
+const forceBalanceCents = (rows, { customersId, salesRevenueId, gstId }) => {
+  let debitCents = rows.reduce((sum, row) => sum + toCents(row.Debit), 0);
+  let creditCents = rows.reduce((sum, row) => sum + toCents(row.Credit), 0);
+  const gap = debitCents - creditCents;
+  if (gap === 0) return rows;
+
+  const gstRow = rows.find(
+    (row) => String(row.Account) === String(gstId) && toCents(row.Credit) > 0,
+  );
+  const salesRow = rows.find(
+    (row) =>
+      String(row.Account) === String(salesRevenueId) && toCents(row.Credit) > 0,
+  );
+  const customerRow = rows.find(
+    (row) =>
+      String(row.Account) === String(customersId) && toCents(row.Debit) > 0,
+  );
+
+  if (gap > 0 && (gstRow || salesRow)) {
+    const adjustRow = gstRow || salesRow;
+    adjustRow.Credit = fromCents(toCents(adjustRow.Credit) + gap);
+  } else if (gap < 0 && customerRow) {
+    customerRow.Debit = fromCents(
+      Math.max(0, toCents(customerRow.Debit) + gap),
+    );
+  } else if (gstRow || salesRow) {
+    const adjustRow = gstRow || salesRow;
+    adjustRow.Credit = fromCents(
+      Math.max(0, toCents(adjustRow.Credit) + gap),
+    );
+  } else if (customerRow && gap > 0) {
+    customerRow.Debit = fromCents(
+      Math.max(0, toCents(customerRow.Debit) - gap),
+    );
+  }
+
+  return rows.filter(
+    (row) => toCents(row.Debit) > 0 || toCents(row.Credit) > 0,
+  );
+};
+
 /**
  * Server-side SI voucher from invoice + Administrative only.
  * FE VoucharData is ignored — no bypass / no empty Account lines.
+ *
+ * Gst = stored line Gst only (Excel / form) — never invent from Gross − Excl.
+ * Any Gross − Excl − Gst gap is folded into Sales Revenue so Dr = Cr.
+ * Customer debit uses balanced identity (not raw TotalAmount) to avoid 1-paisa drift.
  */
 export const buildSalesInvoiceVoucher = (invoice, admin) => {
   const lines = Array.isArray(invoice?.SalesData) ? invoice.SalesData : [];
@@ -62,12 +126,30 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     "Special Discount",
   );
   const tts = requireAdminAccount(admin, "tts", "TTS");
+  const retailWholeSale = requireAdminAccount(
+    admin,
+    "retailWholeSale",
+    "Retail Whole Sale",
+  );
+  const subDistributionPromotion = requireAdminAccount(
+    admin,
+    "subDistributionPromotion",
+    "Sub Distribution Promotion",
+  );
+  const hotZoneDrive = requireAdminAccount(
+    admin,
+    "hotZoneDrive",
+    "Hot Zone Drive",
+  );
 
-  const excl = sumLineField(lines, "TotalValueExclGst");
-  const grossTotal = sumLineField(lines, "GrossAmntinclGst");
-  const storedGst = sumLineField(lines, "Gst");
-  const derivedGst = Math.max(grossTotal - excl, 0);
-  const gstTotal = money(derivedGst > 0.009 ? derivedGst : storedGst);
+  const excl = money(sumLineField(lines, "TotalValueExclGst"));
+  const grossTotal = money(sumLineField(lines, "GrossAmntinclGst"));
+  const storedGst = money(sumLineField(lines, "Gst"));
+  const gstTotal = storedGst;
+  const grossGap = money(Math.max(grossTotal - excl, 0));
+  const salesFold = money(Math.max(grossGap - storedGst, 0));
+  const salesCredit = money(Math.max(excl + salesFold, 0));
+
   const advTotal = money(sumLineField(lines, "AdvanceTax"));
   const diBspass = money(sumLineField(lines, "diBspass"));
   const rToffer = money(sumLineField(lines, "RToffer"));
@@ -75,26 +157,11 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
   const rpDrive = money(sumLineField(lines, "RpDrive"));
   const wholesaleDeal = money(sumLineField(lines, "WHOLESALEDEAL"));
   const special = money(sumLineField(lines, "SPECIALDISCOUNT"));
+  const rtWholeSale = money(sumLineField(lines, "RTWholeSale"));
+  const subDisTPromotion = money(sumLineField(lines, "SubDisTPromotion"));
+  const hotZone = money(sumLineField(lines, "HOTZONEDRIVE"));
   const trade = money(sumLineField(lines, "TradeOffer"));
-  const headerTts = money(invoice?.TTS);
-  const ttsTotal = money(trade + headerTts);
-  const linesNet = money(sumLineField(lines, "netAmunt"));
-  const savedTotal = money(invoice?.TotalAmount);
-  const offersTotal = money(
-    diBspass + rToffer + wToffer + rpDrive + wholesaleDeal + special + ttsTotal,
-  );
-  const net = money(
-    savedTotal > 0
-      ? savedTotal
-      : linesNet > 0
-        ? linesNet
-        : Math.max(
-            (grossTotal > 0 ? grossTotal : excl + gstTotal) -
-              offersTotal +
-              advTotal,
-            0,
-          ),
-  );
+  const ttsTotal = resolveTtsTotal(trade, invoice?.TTS);
 
   const discountRows = [
     { amount: diBspass, account: distributorDiscount },
@@ -103,8 +170,20 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     { amount: rpDrive, account: retailPowerDrive },
     { amount: wholesaleDeal, account: wholeSaleDeal },
     { amount: special, account: specialDiscount },
+    { amount: rtWholeSale, account: retailWholeSale },
+    { amount: subDisTPromotion, account: subDistributionPromotion },
+    { amount: hotZone, account: hotZoneDrive },
     { amount: ttsTotal, account: tts },
   ];
+
+  const offersTotal = money(
+    discountRows.reduce((sum, row) => sum + money(row.amount), 0),
+  );
+
+  // Always identity net so Dr/Cr match — do not use raw TotalAmount (float drift).
+  const net = money(
+    Math.max(salesCredit + gstTotal + advTotal - offersTotal, 0),
+  );
 
   const missing = [];
   if (!customers.id) missing.push(customers.missing);
@@ -116,7 +195,6 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
   });
   assertAdminAccountsPresent(admin, missing);
 
-  const salesCredit = money(Math.max(excl, 0));
   const rows = [];
 
   if (net > 0) {
@@ -162,33 +240,25 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     });
   }
 
-  let totalDebit = money(rows.reduce((sum, row) => sum + money(row.Debit), 0));
-  let totalCredit = money(
-    rows.reduce((sum, row) => sum + money(row.Credit), 0),
+  const finalRows = forceBalanceCents(rows, {
+    customersId: customers.id,
+    salesRevenueId: salesRevenue.id,
+    gstId: gst.id,
+  });
+
+  const totalDebit = fromCents(
+    finalRows.reduce((sum, row) => sum + toCents(row.Debit), 0),
   );
-  const imbalance = money(totalDebit - totalCredit);
-  if (Math.abs(imbalance) > 0.01) {
-    const gstRow = rows.find(
-      (row) => String(row.Account) === String(gst.id) && money(row.Credit) > 0,
-    );
-    const salesRow = rows.find(
-      (row) =>
-        String(row.Account) === String(salesRevenue.id) &&
-        money(row.Credit) > 0,
-    );
-    const adjustRow = gstRow || salesRow;
-    if (adjustRow) {
-      adjustRow.Credit = money(Math.max(0, money(adjustRow.Credit) + imbalance));
-      totalDebit = money(rows.reduce((sum, row) => sum + money(row.Debit), 0));
-      totalCredit = money(
-        rows.reduce((sum, row) => sum + money(row.Credit), 0),
-      );
-    }
-  }
+  const totalCredit = fromCents(
+    finalRows.reduce((sum, row) => sum + toCents(row.Credit), 0),
+  );
 
-  assertVoucherLinesHaveAccounts(rows);
+  assertVoucherLinesHaveAccounts(finalRows);
 
-  if (totalDebit <= 0 || Math.abs(totalDebit - totalCredit) > 0.01) {
+  if (
+    totalDebit <= 0 ||
+    toCents(totalDebit) !== toCents(totalCredit)
+  ) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.distributorSaleInvoiceVoucherBalanceInvalid,
@@ -196,7 +266,7 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
   }
 
   return {
-    VoucharData: rows,
+    VoucharData: finalRows,
     VoucherMainAccount: customers.id,
     TotalDebit: String(totalDebit),
     TotalCredit: String(totalCredit),

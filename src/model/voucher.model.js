@@ -117,13 +117,14 @@ const voucherSchema = new mongoose.Schema(
 
 voucherSchema.pre("validate", function balancedVoucharData() {
   const rows = Array.isArray(this.VoucharData) ? this.VoucharData : [];
-  let totalDebit = 0;
-  let totalCredit = 0;
+  // Compare in integer cents — float sum of 2-dp amounts can be 0.0100000002.
+  let debitCents = 0;
+  let creditCents = 0;
   for (const row of rows) {
-    totalDebit += toNumber(row?.Debit);
-    totalCredit += toNumber(row?.Credit);
+    debitCents += Math.round(toNumber(row?.Debit) * 100);
+    creditCents += Math.round(toNumber(row?.Credit) * 100);
   }
-  if (Math.abs(totalDebit - totalCredit) > 0.01) {
+  if (debitCents !== creditCents) {
     this.invalidate(
       "VoucharData",
       "Total debit must equal total credit",

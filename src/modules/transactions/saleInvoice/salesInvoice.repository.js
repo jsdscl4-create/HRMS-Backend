@@ -21,7 +21,7 @@ const withDetails = (query) =>
     .populate("Location", "code LocationName")
     .populate(
       "SalesData.product",
-      "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
+      "code ProductName mastercode BoxinCarton PcsinBox TPSale TPPurchase OpeningRate",
     )
     .populate("createdBy", "firstname lastname username");
 
@@ -144,11 +144,13 @@ export class SalesInvoiceRepository {
   }
 
   listQuery(search, status) {
-    // List omits SalesData line items — full populate makes the JSON
-    // payload exceed V8's max string length (RangeError: Invalid string length).
-    // Use findDetailedById / findDetailedByIds for full invoice + lines.
+    // Keep only money fields on SalesData for list totals — full product
+    // populate blows the JSON payload (RangeError: Invalid string length).
+    // Use findDetailedById / findDetailedByIds for edit/view lines.
     return SalesInvoice.find(this.listFilter(search, status))
-      .select("-SalesData")
+      .select(
+        "SalesInvoice SalesFlowRef SalesInvoiceDate Client OrderBooker Store Location PostStatus StockDeducted VoucherRef TotalAmount RecivedAmount RemainingAmount TTS Shortage Remarks createdBy createdAt SalesData.TotalValueExclGst SalesData.Gst SalesData.netAmunt",
+      )
       .populate("Client", "code CutomerName ShopOwner")
       .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
       .populate("Store", "code StoreName")
