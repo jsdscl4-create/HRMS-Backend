@@ -267,6 +267,7 @@ export const salesInvoiceListService = async (query = {}) => {
     page: pageRaw,
     limit: limitRaw,
     search: query.search,
+    status: String(query.status || "").trim().toLowerCase(),
   });
 };
 

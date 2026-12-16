@@ -9,7 +9,9 @@ import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import {
   createDepartmentController,
   deleteDepartmentController,
+  departmentByIdController,
   departmentListController,
+  departmentNameIdController,
   updateDepartmentController,
 } from "./department.controller.js";
 
@@ -36,5 +38,7 @@ departmentRoutes.patch(
   deleteDepartmentController,
 );
 departmentRoutes.get("/list", authMiddleware, departmentListController);
+departmentRoutes.get("/name-id", authMiddleware, departmentNameIdController);
+departmentRoutes.get("/:id", authMiddleware, departmentByIdController);
 
 export default departmentRoutes;

@@ -1,6 +1,9 @@
 import { HTTP_STATUS } from "../constants/httpStatus.js";
 import { AppError } from "../errors/AppError.js";
 import StockModal from "../model/stock.model.js";
+import { Sku } from "../modules/setups/productSetup/sku/sku.model.js";
+import { Location } from "../modules/setups/userSetups/location/location.model.js";
+import { Store } from "../modules/setups/userSetups/store/store.model.js";
 import { idOf, toObjectId } from "./objectId.js";
 
 const idOrString = (value) => {
@@ -101,6 +104,71 @@ const findProductBalances = async (productId, session) => {
 };
 
 const sessionOpts = (session) => (session ? { session } : {});
+
+const nameMapOf = async (Model, ids, pick, session) => {
+  const oids = [...ids].map((id) => toObjectId(id)).filter(Boolean);
+  if (!oids.length) return new Map();
+  // native collection: no sanitizeFilter / populate needed for a plain lookup
+  const docs = await Model.collection
+    .find({ _id: { $in: oids } }, sessionOpts(session))
+    .toArray();
+  return new Map(docs.map((doc) => [String(doc._id), pick(doc)]));
+};
+
+const productLabel = (sku) => {
+  const name = String(sku?.ProductName ?? "").trim();
+  const ref = String(sku?.salesFlowRef ?? "").trim();
+  if (name && ref) return `${name} (${ref})`;
+  return name || ref;
+};
+
+/**
+ * Stock errors carry ids; add readable names next to them
+ * (productName / storeName / locationName) so users never see raw ids.
+ * Ids are kept for callers that still need them.
+ */
+const withDisplayNames = async (details = [], session) => {
+  const productIds = new Set();
+  const storeIds = new Set();
+  const locationIds = new Set();
+  for (const row of details) {
+    if (row.product) productIds.add(String(row.product));
+    if (row.store) storeIds.add(String(row.store));
+    if (row.location) locationIds.add(String(row.location));
+    for (const balance of row.balances || []) {
+      if (balance.store) storeIds.add(String(balance.store));
+      if (balance.location) locationIds.add(String(balance.location));
+    }
+  }
+
+  try {
+    const [products, stores, locations] = await Promise.all([
+      nameMapOf(Sku, productIds, productLabel, session),
+      nameMapOf(Store, storeIds, (doc) => doc.StoreName, session),
+      nameMapOf(Location, locationIds, (doc) => doc.LocationName, session),
+    ]);
+
+    return details.map((row) => ({
+      ...row,
+      productName: products.get(String(row.product)) || undefined,
+      storeName: stores.get(String(row.store)) || undefined,
+      locationName: locations.get(String(row.location)) || undefined,
+      ...(row.balances
+        ? {
+            balances: row.balances.map((balance) => ({
+              ...balance,
+              storeName: stores.get(String(balance.store)) || undefined,
+              locationName:
+                locations.get(String(balance.location)) || undefined,
+            })),
+          }
+        : {}),
+    }));
+  } catch {
+    // names are a nicety — never hide the real stock error because of them
+    return details;
+  }
+};
 
 /**
  * IN: increase qty + amount (upsert). Then AvgRate = Amount / TotalQuantity.
@@ -207,7 +275,7 @@ export const reduceStock = async (entries = [], options = {}) => {
         product: productId,
         available: 0,
         required: quantity,
-        reason: "Product not found",
+        reason: "No stock for this product in the selected store and location",
         store: storeId,
         location: locationId,
         // Stock often exists under another Store/Location — surface it.
@@ -270,7 +338,10 @@ export const reduceStock = async (entries = [], options = {}) => {
   }
 
   if (details.length) {
-    throw new StockError("Insufficient stock", details);
+    throw new StockError(
+      "Insufficient stock",
+      await withDisplayNames(details, session),
+    );
   }
 
   await recalculateAvgRate(keys, { session });

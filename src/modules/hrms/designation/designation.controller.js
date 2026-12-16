@@ -5,7 +5,10 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   createDesignationService,
   deleteDesignationService,
+  designationByDepartmentService,
+  designationByIdService,
   designationListService,
+  designationNameIdService,
   updateDesignationService,
 } from "./designation.service.js";
 
@@ -20,8 +23,7 @@ export const createDesignationController = catchAsync(async (req, res) => {
 });
 
 export const updateDesignationController = catchAsync(async (req, res) => {
-  const userId = req.user?.userId;
-  const updatedDesignation = await updateDesignationService(req.body, userId);
+  const updatedDesignation = await updateDesignationService(req.body);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.designationUpdatedSuccessfully,
@@ -30,8 +32,7 @@ export const updateDesignationController = catchAsync(async (req, res) => {
 });
 
 export const deleteDesignationController = catchAsync(async (req, res) => {
-  const userId = req.user?.userId;
-  const deletedDesignation = await deleteDesignationService(req.body, userId);
+  const deletedDesignation = await deleteDesignationService(req.body);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.designationDeletedSuccessfully,
@@ -40,11 +41,41 @@ export const deleteDesignationController = catchAsync(async (req, res) => {
 });
 
 export const designationListController = catchAsync(async (req, res) => {
-  const userId = req.user?.userId;
   const designations = await designationListService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.designationFetchedSuccessfully,
     data: designations,
+  });
+});
+
+export const designationNameIdController = catchAsync(async (req, res) => {
+  const designations = await designationNameIdService();
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.designationFetchedSuccessfully,
+    data: designations,
+  });
+});
+
+export const designationByDepartmentController = catchAsync(
+  async (req, res) => {
+    const designations = await designationByDepartmentService(
+      req.params.departmentId,
+    );
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.designationFetchedSuccessfully,
+      data: designations,
+    });
+  },
+);
+
+export const designationByIdController = catchAsync(async (req, res) => {
+  const designation = await designationByIdService(req.params.id);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.designationFetchedSuccessfully,
+    data: designation,
   });
 });

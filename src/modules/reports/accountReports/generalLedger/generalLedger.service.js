@@ -87,10 +87,8 @@ export const generalLedgerReportService = async (body, user) => {
 
   const resolvedAccountIds = accounts.map((acc) => String(acc._id));
   const accountSet = new Set(resolvedAccountIds);
-  // Include Head Office ("0") with any department filter — blank-store CR/BR Advance.
-  const storeSet = storeIds.length
-    ? new Set([...storeIds.map(String), "0"])
-    : null;
+  // Only the selected departments; Head Office ("0") only when selected.
+  const storeSet = storeIds.length ? new Set(storeIds.map(String)) : null;
 
   const firstOpening = await repo.findOpeningForStart(startDate);
   const fyStart = firstOpening?.DateStart || startDate;

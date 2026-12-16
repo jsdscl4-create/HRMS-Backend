@@ -8,7 +8,6 @@ import {
 } from "./companyPolicy.service.js";
 
 export const fetchCompanyPolicyController = catchAsync(async (req, res) => {
-  const userId = req.user.userId;
   const companyPolicy = await fetchCompanyPolicyService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
@@ -18,11 +17,11 @@ export const fetchCompanyPolicyController = catchAsync(async (req, res) => {
 });
 
 export const updateCompanyPolicyController = catchAsync(async (req, res) => {
-  const userId = req.user.userId;
-  const companyPolicy = await updateCompanyPolicyService(req.body);
+  const userId = req.user?.userId;
+  const companyPolicy = await updateCompanyPolicyService(req.body, userId);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
-    message: labels.companyPolicyFetchSuccessfully,
+    message: labels.companyPolicyUpdatedSuccessfully,
     data: companyPolicy,
   });
 });

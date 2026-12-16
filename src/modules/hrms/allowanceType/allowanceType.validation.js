@@ -1,7 +1,18 @@
 // validators/allowanceType.validator.js
 import { z } from "zod";
 
-const TYPES = ["fixed", "percentage"];
+const TYPES = ["per_month", "per_day"];
+
+// select / form values arrive as "true" / "false" strings
+const boolish = (label) =>
+  z.preprocess(
+    (value) => {
+      if (value === "true") return true;
+      if (value === "false") return false;
+      return value;
+    },
+    z.boolean({ message: `${label} must be true or false` }),
+  );
 
 const baseShape = {
   name: z
@@ -12,63 +23,43 @@ const baseShape = {
 
   defaultAmount: z.coerce
     .number({ message: "Default amount must be a number" })
-    .min(1, "Default amount cannot be negative")
-    .default(0),
+    .min(0, "Default amount cannot be negative"),
 
-  type: z
-    .enum(TYPES, { message: "Type must be fixed or percentage" })
-    .default("fixed"),
+  type: z.enum(TYPES, { message: "Type must be per_month or per_day" }),
 
-  active: z.boolean({ message: "Active must be true or false" }).default(true),
+  description: z.string().trim().max(500, "Description is too long"),
+
+  taxApplicable: boolish("Tax applicable"),
+
+  active: boolish("Active"),
 };
 
-// percentage ho to 100 se zyada nahi ho sakta
-const percentageRule = (data, ctx) => {
-  if (data.type === "percentage" && data.defaultAmount > 100) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["defaultAmount"],
-      message: "Percentage cannot be more than 100",
-    });
-  }
-};
-
-// Create
+// Create: code is server generated; only name is required
 export const createAllowanceTypeSchema = z
-  .object(baseShape)
-  .strict() // createdBy jaisi extra fields reject
-  .superRefine(percentageRule);
+  .object({
+    name: baseShape.name,
+    defaultAmount: baseShape.defaultAmount.default(0),
+    type: baseShape.type.default("per_month"),
+    description: baseShape.description.optional(),
+    taxApplicable: baseShape.taxApplicable.optional(),
+    active: baseShape.active.default(true),
+  })
+  .strict(); // createdBy / code jaisi extra fields reject
 
 // Update: sab fields optional, default nahi lagte
 export const updateAllowanceTypeSchema = z
   .object({
     name: baseShape.name.optional(),
-    defaultAmount: z.coerce
-      .number()
-      .min(0, "Default amount cannot be negative")
-      .optional(),
-    type: z
-      .enum(TYPES, { message: "Type must be fixed or percentage" })
-      .optional(),
-    active: z.boolean().optional(),
+    defaultAmount: baseShape.defaultAmount.optional(),
+    type: baseShape.type.optional(),
+    description: baseShape.description.optional(),
+    taxApplicable: baseShape.taxApplicable.optional(),
+    active: baseShape.active.optional(),
     allowanceTypeId: z.string().min(1, "Allowance type ID is required!"),
   })
   .strict()
-  .refine((d) => Object.keys(d).length > 0, {
+  .refine((d) => Object.keys(d).length > 1, {
     message: "At least one field is required",
-  })
-  .superRefine((data, ctx) => {
-    if (
-      data.type === "percentage" &&
-      data.defaultAmount !== undefined &&
-      data.defaultAmount > 100
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["defaultAmount"],
-        message: "Percentage cannot be more than 100",
-      });
-    }
   });
 
 export const deleteAllowanceTypeSchema = z.object({

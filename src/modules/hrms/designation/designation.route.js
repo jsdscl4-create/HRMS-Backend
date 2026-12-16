@@ -9,7 +9,10 @@ import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import {
   createDesignationController,
   deleteDesignationController,
+  designationByDepartmentController,
+  designationByIdController,
   designationListController,
+  designationNameIdController,
   updateDesignationController,
 } from "./designation.controller.js";
 
@@ -36,5 +39,12 @@ designationRoutes.patch(
   deleteDesignationController,
 );
 designationRoutes.get("/list", authMiddleware, designationListController);
+designationRoutes.get("/name-id", authMiddleware, designationNameIdController);
+designationRoutes.get(
+  "/by-department/:departmentId",
+  authMiddleware,
+  designationByDepartmentController,
+);
+designationRoutes.get("/:id", authMiddleware, designationByIdController);
 
 export default designationRoutes;

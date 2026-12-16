@@ -299,11 +299,9 @@ export class GeneralLedgerRepository {
     });
 
     if (storeIds.length) {
-      // Always keep Head Office / blank-store lines ("0") with department filters —
-      // Cash/Bank receipt Advance vouchers often have no line store (HO).
-      const storeMatchIds = [
-        ...new Set([...storeIds.map(String), "0"]),
-      ];
+      // Only the selected departments. Head Office / blank-store lines ("0")
+      // appear only when Head Office itself is selected.
+      const storeMatchIds = [...new Set(storeIds.map(String))];
       pipeline.push({
         $match: { $expr: { $in: [storeExpr, storeMatchIds] } },
       });
@@ -363,9 +361,7 @@ export class GeneralLedgerRepository {
     });
 
     if (storeIds.length) {
-      const storeMatchIds = [
-        ...new Set([...storeIds.map(String), "0"]),
-      ];
+      const storeMatchIds = [...new Set(storeIds.map(String))];
       pipeline.push({
         $match: { $expr: { $in: [storeExpr, storeMatchIds] } },
       });
