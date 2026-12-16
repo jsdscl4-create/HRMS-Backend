@@ -8,7 +8,9 @@ import {
 } from "./deductionType.validation.js";
 import {
   createDeductionTypeController,
+  deductionTypeByIdController,
   deductionTypeListController,
+  deductionTypeNameIdController,
   deleteDeductionTypeController,
   updateDeductionTypeController,
 } from "./deductionType.controller.js";
@@ -36,5 +38,11 @@ deductionTypeRoutes.patch(
   deleteDeductionTypeController,
 );
 deductionTypeRoutes.get("/list", authMiddleware, deductionTypeListController);
+deductionTypeRoutes.get(
+  "/name-id",
+  authMiddleware,
+  deductionTypeNameIdController,
+);
+deductionTypeRoutes.get("/:id", authMiddleware, deductionTypeByIdController);
 
 export default deductionTypeRoutes;

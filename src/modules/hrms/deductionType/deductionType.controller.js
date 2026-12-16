@@ -3,10 +3,12 @@ import { labels } from "../../../labels/index.js";
 import { catchAsync } from "../../../utils/catchAsync.js";
 import { sendResponse } from "../../../utils/sendResponse.js";
 import {
-    createDeductionTypeService,
-    deductionTypeListService,
-    deleteDeductionTypeService,
-    updateDeductionTypeService,
+  createDeductionTypeService,
+  deductionTypeByIdService,
+  deductionTypeListService,
+  deductionTypeNameIdService,
+  deleteDeductionTypeService,
+  updateDeductionTypeService,
 } from "./deductionType.service.js";
 
 export const createDeductionTypeController = catchAsync(async (req, res) => {
@@ -20,11 +22,7 @@ export const createDeductionTypeController = catchAsync(async (req, res) => {
 });
 
 export const updateDeductionTypeController = catchAsync(async (req, res) => {
-  const userId = req.user.userId;
-  const updatedDeductionType = await updateDeductionTypeService(
-    req.body,
-    userId,
-  );
+  const updatedDeductionType = await updateDeductionTypeService(req.body);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.deductionTypeUpdatedSuccessfully,
@@ -33,11 +31,7 @@ export const updateDeductionTypeController = catchAsync(async (req, res) => {
 });
 
 export const deleteDeductionTypeController = catchAsync(async (req, res) => {
-  const userId = req.user.userId;
-  const deletedDeductionType = await deleteDeductionTypeService(
-    req.body,
-    userId,
-  );
+  const deletedDeductionType = await deleteDeductionTypeService(req.body);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.deductionTypeDeletedSuccessfully,
@@ -46,11 +40,28 @@ export const deleteDeductionTypeController = catchAsync(async (req, res) => {
 });
 
 export const deductionTypeListController = catchAsync(async (req, res) => {
-  const userId = req.user.userId;
   const deductionTypes = await deductionTypeListService();
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.deductionTypeFetchedSuccessfully,
     data: deductionTypes,
+  });
+});
+
+export const deductionTypeNameIdController = catchAsync(async (req, res) => {
+  const deductionTypes = await deductionTypeNameIdService();
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deductionTypeFetchedSuccessfully,
+    data: deductionTypes,
+  });
+});
+
+export const deductionTypeByIdController = catchAsync(async (req, res) => {
+  const deductionType = await deductionTypeByIdService(req.params.id);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deductionTypeFetchedSuccessfully,
+    data: deductionType,
   });
 });

@@ -7,7 +7,9 @@ import {
   updateAllowanceTypeSchema,
 } from "./allowanceType.validation.js";
 import {
+  allowanceTypeByIdController,
   allowanceTypeListController,
+  allowanceTypeNameIdController,
   createAllowanceTypeController,
   deleteAllowanceTypeController,
   updateAllowanceTypeController,
@@ -37,5 +39,11 @@ allowanceTypeRoutes.patch(
 );
 
 allowanceTypeRoutes.get("/list", authMiddleware, allowanceTypeListController);
+allowanceTypeRoutes.get(
+  "/name-id",
+  authMiddleware,
+  allowanceTypeNameIdController,
+);
+allowanceTypeRoutes.get("/:id", authMiddleware, allowanceTypeByIdController);
 
 export default allowanceTypeRoutes;

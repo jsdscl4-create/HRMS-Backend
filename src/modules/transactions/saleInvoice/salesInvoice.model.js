@@ -69,8 +69,7 @@ const salesInvoiceSchema = new Schema(
         "At least one product is required",
       ],
     },
-    PostStatus: { type: Boolean, required: true, default: false },
-    VoucherRef: { type: String, trim: true, unique: true, sparse: true },
+    PostStatus: { type: Boolean, required: true, default: false },    VoucherRef: { type: String, trim: true, unique: true, sparse: true },
     TotalAmount: {
       type: Number,
       default: 0,

@@ -12,6 +12,7 @@ export class CompanyPolicyRepository {
   async updateById(data) {
     return await CompanyPolicy.findByIdAndUpdate(data._id, data.data, {
       new: true,
+      runValidators: true,
     });
   }
 }

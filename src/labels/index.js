@@ -201,6 +201,10 @@ export const labels = {
   departmentUpdatedSuccessfully: "Department updated successfully",
   departmentDeletedSuccessfully: "Department deleted successfully",
   departmentNotFound: "Department not found",
+  departmentAlreadyExists: "A department with this name already exists",
+  designationAlreadyExists: "A designation with this name already exists",
+  allowanceTypeAlreadyExists: "An allowance type with this name already exists",
+  deductionTypeAlreadyExists: "A deduction type with this name already exists",
   departmentFetchedSuccessfully: "Department fetched successfully",
 
   designationCreatedSuccessfully: "Designation created successfully",
@@ -253,6 +257,7 @@ export const labels = {
     "Earning deduction code fetched successfully",
 
   companyPolicyFetchSuccessfully: "Company policy fetched successfully",
+  companyPolicyNotFound: "Company policy not found",
   companyPolicyUpdatedSuccessfully: "Company policy updated successfully",
 
   employeeNotFound: "Employee not found.",
