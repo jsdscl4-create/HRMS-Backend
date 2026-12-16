@@ -748,9 +748,9 @@ export const labels = {
   distributorSaleInvoiceVoucherBalanceInvalid:
     "DSL voucher total debit must equal total credit and be greater than 0",
   distributorSaleInvoiceAdminNotFound:
-    "Administrative accounts not configured",
+    "Voucher cannot be created because account is not selected on Administrative",
   distributorSaleInvoiceAdminAccountsMissing:
-    "Required administrative accounts missing for DSL voucher — set them in Administrative (e.g. Customers / Sales Revenue)",
+    "Voucher cannot be created because account is not selected on Administrative",
   distributorSaleInvoiceDcCancelled:
     "Cannot invoice a Cancelled delivery challan",
   distributorSaleInvoiceDcAlreadyInvoiced:

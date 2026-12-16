@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import UserModel from "../../../../model/user.model.js";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { asNum, money } from "../../../../utils/number.js";
 import { toObjectId } from "../../../../utils/objectId.js";
@@ -51,6 +52,25 @@ const withParents = (query) =>
 export class ChartOfAccountRepository {
   async create(data) {
     return await ChartOfAccount.create({ ...data, createdBy: data?.userId });
+  }
+
+  /**
+   * Restricted users (non-empty ChartOfAccounts) must get new accounts
+   * on their assignment or the setup list hides them after create.
+   * Empty ChartOfAccounts = see all — do not start restricting.
+   */
+  async assignToUserChartOfAccounts(userId, accountId) {
+    const uid = toObjectId(userId);
+    const aid = toObjectId(accountId);
+    if (!uid || !aid) return;
+    const user = await UserModel.findById(uid).select("ChartOfAccounts").lean();
+    if (!user) return;
+    const list = Array.isArray(user.ChartOfAccounts) ? user.ChartOfAccounts : [];
+    if (!list.length) return;
+    await UserModel.updateOne(
+      { _id: uid },
+      { $addToSet: { ChartOfAccounts: aid } },
+    );
   }
 
   async findById(_id) {

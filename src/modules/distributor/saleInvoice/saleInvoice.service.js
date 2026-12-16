@@ -7,8 +7,8 @@ import { getNextCode } from "../../../utils/nextCode.js";
 import { money } from "../../../utils/number.js";
 import { idHex as idOf, toObjectId } from "../../../utils/objectId.js";
 import {
+  normalizeAdministrativeAccounts,
   resolveAdminAccountId,
-  withCoaAccountFallbacks,
 } from "../../../utils/administrativeAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { loadClientLedger } from "../../../utils/knockoff.js";
@@ -254,18 +254,8 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
       labels.distributorSaleInvoiceAdminNotFound,
     );
   }
-  // FE Administrative form also name-matches COA when saved fields are empty —
-  // use the same fallback so DSL create doesn't fail on unset customers/etc.
-  const chartAccounts = await repository.findChartAccountsForAdmin();
-  const admin = withCoaAccountFallbacks(adminRaw, chartAccounts, [
-    "customers",
-    "salesRevenue",
-    "tradeOffer",
-    "specialDiscount",
-    "specialTradeOffer",
-    "transporter",
-    "distributorDiscount",
-  ]);
+  // Strict: only accounts saved on Administrative (no COA name-guess).
+  const admin = normalizeAdministrativeAccounts(adminRaw);
 
   const totalFromBody = Number(data.TotalAmount);
   const TotalAmount =

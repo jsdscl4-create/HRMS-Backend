@@ -161,24 +161,8 @@ export const resolveAdminAccountId = (admin, modernKey) => {
 };
 
 /**
- * Fill empty admin control accounts from Chart of Accounts by name
- * (same behaviour as FE Administrative form defaults).
+ * Legacy helper — COA name-guess disabled (strict Administrative only).
+ * Kept so older imports still resolve; does not fill empty admin fields.
  */
-export const withCoaAccountFallbacks = (admin, accounts = [], keys = []) => {
-  const next = admin && typeof admin === "object" ? { ...admin } : {};
-  const wanted =
-    Array.isArray(keys) && keys.length
-      ? keys
-      : Object.keys(ADMIN_ACCOUNT_MATCH_NAMES);
-
-  wanted.forEach((key) => {
-    if (resolveAdminAccountId(next, key)) return;
-    const fromCoa = findAccountIdByMatchNames(
-      accounts,
-      ADMIN_ACCOUNT_MATCH_NAMES[key] || [],
-    );
-    if (fromCoa) next[key] = fromCoa;
-  });
-
-  return normalizeAdministrativeAccounts(next);
-};
+export const withCoaAccountFallbacks = (admin, _accounts = [], _keys = []) =>
+  normalizeAdministrativeAccounts(admin);

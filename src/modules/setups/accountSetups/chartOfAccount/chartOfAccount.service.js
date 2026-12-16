@@ -138,6 +138,10 @@ export const createChartOfAccountService = async (data, userId) => {
   }
 
   const created = await chartOfAccountRepository.create(payload);
+  await chartOfAccountRepository.assignToUserChartOfAccounts(
+    userId,
+    created._id,
+  );
   return await chartOfAccountRepository.findDetailedById(created._id);
 };
 

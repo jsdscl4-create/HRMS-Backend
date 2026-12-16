@@ -1,12 +1,17 @@
 import z from "zod";
 
-const objectId = (label) =>
-  z
-    .string({ message: `${label} is invalid!` })
-    .trim()
-    .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`)
-    .nullable()
-    .optional();
+/** Valid ObjectId, or empty string (cleared account on Administrative). */
+const objectIdOrEmpty = (label) =>
+  z.preprocess(
+    (value) => (value == null ? "" : value),
+    z.union([
+      z.literal(""),
+      z
+        .string({ message: `${label} is invalid!` })
+        .trim()
+        .regex(/^[a-fA-F0-9]{24}$/, `${label} is invalid!`),
+    ]),
+  );
 
 const series = (label) =>
   z
@@ -19,39 +24,39 @@ export const updateAdministrativeSchema = z
   .object({
     cashAccountSeries: series("Cash Account Series"),
     bankAccountSeries: series("Bank Account Series"),
-    gst: objectId("Gst"),
-    wholeSaleTradeOffers: objectId("WholeSale Trade Offers"),
-    specialTradeOffer: objectId("Special Trade Offer"),
-    hotZoneDrive: objectId("Hot Zone Drive"),
-    pettyCashAccount: objectId("Petty Cash Account"),
-    advanceAccount: objectId("Advance Account"),
-    advanceTax: objectId("Advance Tax"),
-    tts: objectId("TTS"),
-    distributorDiscount: objectId("Distributor Discount"),
-    withholdingTax: objectId("Withholding Tax"),
-    differenceAccount: objectId("Difference Account"),
-    shortageAndAccessStock: objectId("Shortage and Access Stock"),
-    finishedGoods: objectId("Finished Goods"),
-    salesRevenue: objectId("Sales Revenue"),
-    retailPowerDrive: objectId("Retail Power Drive"),
-    retailWholeSale: objectId("Retail Whole Sale"),
-    transporter: objectId("Transporter"),
-    shortageAccount: objectId("Shortage Account"),
-    loanAccount: objectId("Loan Account"),
-    ebfAccount: objectId("EBF Account"),
-    ebfProfitExp: objectId("EBF Profit Exp"),
-    badDebtAccount: objectId("Bad Debt Account"),
-    customers: objectId("Customers"),
-    purchaseDiscount: objectId("Purchase Discount"),
-    subDistributionPromotion: objectId("Sub Distribution Promotion"),
-    specialDiscount: objectId("Special Discount"),
-    costOfGoodsSold: objectId("Cost of Goods Sold"),
-    unclaimedAccount: objectId("Unclaimed Account"),
-    vendors: objectId("Vendors"),
-    retailTradeOffers: objectId("Retail Trade Offers"),
-    tradeOffer: objectId("Trade Offer"),
-    wholeSaleDeal: objectId("Whole Sale Deal"),
-    damageExpireClaim: objectId("DAMAGE EXPIRE CLAIM"),
-    unrealizedAccount: objectId("Unrealized Account"),
+    gst: objectIdOrEmpty("Gst"),
+    wholeSaleTradeOffers: objectIdOrEmpty("WholeSale Trade Offers"),
+    specialTradeOffer: objectIdOrEmpty("Special Trade Offer"),
+    hotZoneDrive: objectIdOrEmpty("Hot Zone Drive"),
+    pettyCashAccount: objectIdOrEmpty("Petty Cash Account"),
+    advanceAccount: objectIdOrEmpty("Advance Account"),
+    advanceTax: objectIdOrEmpty("Advance Tax"),
+    tts: objectIdOrEmpty("TTS"),
+    distributorDiscount: objectIdOrEmpty("Distributor Discount"),
+    withholdingTax: objectIdOrEmpty("Withholding Tax"),
+    differenceAccount: objectIdOrEmpty("Difference Account"),
+    shortageAndAccessStock: objectIdOrEmpty("Shortage and Access Stock"),
+    finishedGoods: objectIdOrEmpty("Finished Goods"),
+    salesRevenue: objectIdOrEmpty("Sales Revenue"),
+    retailPowerDrive: objectIdOrEmpty("Retail Power Drive"),
+    retailWholeSale: objectIdOrEmpty("Retail Whole Sale"),
+    transporter: objectIdOrEmpty("Transporter"),
+    shortageAccount: objectIdOrEmpty("Shortage Account"),
+    loanAccount: objectIdOrEmpty("Loan Account"),
+    ebfAccount: objectIdOrEmpty("EBF Account"),
+    ebfProfitExp: objectIdOrEmpty("EBF Profit Exp"),
+    badDebtAccount: objectIdOrEmpty("Bad Debt Account"),
+    customers: objectIdOrEmpty("Customers"),
+    purchaseDiscount: objectIdOrEmpty("Purchase Discount"),
+    subDistributionPromotion: objectIdOrEmpty("Sub Distribution Promotion"),
+    specialDiscount: objectIdOrEmpty("Special Discount"),
+    costOfGoodsSold: objectIdOrEmpty("Cost of Goods Sold"),
+    unclaimedAccount: objectIdOrEmpty("Unclaimed Account"),
+    vendors: objectIdOrEmpty("Vendors"),
+    retailTradeOffers: objectIdOrEmpty("Retail Trade Offers"),
+    tradeOffer: objectIdOrEmpty("Trade Offer"),
+    wholeSaleDeal: objectIdOrEmpty("Whole Sale Deal"),
+    damageExpireClaim: objectIdOrEmpty("DAMAGE EXPIRE CLAIM"),
+    unrealizedAccount: objectIdOrEmpty("Unrealized Account"),
   })
   .strict();

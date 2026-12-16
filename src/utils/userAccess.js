@@ -194,6 +194,7 @@ export const userHasPermission = (userOrAccess, ...keys) => {
 /**
  * Filter accounts by assigned ChartOfAccounts.
  * Super Admin / empty assignment = no filter (all accounts).
+ * Creator always keeps accounts they added (even before assign-on-create).
  */
 export const filterAccountsByAccess = (accounts, userOrAccess) => {
   if (isSuperAdminUser(userOrAccess)) {
@@ -203,7 +204,16 @@ export const filterAccountsByAccess = (accounts, userOrAccess) => {
     (userOrAccess?.ChartOfAccounts ?? []).map((id) => String(id)),
   );
   if (!allowed.size) return Array.isArray(accounts) ? accounts : [];
-  return (Array.isArray(accounts) ? accounts : []).filter((account) =>
-    allowed.has(String(account?._id ?? account?.id ?? "")),
-  );
+  const userId = String(
+    userOrAccess?.userId ?? userOrAccess?._id ?? userOrAccess?.id ?? "",
+  ).trim();
+  return (Array.isArray(accounts) ? accounts : []).filter((account) => {
+    const accountId = String(account?._id ?? account?.id ?? "");
+    if (allowed.has(accountId)) return true;
+    if (!userId) return false;
+    const createdBy = String(
+      account?.createdBy?._id ?? account?.createdBy ?? "",
+    ).trim();
+    return Boolean(createdBy) && createdBy === userId;
+  });
 };
