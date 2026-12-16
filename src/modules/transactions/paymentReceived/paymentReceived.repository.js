@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { PaymentReceived } from "./paymentReceived.model.js";
 
 const withDetails = (query) =>
@@ -30,18 +31,10 @@ export class PaymentReceivedRepository {
   }
 
   async findLastReciptNumber(prefix, session) {
-    const last = await PaymentReceived.findOne(
-      {
-        ReciptNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { ReciptNumber: 1 },
-    )
-      .sort({ ReciptNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.ReciptNumber;
+    return findMaxNumericCode(PaymentReceived, "ReciptNumber", {
+      prefix,
+      session,
+    });
   }
 
   async findDetailedById(_id) {
@@ -53,6 +46,14 @@ export class PaymentReceivedRepository {
     if (!voucherId) return null;
     return await withDetails(
       PaymentReceived.findOne({ Voucher: voucherId }),
+    ).lean();
+  }
+
+  async findDetailedByReciptNumber(ReciptNumber) {
+    const number = String(ReciptNumber ?? "").trim();
+    if (!number) return null;
+    return await withDetails(
+      PaymentReceived.findOne({ ReciptNumber: number }),
     ).lean();
   }
 

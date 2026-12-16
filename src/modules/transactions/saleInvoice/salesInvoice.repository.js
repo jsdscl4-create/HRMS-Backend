@@ -8,6 +8,7 @@ import Voucher from "../../../model/voucher.model.js";
 import { Customer } from "../../setups/customerSetups/customer/customer.model.js";
 import { OrderBooker } from "../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { SalesInvoice } from "./salesInvoice.model.js";
 
 const withDetails = (query) =>
@@ -51,11 +52,7 @@ export class SalesInvoiceRepository {
   }
 
   async findLastSalesInvoiceCode(session) {
-    const last = await SalesInvoice.findOne({}, { SalesInvoice: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.SalesInvoice;
+    return findMaxNumericCode(SalesInvoice, "SalesInvoice", { session });
   }
 
   async findCustomerById(_id) {

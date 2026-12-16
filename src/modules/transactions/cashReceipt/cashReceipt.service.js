@@ -317,7 +317,11 @@ export const cashReceiptListService = async (query = {}) => {
 };
 
 export const cashReceiptDetailService = async (cashReceiptId) => {
-  const doc = await cashReceiptRepository.findDetailedById(cashReceiptId);
+  const raw = String(cashReceiptId ?? "").trim();
+  let doc = await cashReceiptRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await cashReceiptRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashReceiptNotFound);
   }

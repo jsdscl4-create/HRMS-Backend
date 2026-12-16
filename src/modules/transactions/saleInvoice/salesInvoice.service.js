@@ -296,8 +296,16 @@ export const salesInvoiceOpenByClientService = async (query = {}) => {
 };
 
 export const salesInvoiceDetailService = async (salesInvoiceId) => {
-  const invoice =
-    await salesInvoiceRepository.findDetailedById(salesInvoiceId);
+  const raw = String(salesInvoiceId ?? "").trim();
+  let invoice = await salesInvoiceRepository.findDetailedById(raw);
+  // Report voucher links open /SalesInvoiceView/{SalesInvoice number}.
+  if (!invoice && raw) {
+    const byNumber =
+      await salesInvoiceRepository.findBySalesInvoiceNumber(raw);
+    if (byNumber?._id) {
+      invoice = await salesInvoiceRepository.findDetailedById(byNumber._id);
+    }
+  }
   if (!invoice) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
   }

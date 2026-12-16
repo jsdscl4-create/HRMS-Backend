@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 
 const accountSelect = "AccountCode AccountName Stage Type";
 const clientSelect = "code CutomerName";
@@ -41,24 +42,24 @@ export class CashReceiptRepository {
   }
 
   async findLastCrNumberForMonth(prefix, session) {
-    const last = await Voucher.findOne(
-      {
-        VoucherType: "CR",
-        VoucherNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { VoucherNumber: 1 },
-    )
-      .sort({ VoucherNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.VoucherNumber;
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "CR" },
+      prefix,
+      session,
+    });
   }
 
   async findDetailedById(_id) {
     return await withDetails(
       Voucher.findOne({ _id, VoucherType: "CR" }),
+    ).lean();
+  }
+
+  async findDetailedByVoucherNumber(VoucherNumber) {
+    const number = String(VoucherNumber ?? "").trim();
+    if (!number) return null;
+    return await withDetails(
+      Voucher.findOne({ VoucherNumber: number, VoucherType: "CR" }),
     ).lean();
   }
 

@@ -4,6 +4,7 @@ import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js"
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { StockAdjustment } from "./stockAdjustment.model.js";
 
 const withDetails = (query) =>
@@ -42,11 +43,9 @@ export class StockAdjustmentRepository {
   }
 
   async findLastAdjustmentNumber(session) {
-    const last = await StockAdjustment.findOne({}, { AdjustmentNumber: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.AdjustmentNumber;
+    return findMaxNumericCode(StockAdjustment, "AdjustmentNumber", {
+      session,
+    });
   }
 
   async findDetailedById(_id) {

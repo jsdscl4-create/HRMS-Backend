@@ -3,6 +3,7 @@ import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { DistrbutorInvoice } from "../../distributor/saleInvoice/saleInvoice.model.js";
 import { InvoiceOpening } from "../../setups/openings/invoiceOpening/invoiceOpening.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { loadPartyAdvanceLines } from "../../../utils/knockoff.js";
 import { toObjectId } from "../../../utils/objectId.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
@@ -80,19 +81,11 @@ export class AdjustVoucherRepository {
   }
 
   async findLastJvNumberForMonth(prefix, session) {
-    const last = await Voucher.findOne(
-      {
-        VoucherType: "JV",
-        VoucherNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { VoucherNumber: 1 },
-    )
-      .sort({ VoucherNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.VoucherNumber;
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "JV" },
+      prefix,
+      session,
+    });
   }
 
   async createVoucher(data, session) {

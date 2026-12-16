@@ -11,6 +11,7 @@ import { Distributor } from "../../setups/distributorSetups/distributor/distribu
 import { PriceList } from "../../setups/distributorSetups/priceList/priceList.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { DistrbutorInvoice } from "./saleInvoice.model.js";
 
 const toNum = (value) => {
@@ -91,14 +92,9 @@ export class DistributorSaleInvoiceRepository {
   }
 
   async findLastInvoiceCode(session) {
-    const last = await DistrbutorInvoice.findOne(
-      {},
-      { DitributorInvoiceCode: 1 },
-    )
-      .sort({ DitributorInvoiceCode: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.DitributorInvoiceCode;
+    return findMaxNumericCode(DistrbutorInvoice, "DitributorInvoiceCode", {
+      session,
+    });
   }
 
   async findDcByCode(dcCode, session) {

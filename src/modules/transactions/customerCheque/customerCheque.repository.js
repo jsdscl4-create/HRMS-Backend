@@ -3,6 +3,7 @@ import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js"
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { CustomerChqReceived } from "./customerCheque.model.js";
 
 const withDetails = (query) =>
@@ -67,11 +68,7 @@ export class CustomerChequeRepository {
   }
 
   async findLastCode1(session) {
-    const last = await CustomerChqReceived.findOne({}, { Code1: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.Code1;
+    return findMaxNumericCode(CustomerChqReceived, "Code1", { session });
   }
 
   async findUserCloseMonths(userId) {
@@ -82,19 +79,11 @@ export class CustomerChequeRepository {
   }
 
   async findLastBrNumberForMonth(prefix, session) {
-    const last = await Voucher.findOne(
-      {
-        VoucherType: "BR",
-        VoucherNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { VoucherNumber: 1 },
-    )
-      .sort({ VoucherNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.VoucherNumber;
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "BR" },
+      prefix,
+      session,
+    });
   }
 
   async createVoucher(data, session) {

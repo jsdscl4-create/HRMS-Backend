@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { DistributorSaleOrder } from "./saleOrder.model.js";
 
@@ -19,51 +20,8 @@ export class SaleOrderRepository {
     return await Distributor.findById(_id).lean();
   }
 
-  /**
-   * Highest numeric OrderCode (not string sort).
-   * String sort breaks once codes pass 99 or mixed prefixes exist
-   * (e.g. "GALAXY…000007" sorts above "004228" → next wrongly becomes "08").
-   */
   async findLastOrderCode(session) {
-    const pipeline = [
-      {
-        $project: {
-          OrderCode: 1,
-          digitChars: {
-            $regexFindAll: {
-              input: { $ifNull: ["$OrderCode", ""] },
-              regex: /\d/,
-            },
-          },
-        },
-      },
-      {
-        $project: {
-          OrderCode: 1,
-          seq: {
-            $convert: {
-              input: {
-                $reduce: {
-                  input: "$digitChars",
-                  initialValue: "",
-                  in: { $concat: ["$$value", "$$this.match"] },
-                },
-              },
-              to: "long",
-              onError: 0,
-              onNull: 0,
-            },
-          },
-        },
-      },
-      { $sort: { seq: -1 } },
-      { $limit: 1 },
-    ];
-
-    const query = DistributorSaleOrder.aggregate(pipeline);
-    if (session) query.session(session);
-    const [last] = await query;
-    return last?.OrderCode;
+    return findMaxNumericCode(DistributorSaleOrder, "OrderCode", { session });
   }
 
   async create(data, session) {

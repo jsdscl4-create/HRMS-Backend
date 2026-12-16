@@ -519,8 +519,16 @@ export const salesInvoiceReturnListService = async () => {
 };
 
 export const salesInvoiceReturnDetailService = async (salesInvoiceReturnId) => {
-  const doc =
-    await salesInvoiceReturnRepository.findDetailedById(salesInvoiceReturnId);
+  const raw = String(salesInvoiceReturnId ?? "").trim();
+  let doc = await salesInvoiceReturnRepository.findDetailedById(raw);
+  // Report voucher links open /SalesReturnInvoiceView/{SalesReturnNumber}.
+  if (!doc && raw) {
+    const byNumber =
+      await salesInvoiceReturnRepository.findBySalesReturnNumber(raw);
+    if (byNumber?._id) {
+      doc = await salesInvoiceReturnRepository.findDetailedById(byNumber._id);
+    }
+  }
   if (!doc) {
     throw new AppError(
       HTTP_STATUS.NOT_FOUND,

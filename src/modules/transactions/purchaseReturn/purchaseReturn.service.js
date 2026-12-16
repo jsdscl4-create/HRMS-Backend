@@ -644,8 +644,18 @@ export const purchaseReturnListService = async () => {
 };
 
 export const purchaseReturnDetailService = async (purchaseReturnId) => {
-  const purchaseReturn =
-    await purchaseReturnRepository.findDetailedById(purchaseReturnId);
+  const raw = String(purchaseReturnId ?? "").trim();
+  let purchaseReturn =
+    await purchaseReturnRepository.findDetailedById(raw);
+  if (!purchaseReturn && raw) {
+    const byNumber =
+      await purchaseReturnRepository.findByPurchaseReturnNumber(raw);
+    if (byNumber?._id) {
+      purchaseReturn = await purchaseReturnRepository.findDetailedById(
+        byNumber._id,
+      );
+    }
+  }
   if (!purchaseReturn) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseReturnNotFound);
   }

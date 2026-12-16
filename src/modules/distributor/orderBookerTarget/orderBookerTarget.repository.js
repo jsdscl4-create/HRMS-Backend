@@ -1,3 +1,4 @@
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { OrderBookerTarget } from "./orderBookerTarget.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
@@ -30,10 +31,7 @@ export class OrderBookerTargetRepository {
   }
 
   async findLastCode() {
-    const last = await OrderBookerTarget.findOne({}, { Code: 1 })
-      .sort({ _id: -1 })
-      .lean();
-    return last?.Code;
+    return findMaxNumericCode(OrderBookerTarget, "Code");
   }
 
   async findByMonth(month) {

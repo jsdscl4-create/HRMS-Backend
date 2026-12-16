@@ -352,7 +352,11 @@ export const bankPaymentListService = async (query = {}) => {
 };
 
 export const bankPaymentDetailService = async (bankPaymentId) => {
-  const doc = await bankPaymentRepository.findDetailedById(bankPaymentId);
+  const raw = String(bankPaymentId ?? "").trim();
+  let doc = await bankPaymentRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await bankPaymentRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.bankPaymentNotFound);
   }

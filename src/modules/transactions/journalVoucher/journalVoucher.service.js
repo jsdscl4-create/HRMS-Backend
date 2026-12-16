@@ -250,8 +250,11 @@ export const journalVoucherListService = async () =>
   journalVoucherRepository.findAll();
 
 export const journalVoucherDetailService = async (journalVoucherId) => {
-  const doc =
-    await journalVoucherRepository.findDetailedById(journalVoucherId);
+  const raw = String(journalVoucherId ?? "").trim();
+  let doc = await journalVoucherRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await journalVoucherRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.journalVoucherNotFound);
   }

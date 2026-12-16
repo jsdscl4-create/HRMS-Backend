@@ -10,6 +10,7 @@ import { findStockByProductOrName } from "../../../utils/stock.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { OrderDc } from "./deliveryChallan.model.js";
 
 const withDetails = (query) =>
@@ -72,11 +73,7 @@ export class DeliveryChallanRepository {
   }
 
   async findLastDcCode(session) {
-    const last = await OrderDc.findOne({}, { DCCode: 1 })
-      .sort({ DCCode: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.DCCode;
+    return findMaxNumericCode(OrderDc, "DCCode", { session });
   }
 
   async create(data, session) {

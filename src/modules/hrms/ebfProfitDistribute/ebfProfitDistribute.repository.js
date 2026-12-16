@@ -3,6 +3,7 @@ import EmployeeEBFAccountModal from "../../../model/employeeEbfAccount.model.js"
 import EmployeeLoanAccountModal from "../../../model/employeeLoanAccount.model.js";
 import UserModel from "../../../model/user.model.js";
 import { Voucher } from "../../../model/voucher.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import { AdministrativeRepository } from "../../setups/accountSetups/administrative/administrative.repository.js";
 import { AccountOpening } from "../../setups/openings/accountOpening/accountOpening.model.js";
@@ -112,19 +113,11 @@ export class EbfProfitDistributeRepository {
   }
 
   async findLastJvNumberForMonth(prefix, session) {
-    const last = await Voucher.findOne(
-      {
-        VoucherType: "JV",
-        VoucherNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { VoucherNumber: 1 },
-    )
-      .sort({ VoucherNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.VoucherNumber;
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "JV" },
+      prefix,
+      session,
+    });
   }
 
   async findVoucherById(_id, session) {

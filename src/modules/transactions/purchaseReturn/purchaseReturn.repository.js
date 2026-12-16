@@ -9,6 +9,7 @@ import Voucher from "../../../model/voucher.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { Vendor } from "../../setups/productSetup/vendor/vendor.model.js";
 import { PurchaseInvoice } from "../purchaseInovice/purchaseInvoice.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { PurchaseReturn } from "./purchaseReturn.model.js";
 
 const withDetails = (query) =>
@@ -66,14 +67,10 @@ export class PurchaseReturnRepository {
   }
 
   async findLastReturnCode(vendorId, session) {
-    const last = await PurchaseReturn.findOne(
-      { Vendor: vendorId },
-      { returnCode: 1 },
-    )
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.returnCode;
+    return findMaxNumericCode(PurchaseReturn, "returnCode", {
+      filter: { Vendor: vendorId },
+      session,
+    });
   }
 
   async findById(_id, session) {
@@ -116,6 +113,12 @@ export class PurchaseReturnRepository {
 
   async findDetailedById(_id) {
     return await withDetails(PurchaseReturn.findById(_id)).lean();
+  }
+
+  async findByPurchaseReturnNumber(returnNumber) {
+    const number = String(returnNumber ?? "").trim();
+    if (!number) return null;
+    return await PurchaseReturn.findOne({ PurchaseReturn: number }).lean();
   }
 
   async findDetailedByIds(ids) {

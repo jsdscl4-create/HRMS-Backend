@@ -271,7 +271,11 @@ export const cashPaymentListService = async (query = {}) => {
 };
 
 export const cashPaymentDetailService = async (cashPaymentId) => {
-  const doc = await cashPaymentRepository.findDetailedById(cashPaymentId);
+  const raw = String(cashPaymentId ?? "").trim();
+  let doc = await cashPaymentRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await cashPaymentRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashPaymentNotFound);
   }

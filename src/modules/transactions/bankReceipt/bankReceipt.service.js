@@ -172,7 +172,11 @@ export const bankReceiptListService = async (query = {}) => {
 };
 
 export const bankReceiptDetailService = async (bankReceiptId) => {
-  const doc = await bankReceiptRepository.findDetailedById(bankReceiptId);
+  const raw = String(bankReceiptId ?? "").trim();
+  let doc = await bankReceiptRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await bankReceiptRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.bankReceiptNotFound);
   }

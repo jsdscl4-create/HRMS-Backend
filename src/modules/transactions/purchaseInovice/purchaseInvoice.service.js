@@ -395,8 +395,16 @@ export const purchaseInvoiceListService = async () => {
 };
 
 export const purchaseInvoiceDetailService = async (purchaseInvoiceId) => {
-  const invoice =
-    await purchaseInvoiceRepository.findDetailedById(purchaseInvoiceId);
+  const raw = String(purchaseInvoiceId ?? "").trim();
+  let invoice = await purchaseInvoiceRepository.findDetailedById(raw);
+  // Report voucher links open /PurchaseInvoiceView/{PurchaseInvoice number}.
+  if (!invoice && raw) {
+    const byNumber =
+      await purchaseInvoiceRepository.findByPurchaseInvoiceNumber(raw);
+    if (byNumber?._id) {
+      invoice = await purchaseInvoiceRepository.findDetailedById(byNumber._id);
+    }
+  }
   if (!invoice) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceNotFound);
   }
