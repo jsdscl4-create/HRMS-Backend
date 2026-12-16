@@ -58,22 +58,34 @@ const assertClientAndOrderBooker = async (data) => {
   }
 };
 
-const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode, session }) => {
-  await assertClientAndOrderBooker(data);
+/** Store / Location must exist before stock is touched (Post SI). */
+const assertStoreAndLocation = async (data) => {
+  const store = await salesInvoiceRepository.findStoreById(data.Store);
+  if (!store) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.storeNotFound);
+  }
+  const location = await salesInvoiceRepository.findLocationById(data.Location);
+  if (!location) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.locationNotFound);
+  }
+};
 
-  const productMap = await loadProductMap(data.SalesData);
-  await minusSalesStock(
-    data.SalesData,
-    data.Store,
-    data.Location,
-    productMap,
-    session,
-  );
+/**
+ * Legacy invoices (field missing) already deducted stock on create.
+ * New drafts set StockDeducted: false — stock only on Post.
+ */
+const stockAlreadyHeld = (invoice) => invoice?.StockDeducted !== false;
+
+const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
+  await assertClientAndOrderBooker(data);
+  // Products must exist in Sku. Stock / location qty checked on Post SI only.
+  await loadProductMap(data.SalesData);
 
   return {
     ...data,
     SalesInvoice: salesInvoiceCode,
     PostStatus: false,
+    StockDeducted: false,
     createdBy: userId,
   };
 };
@@ -91,7 +103,6 @@ export const createSalesInvoiceService = async (data, userId) => {
         data,
         userId,
         salesInvoiceCode: SalesInvoice,
-        session,
       });
       created = await salesInvoiceRepository.create(doc, userId, session);
     });
@@ -140,7 +151,6 @@ export const bulkCreateSalesInvoiceService = async (data, userId) => {
           data: item,
           userId,
           salesInvoiceCode: lastCode,
-          session,
         });
         docs.push(doc);
       }
@@ -178,6 +188,7 @@ export const updateSalesInvoiceService = async (data) => {
   }
 
   await assertClientAndOrderBooker(fields);
+  await loadProductMap(fields.SalesData);
   if (
     fields.SalesFlowRef !== undefined &&
     String(fields.SalesFlowRef).trim() !== String(existing.SalesFlowRef || "").trim()
@@ -187,27 +198,20 @@ export const updateSalesInvoiceService = async (data) => {
     });
   }
 
-  const oldProductMap = await loadProductMap(existing.SalesData || []);
-  const newProductMap = await loadProductMap(fields.SalesData);
-
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      // pehle purana stock wapas, phir naya minus
-      await restoreSalesStock(
-        existing.SalesData || [],
-        existing.Store,
-        existing.Location,
-        oldProductMap,
-        session,
-      );
-      await minusSalesStock(
-        fields.SalesData,
-        fields.Store,
-        fields.Location,
-        newProductMap,
-        session,
-      );
+      // Legacy drafts held stock at create — release so only Post SI deducts.
+      if (stockAlreadyHeld(existing)) {
+        const oldProductMap = await loadProductMap(existing.SalesData || []);
+        await restoreSalesStock(
+          existing.SalesData || [],
+          existing.Store,
+          existing.Location,
+          oldProductMap,
+          session,
+        );
+      }
 
       await salesInvoiceRepository.updateById(
         salesInvoiceId,
@@ -227,6 +231,7 @@ export const updateSalesInvoiceService = async (data) => {
           Shortage: fields.Shortage,
           Remarks: fields.Remarks,
           PostStatus: false,
+          StockDeducted: false,
         },
         session,
       );
@@ -337,6 +342,19 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
 
+  // Stock + store/location validation only on Post SI (not on create/bulk).
+  await assertStoreAndLocation(invoice);
+  if (!stockAlreadyHeld(invoice)) {
+    const productMap = await loadProductMap(invoice.SalesData || []);
+    await minusSalesStock(
+      invoice.SalesData || [],
+      invoice.Store,
+      invoice.Location,
+      productMap,
+      session,
+    );
+  }
+
   const VoucherNumber = buildSalesVoucherNumber(invoice.SalesInvoice);
   const VoucherDate =
     String(item.VoucherDate ?? "").trim() || invoice.SalesInvoiceDate;
@@ -365,6 +383,7 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
     invoice._id,
     {
       PostStatus: true,
+      StockDeducted: true,
       VoucherRef: VoucherNumber,
     },
     session,
@@ -388,12 +407,23 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
   const VoucherNumber =
     invoice.VoucherRef || buildSalesVoucherNumber(invoice.SalesInvoice);
 
+  if (stockAlreadyHeld(invoice)) {
+    const productMap = await loadProductMap(invoice.SalesData || []);
+    await restoreSalesStock(
+      invoice.SalesData || [],
+      invoice.Store,
+      invoice.Location,
+      productMap,
+      session,
+    );
+  }
+
   await salesInvoiceRepository.deleteVoucherByNumber(VoucherNumber, session);
   // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
   await salesInvoiceRepository.updateById(
     invoice._id,
     {
-      $set: { PostStatus: false },
+      $set: { PostStatus: false, StockDeducted: false },
       $unset: { VoucherRef: "" },
     },
     session,

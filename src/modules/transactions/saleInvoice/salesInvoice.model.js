@@ -69,7 +69,10 @@ const salesInvoiceSchema = new Schema(
         "At least one product is required",
       ],
     },
-    PostStatus: { type: Boolean, required: true, default: false },    VoucherRef: { type: String, trim: true, unique: true, sparse: true },
+    PostStatus: { type: Boolean, required: true, default: false },
+    // false = draft (stock on Post). Legacy docs without this field already held stock at create.
+    StockDeducted: { type: Boolean, default: false },
+    VoucherRef: { type: String, trim: true, unique: true, sparse: true },
     TotalAmount: {
       type: Number,
       default: 0,
