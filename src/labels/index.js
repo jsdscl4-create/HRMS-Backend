@@ -469,9 +469,16 @@ export const labels = {
     "Sales invoice remarks updated successfully",
   salesInvoicePostedSuccessfully: "Sales invoice posted successfully",
   salesInvoiceBulkPostedSuccessfully: "Sales invoices posted successfully",
+  salesInvoiceBulkPostedPartial:
+    "Sales invoices posted ({posted}), skipped ({skipped})",
+  salesInvoiceBulkPostAllFailed: "Could not post any sales invoices in range",
   salesInvoiceUnpostedSuccessfully: "Sales invoice unposted successfully",
   salesInvoiceBulkUnpostedSuccessfully:
     "Sales invoices unposted successfully",
+  salesInvoiceBulkUnpostedPartial:
+    "Sales invoices unposted ({unposted}), skipped ({skipped})",
+  salesInvoiceBulkUnpostAllFailed:
+    "Could not unpost any sales invoices in range",
   salesInvoiceFetchedSuccessfully: "Sales invoice fetched successfully",
   salesInvoiceAlreadyExists: "Sales invoice already exists",
   salesInvoiceNotFound: "Sales invoice not found",

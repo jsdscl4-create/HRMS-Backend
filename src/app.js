@@ -147,62 +147,60 @@ app.use(
     crossOriginResourcePolicy: { policy: "cross-origin" },
   }),
 );
-// bulk route ki body badi hoti hai, is liye isay global 10kb parser se pehle parse karo
-app.use("/api/vendor/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/customer/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor-order-booker/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor-zsm/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/vendor-opening", express.json({ limit: "1mb" }));
-app.use("/api/client-opening", express.json({ limit: "1mb" }));
-app.use("/api/invoice-opening", express.json({ limit: "1mb" }));
-app.use("/api/ebf-opening", express.json({ limit: "1mb" }));
-app.use("/api/loan-opening", express.json({ limit: "1mb" }));
-app.use("/api/bad-debt-opening", express.json({ limit: "1mb" }));
-app.use("/api/rc", express.json({ limit: "1mb" }));
-app.use("/api/purchase-invoice", express.json({ limit: "1mb" }));
-app.use("/api/purchase-return/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/purchase-return/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/purchase-return/bulk-unpost", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice/bulk-unpost", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return/bulk-unpost", express.json({ limit: "1mb" }));
-app.use("/api/transfer-in", express.json({ limit: "1mb" }));
-app.use("/api/transfer-in/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/transfer-out", express.json({ limit: "1mb" }));
-app.use("/api/transfer-out/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/transfer-out/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/stock-adjustment", express.json({ limit: "1mb" }));
-app.use("/api/stock-replacement", express.json({ limit: "1mb" }));
-app.use("/api/bank-payment", express.json({ limit: "1mb" }));
-app.use("/api/cash-payment", express.json({ limit: "1mb" }));
-app.use("/api/bank-receipt", express.json({ limit: "1mb" }));
-app.use("/api/cash-receipt", express.json({ limit: "1mb" }));
-app.use("/api/journal-voucher", express.json({ limit: "1mb" }));
-app.use("/api/payment-received", express.json({ limit: "1mb" }));
-app.use("/api/adjust-voucher", express.json({ limit: "1mb" }));
-app.use("/api/customer-cheque", express.json({ limit: "1mb" }));
-app.use("/api/customer-cheque/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor-sale-order", express.json({ limit: "1mb" }));
-app.use("/api/distributor-delivery-challan", express.json({ limit: "1mb" }));
-app.use("/api/distributor-sale-invoice", express.json({ limit: "1mb" }));
-app.use("/api/Attandance", express.json({ limit: "10mb" }));
-app.use("/api/distributor/attandance", express.json({ limit: "10mb" }));
-app.use("/api/Sms", express.json({ limit: "1mb" }));
-app.use("/api/reports", express.json({ limit: "1mb" }));
-app.use("/api/Dashboard", express.json({ limit: "1mb" }));
-app.use("/api/price-list", express.json({ limit: "1mb" }));
-app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/master-sku/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/sku/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/physical-vs-system-stock/create", express.json({ limit: "1mb" }));
-app.use(express.json({ limit: "10kb" }));
+// Large JSON bodies (bulk create/post, fat invoices). One limit for all heavy routes
+// so PayloadTooLargeError does not come back when payloads grow past 1mb.
+const LARGE_JSON_LIMIT = "25mb";
+const largeJson = express.json({ limit: LARGE_JSON_LIMIT });
+const largeJsonPrefixes = [
+  "/api/vendor/bulk-create",
+  "/api/customer/bulk-create",
+  "/api/distributor/bulk-create",
+  "/api/distributor-order-booker/bulk-create",
+  "/api/distributor-zsm/bulk-create",
+  "/api/vendor-opening",
+  "/api/client-opening",
+  "/api/invoice-opening",
+  "/api/ebf-opening",
+  "/api/loan-opening",
+  "/api/bad-debt-opening",
+  "/api/rc",
+  "/api/purchase-invoice",
+  "/api/purchase-return",
+  "/api/sales-invoice",
+  "/api/sales-invoice-return",
+  "/api/transfer-in",
+  "/api/transfer-out",
+  "/api/stock-adjustment",
+  "/api/stock-replacement",
+  "/api/bank-payment",
+  "/api/cash-payment",
+  "/api/bank-receipt",
+  "/api/cash-receipt",
+  "/api/journal-voucher",
+  "/api/payment-received",
+  "/api/adjust-voucher",
+  "/api/customer-cheque",
+  "/api/distributor-sale-order",
+  "/api/distributor-delivery-challan",
+  "/api/distributor-sale-invoice",
+  "/api/Attandance",
+  "/api/distributor/attandance",
+  "/api/Sms",
+  "/api/reports",
+  "/api/Dashboard",
+  "/api/price-list",
+  "/api/category/bulk-create",
+  "/api/brand/bulk-create",
+  "/api/master-sku/bulk-create",
+  "/api/sku/bulk-create",
+  "/api/physical-vs-system-stock",
+  "/api/costing",
+];
+for (const prefix of largeJsonPrefixes) {
+  app.use(prefix, largeJson);
+}
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use(cookieParser());
 app.use(hpp());
 

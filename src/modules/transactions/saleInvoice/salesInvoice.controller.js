@@ -58,9 +58,15 @@ export const postSalesInvoiceController = catchAsync(async (req, res) => {
 
 export const bulkPostSalesInvoiceController = catchAsync(async (req, res) => {
   const data = await bulkPostSalesInvoiceService(req.body, req.user?.userId);
+  const message =
+    data.skippedCount > 0
+      ? labels.salesInvoiceBulkPostedPartial
+          .replace("{posted}", String(data.postedCount))
+          .replace("{skipped}", String(data.skippedCount))
+      : labels.salesInvoiceBulkPostedSuccessfully;
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
-    message: labels.salesInvoiceBulkPostedSuccessfully,
+    message,
     data,
   });
 });
@@ -76,9 +82,15 @@ export const unpostSalesInvoiceController = catchAsync(async (req, res) => {
 
 export const bulkUnpostSalesInvoiceController = catchAsync(async (req, res) => {
   const data = await bulkUnpostSalesInvoiceService(req.body);
+  const message =
+    data.skippedCount > 0
+      ? labels.salesInvoiceBulkUnpostedPartial
+          .replace("{unposted}", String(data.unpostedCount))
+          .replace("{skipped}", String(data.skippedCount))
+      : labels.salesInvoiceBulkUnpostedSuccessfully;
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
-    message: labels.salesInvoiceBulkUnpostedSuccessfully,
+    message,
     data,
   });
 });

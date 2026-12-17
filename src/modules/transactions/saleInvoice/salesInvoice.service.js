@@ -481,37 +481,107 @@ export const postSalesInvoiceService = async (data, userId) => {
   }
 };
 
+const bulkSkipReason = (error) => {
+  if (error instanceof AppError) return error.message;
+  if (error?.code === 11000) return labels.salesInvoiceVoucherExists;
+  return error?.message || "Failed";
+};
+
+const formatBulkSkipIssue = (error) => {
+  const reason = bulkSkipReason(error);
+  const details = Array.isArray(error?.details) ? error.details : [];
+  if (!details.length) return reason;
+
+  const parts = details.map((row) => {
+    const bits = [];
+    if (row?.reason && row.reason !== reason) bits.push(String(row.reason));
+    else if (!bits.length) bits.push(reason);
+    const product = row?.productName || row?.product || row?.productId;
+    if (product) bits.push(`Product: ${product}`);
+    if (row?.required != null || row?.tryingToDeduct != null) {
+      bits.push(`Required: ${row.required ?? row.tryingToDeduct}`);
+    }
+    if (row?.available != null) bits.push(`Available: ${row.available}`);
+    const store = row?.storeName || row?.store;
+    if (store) bits.push(`Store: ${store}`);
+    const location = row?.locationName || row?.location;
+    if (location) bits.push(`Location: ${location}`);
+    return bits.filter(Boolean).join(" — ");
+  });
+
+  return parts.filter(Boolean).join(" | ") || reason;
+};
+
+const buildSkippedPostRow = async (item, error) => {
+  let salesInvoice = "";
+  let salesFlowRef = "";
+  try {
+    const invoice = await salesInvoiceRepository.findById(item?.salesInvoiceId);
+    salesInvoice = invoice?.SalesInvoice || "";
+    salesFlowRef = invoice?.SalesFlowRef || "";
+  } catch {
+    /* ignore lookup errors for export row */
+  }
+  return {
+    salesInvoiceId: item?.salesInvoiceId,
+    salesInvoice,
+    salesFlowRef,
+    reason: bulkSkipReason(error),
+    issue: formatBulkSkipIssue(error),
+    ...(Array.isArray(error?.details) && error.details.length
+      ? { details: error.details }
+      : {}),
+  };
+};
+
+/**
+ * Post each invoice in its own transaction. Failures (e.g. insufficient
+ * stock) are skipped; successful posts are kept. One FE bulk call.
+ */
 export const bulkPostSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
   const admin = await loadAdministrativeStrict();
+  const postedIds = [];
+  const skipped = [];
   const session = await mongoose.startSession();
+
   try {
-    let ids = [];
-    await session.withTransaction(async () => {
-      for (const item of data.salesInvoices) {
-        const id = await postOneSalesInvoice({
-          item,
-          userId,
-          closeMonths,
-          session,
-          admin,
+    for (const item of data.salesInvoices || []) {
+      try {
+        let id;
+        await session.withTransaction(async () => {
+          id = await postOneSalesInvoice({
+            item,
+            userId,
+            closeMonths,
+            session,
+            admin,
+          });
         });
-        ids.push(id);
+        postedIds.push(id);
+      } catch (error) {
+        skipped.push(await buildSkippedPostRow(item, error));
       }
-    });
-    return await salesInvoiceRepository.findDetailedByIds(ids);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error.code === 11000) {
-      throw new AppError(
-        HTTP_STATUS.CONFLICT,
-        labels.salesInvoiceVoucherExists,
-      );
     }
-    throw error;
   } finally {
     session.endSession();
   }
+
+  if (!postedIds.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceBulkPostAllFailed,
+      { skipped },
+    );
+  }
+
+  const posted = await salesInvoiceRepository.findDetailedByIds(postedIds);
+  return {
+    posted,
+    skipped,
+    postedCount: postedIds.length,
+    skippedCount: skipped.length,
+  };
 };
 
 export const unpostSalesInvoiceService = async (data) => {
@@ -533,23 +603,48 @@ export const unpostSalesInvoiceService = async (data) => {
   }
 };
 
+/**
+ * Unpost each invoice in its own transaction; skip failures, keep successes.
+ */
 export const bulkUnpostSalesInvoiceService = async (data) => {
+  const unpostedIds = [];
+  const skipped = [];
   const session = await mongoose.startSession();
+
   try {
-    let ids = [];
-    await session.withTransaction(async () => {
-      for (const salesInvoiceId of data.salesInvoiceIds) {
-        const id = await unpostOneSalesInvoice({ salesInvoiceId, session });
-        ids.push(id);
+    for (const salesInvoiceId of data.salesInvoiceIds || []) {
+      try {
+        let id;
+        await session.withTransaction(async () => {
+          id = await unpostOneSalesInvoice({ salesInvoiceId, session });
+        });
+        unpostedIds.push(id);
+      } catch (error) {
+        skipped.push({
+          salesInvoiceId,
+          reason: bulkSkipReason(error),
+        });
       }
-    });
-    return await salesInvoiceRepository.findDetailedByIds(ids);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw error;
+    }
   } finally {
     session.endSession();
   }
+
+  if (!unpostedIds.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceBulkUnpostAllFailed,
+      { skipped },
+    );
+  }
+
+  const unposted = await salesInvoiceRepository.findDetailedByIds(unpostedIds);
+  return {
+    unposted,
+    skipped,
+    unpostedCount: unpostedIds.length,
+    skippedCount: skipped.length,
+  };
 };
 
 export const deleteSalesInvoiceService = async (data) => {
