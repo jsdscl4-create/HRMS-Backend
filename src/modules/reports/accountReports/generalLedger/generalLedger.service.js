@@ -23,15 +23,6 @@ const cleanText = (value) => {
   return text;
 };
 
-/** Empty ChartOfAccounts = no filter (all accounts). Assigned list = restrict. */
-const allowedAccountIdsOf = (user) => {
-  const list = Array.isArray(user?.ChartOfAccounts) ? user.ChartOfAccounts : [];
-  const ids = list
-    .map((id) => String(id?._id ?? id ?? "").trim())
-    .filter(Boolean);
-  return ids.length ? ids : null;
-};
-
 const refNoOf = (item) =>
   cleanText(item?.InvoiceRef) ||
   cleanText(item?.SalesFlowRef) ||
@@ -48,6 +39,9 @@ const refDateOf = (item) =>
 /**
  * Build ready General Ledger sections (opening + period lines + running balance).
  * One backend call for all Stage-4 accounts in From/To range.
+ *
+ * Report permission (API leaf) already gates access — do NOT intersect with
+ * user.ChartOfAccounts here; that is for transaction entry screens only.
  */
 export const generalLedgerReportService = async (body, user) => {
   const {
@@ -60,13 +54,11 @@ export const generalLedgerReportService = async (body, user) => {
     stage = "0",
   } = body;
 
-  const allowedAccountIds = allowedAccountIdsOf(user);
-
   const accounts = await repo.findStage4Accounts({
     fromAccountCode,
     toAccountCode,
     accountIds,
-    allowedAccountIds,
+    allowedAccountIds: null,
     stage,
   });
 
