@@ -10,73 +10,23 @@ import {
   sumLineField,
 } from "./assertAdminVoucherAccounts.js";
 
+/** Max |Dr − Cr| that may post to Administrative Difference Account. */
+export const SI_VOUCHER_ROUNDING_MAX = 0.55;
+
 const toCents = (value) => Math.round(money(value) * 100);
 const fromCents = (cents) => money(cents / 100);
 
-/**
- * Header TTS is saved as sum(line.TradeOffer) on create/bulk — do not add both.
- */
-const resolveTtsTotal = (lineTrade, headerTts) => {
-  const trade = money(lineTrade);
-  const header = money(headerTts);
-  if (trade > 0 && header > 0 && Math.abs(header - trade) < 0.02) {
-    return header;
-  }
-  if (header > 0 && trade > 0) {
-    return money(Math.max(header, trade));
-  }
-  return money(header || trade);
-};
-
-/** Force Dr === Cr in integer cents (avoids 0.01 float false-pass). */
-const forceBalanceCents = (rows, { customersId, salesRevenueId, gstId }) => {
-  let debitCents = rows.reduce((sum, row) => sum + toCents(row.Debit), 0);
-  let creditCents = rows.reduce((sum, row) => sum + toCents(row.Credit), 0);
-  const gap = debitCents - creditCents;
-  if (gap === 0) return rows;
-
-  const gstRow = rows.find(
-    (row) => String(row.Account) === String(gstId) && toCents(row.Credit) > 0,
-  );
-  const salesRow = rows.find(
-    (row) =>
-      String(row.Account) === String(salesRevenueId) && toCents(row.Credit) > 0,
-  );
-  const customerRow = rows.find(
-    (row) =>
-      String(row.Account) === String(customersId) && toCents(row.Debit) > 0,
-  );
-
-  if (gap > 0 && (gstRow || salesRow)) {
-    const adjustRow = gstRow || salesRow;
-    adjustRow.Credit = fromCents(toCents(adjustRow.Credit) + gap);
-  } else if (gap < 0 && customerRow) {
-    customerRow.Debit = fromCents(
-      Math.max(0, toCents(customerRow.Debit) + gap),
-    );
-  } else if (gstRow || salesRow) {
-    const adjustRow = gstRow || salesRow;
-    adjustRow.Credit = fromCents(
-      Math.max(0, toCents(adjustRow.Credit) + gap),
-    );
-  } else if (customerRow && gap > 0) {
-    customerRow.Debit = fromCents(
-      Math.max(0, toCents(customerRow.Debit) - gap),
-    );
-  }
-
-  return rows.filter(
-    (row) => toCents(row.Debit) > 0 || toCents(row.Credit) > 0,
-  );
-};
+/** Sundry Debtor shown as nearest rupee; paisa → Difference Account. */
+const roundSundryDebtor = (exactNet) => Math.round(money(exactNet));
 
 /**
  * Server-side SI voucher from invoice + Administrative only.
  * FE VoucharData is ignored — no bypass / no empty Account lines.
  *
- * Gst = stored line Gst only (Excel / form) — never invent from Gross − Excl.
- * Any Gross − Excl − Gst gap is folded into Sales Revenue so Dr = Cr.
- * Customer debit uses balanced identity (not raw TotalAmount) to avoid 1-paisa drift.
+ * Excel columns as-is (Gst from Gst column only — never invent).
+ * No TTS on SI voucher.
+ * Customers (Sundry Debtor) = round(NetSales / TotalAmount).
+ * Round-off → one Difference Account line (≤ SI_VOUCHER_ROUNDING_MAX).
  */
 export const buildSalesInvoiceVoucher = (invoice, admin) => {
   const lines = Array.isArray(invoice?.SalesData) ? invoice.SalesData : [];
@@ -125,7 +75,6 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     "specialDiscount",
     "Special Discount",
   );
-  const tts = requireAdminAccount(admin, "tts", "TTS");
   const retailWholeSale = requireAdminAccount(
     admin,
     "retailWholeSale",
@@ -141,13 +90,18 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     "hotZoneDrive",
     "Hot Zone Drive",
   );
+  const differenceAccount = requireAdminAccount(
+    admin,
+    "differenceAccount",
+    "Difference Account",
+  );
 
   const excl = money(sumLineField(lines, "TotalValueExclGst"));
   const grossTotal = money(sumLineField(lines, "GrossAmntinclGst"));
-  const storedGst = money(sumLineField(lines, "Gst"));
-  const gstTotal = storedGst;
+  // GST only from Excel / stored Gst column — never invent from Gross − Excl
+  const gstTotal = money(sumLineField(lines, "Gst"));
   const grossGap = money(Math.max(grossTotal - excl, 0));
-  const salesFold = money(Math.max(grossGap - storedGst, 0));
+  const salesFold = money(Math.max(grossGap - gstTotal, 0));
   const salesCredit = money(Math.max(excl + salesFold, 0));
 
   const advTotal = money(sumLineField(lines, "AdvanceTax"));
@@ -160,9 +114,8 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
   const rtWholeSale = money(sumLineField(lines, "RTWholeSale"));
   const subDisTPromotion = money(sumLineField(lines, "SubDisTPromotion"));
   const hotZone = money(sumLineField(lines, "HOTZONEDRIVE"));
-  const trade = money(sumLineField(lines, "TradeOffer"));
-  const ttsTotal = resolveTtsTotal(trade, invoice?.TTS);
 
+  // No TTS on SI — Excel offer columns only
   const discountRows = [
     { amount: diBspass, account: distributorDiscount },
     { amount: rToffer, account: retailTradeOffers },
@@ -173,34 +126,28 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     { amount: rtWholeSale, account: retailWholeSale },
     { amount: subDisTPromotion, account: subDistributionPromotion },
     { amount: hotZone, account: hotZoneDrive },
-    { amount: ttsTotal, account: tts },
   ];
 
   const offersTotal = money(
     discountRows.reduce((sum, row) => sum + money(row.amount), 0),
   );
 
-  // Always identity net so Dr/Cr match — do not use raw TotalAmount (float drift).
-  const net = money(
+  const linesNet = money(sumLineField(lines, "netAmunt"));
+  const savedTotal = money(invoice?.TotalAmount);
+  const balancedNet = money(
     Math.max(salesCredit + gstTotal + advTotal - offersTotal, 0),
   );
-
-  const missing = [];
-  if (!customers.id) missing.push(customers.missing);
-  if (!salesRevenue.id) missing.push(salesRevenue.missing);
-  if (gstTotal > 0 && !gst.id) missing.push(gst.missing);
-  if (advTotal > 0 && !advanceTaxAcc.id) missing.push(advanceTaxAcc.missing);
-  discountRows.forEach((row) => {
-    if (row.amount > 0 && !row.account.id) missing.push(row.account.missing);
-  });
-  assertAdminAccountsPresent(admin, missing);
+  // Customers ← Excel NetSales / TotalAmount as-is (no TTS deduct)
+  const preferredNet = savedTotal > 0 ? savedTotal : linesNet > 0 ? linesNet : 0;
+  const exactNet = preferredNet > 0 ? money(preferredNet) : balancedNet;
+  const roundedNet = roundSundryDebtor(exactNet);
 
   const rows = [];
 
-  if (net > 0) {
+  if (roundedNet > 0) {
     rows.push({
       Account: customers.id,
-      Debit: net,
+      Debit: roundedNet,
       Credit: 0,
       ...(storeId ? { store: storeId } : {}),
       ...(clientId ? { Client: clientId } : {}),
@@ -240,16 +187,63 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     });
   }
 
-  const finalRows = forceBalanceCents(rows, {
-    customersId: customers.id,
-    salesRevenueId: salesRevenue.id,
-    gstId: gst.id,
-  });
+  // Gap includes Sundry Debtor round-off + residual float → one Difference line
+  let totalDebit = fromCents(
+    rows.reduce((sum, row) => sum + toCents(row.Debit), 0),
+  );
+  let totalCredit = fromCents(
+    rows.reduce((sum, row) => sum + toCents(row.Credit), 0),
+  );
+  const gap = money(totalDebit - totalCredit);
+  const absGap = Math.abs(gap);
 
-  const totalDebit = fromCents(
+  const missing = [];
+  if (!customers.id) missing.push(customers.missing);
+  if (!salesRevenue.id) missing.push(salesRevenue.missing);
+  if (gstTotal > 0 && !gst.id) missing.push(gst.missing);
+  if (advTotal > 0 && !advanceTaxAcc.id) missing.push(advanceTaxAcc.missing);
+  discountRows.forEach((row) => {
+    if (row.amount > 0 && !row.account.id) missing.push(row.account.missing);
+  });
+  if (absGap > 0.009 && absGap <= SI_VOUCHER_ROUNDING_MAX && !differenceAccount.id) {
+    missing.push(differenceAccount.missing);
+  }
+  assertAdminAccountsPresent(admin, missing);
+
+  if (absGap > SI_VOUCHER_ROUNDING_MAX) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceVoucherRoundingTooLarge ||
+        `Sales invoice voucher rounding difference ${absGap} exceeds max ${SI_VOUCHER_ROUNDING_MAX}`,
+    );
+  }
+
+  if (absGap > 0.009 && differenceAccount.id) {
+    if (gap > 0) {
+      rows.push({
+        Account: differenceAccount.id,
+        Debit: 0,
+        Credit: absGap,
+        ...(storeId ? { store: storeId } : {}),
+      });
+    } else {
+      rows.push({
+        Account: differenceAccount.id,
+        Debit: absGap,
+        Credit: 0,
+        ...(storeId ? { store: storeId } : {}),
+      });
+    }
+  }
+
+  const finalRows = rows.filter(
+    (row) => toCents(row.Debit) > 0 || toCents(row.Credit) > 0,
+  );
+
+  totalDebit = fromCents(
     finalRows.reduce((sum, row) => sum + toCents(row.Debit), 0),
   );
-  const totalCredit = fromCents(
+  totalCredit = fromCents(
     finalRows.reduce((sum, row) => sum + toCents(row.Credit), 0),
   );
 

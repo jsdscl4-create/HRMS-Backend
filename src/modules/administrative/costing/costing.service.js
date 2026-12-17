@@ -439,16 +439,18 @@ const processReturnCostVouchers = async ({
       }
       totalCost = Number(Number(totalCost).toFixed(4));
 
+      // Post creates RSO stub; costing sets amounts. Also clear legacy CoR/COR.
       bulkItems.push({
         deleteNumbers: [
+          `RSO${returnNumber}`,
           `CoR${returnNumber}`,
           `COR${returnNumber}`,
-          `RSO${returnNumber}`,
         ],
         doc: {
-          VoucherType: "CoR",
-          VoucherNumber: `CoR${returnNumber}`,
+          VoucherType: "RSO",
+          VoucherNumber: `RSO${returnNumber}`,
           VoucherDate: new Date(salesReturn.SalesInvoiceReturnDate),
+          Ref: returnNumber,
           status: true,
           TotalDebit: totalCost,
           TotalCredit: totalCost,
@@ -713,7 +715,7 @@ const runVoucherRebuild = async ({
     corErrorCount = corProcessed.errorCount;
     corResults = corProcessed.results;
   } else {
-    // Invoiced DCs → DCV; also rebuild CoR so GL net matches dump (dump nets returns).
+    // Invoiced DCs → DCV; also rebuild RSO so GL net matches dump (dump nets returns).
     const dcProcessed = await processDcVouchers(voucherOpts);
     dcSuccessCount = dcProcessed.successCount;
     dcErrorCount = dcProcessed.errorCount;
@@ -740,8 +742,8 @@ const runVoucherRebuild = async ({
   }
 
   let message = distributor
-    ? `Costing recalculation completed. DC Vouchers: ${dcSuccessCount}, CoR Vouchers: ${corSuccessCount} updated.`
-    : `Costing recalculation completed. Co Vouchers: ${coSuccessCount}, CoR Vouchers: ${corSuccessCount} updated.`;
+    ? `Costing recalculation completed. DC Vouchers: ${dcSuccessCount}, RSO Vouchers: ${corSuccessCount} updated.`
+    : `Costing recalculation completed. Co Vouchers: ${coSuccessCount}, RSO Vouchers: ${corSuccessCount} updated.`;
 
   if (empty) message += buildEmptyHint(diagnostics, distributor);
 
@@ -818,8 +820,8 @@ export const recalculateWithRatesService = async (body = {}) => {
   });
 
   const prefix = isDistributorFlag(body.Distributor)
-    ? `Costing recalculation completed (from Avg Rates). DC Vouchers: ${result.data.dcSuccessCount}, CoR Vouchers: ${result.data.corSuccessCount} updated.`
-    : `Costing recalculation completed (from Avg Rates). Co Vouchers: ${result.data.successCount}, CoR Vouchers: ${result.data.corSuccessCount} updated.`;
+    ? `Costing recalculation completed (from Avg Rates). DC Vouchers: ${result.data.dcSuccessCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`
+    : `Costing recalculation completed (from Avg Rates). Co Vouchers: ${result.data.successCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`;
 
   const hintIdx = result.message.indexOf(" Found ");
   const noIdx = result.message.indexOf(" No ");

@@ -481,6 +481,8 @@ export const labels = {
   salesInvoiceCannotDeletePosted: "Posted sales invoice cannot be deleted",
   salesInvoiceDeletedSuccessfully: "Sales invoice deleted successfully",
   salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
+  salesInvoiceVoucherRoundingTooLarge:
+    "Sales invoice voucher rounding difference exceeds 0.55 — check NetSales / amounts",
 
   salesInvoiceReturnCreatedSuccessfully:
     "Sales invoice return created successfully",

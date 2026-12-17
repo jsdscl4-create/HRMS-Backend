@@ -90,8 +90,10 @@ const lineProduct = (row, productMap) => {
 const findRcStock = (product, Store, Location, session) =>
   rcRepository.findStock(
     {
+      // ProductName in TotalProduct is product _id (legacy), not display name —
+      // searching by SKU name missed rows and created duplicate TotalProduct.
       Product: product._id,
-      ProductName: product.ProductName,
+      ProductName: product._id,
       Store,
       Location,
     },

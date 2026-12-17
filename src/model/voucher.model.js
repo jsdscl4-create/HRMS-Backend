@@ -80,6 +80,7 @@ const voucherSchema = new mongoose.Schema(
         "DSL",
         "Co",
         "CoR",
+        "RSO",
         "DCV",
       ],
     },

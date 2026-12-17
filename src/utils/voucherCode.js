@@ -20,6 +20,10 @@ export const buildDistributorSalesVoucherNumber = (invoiceCode) =>
 export const buildSalesReturnVoucherNumber = (salesReturnNumber) =>
   `SR${salesReturnNumber}`;
 
+// RSO cost stub / costing = "RSO" + SalesReturnNumber  e.g. "RSO000101"
+export const buildSalesReturnRsoVoucherNumber = (salesReturnNumber) =>
+  `RSO${salesReturnNumber}`;
+
 // ETI voucher number = "ETI" + TransferCode  e.g. "ETI" + "01" => "ETI01"
 export const buildTransferInVoucherNumber = (transferCode) =>
   `ETI${transferCode}`;

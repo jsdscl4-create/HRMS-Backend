@@ -171,7 +171,10 @@ const withDisplayNames = async (details = [], session) => {
 };
 
 /**
- * IN: increase qty + amount (upsert). Then AvgRate = Amount / TotalQuantity.
+ * IN: increase qty + amount on the existing TotalProduct row (same match as
+ * reduceStock / balanceKeyFilter). Strict Product+Store+Location ObjectId
+ * upsert was creating a 2nd row when legacy stock used string Store/Location
+ * or ProductName-only keys — SI unpost looked like a "new" TotalProduct.
  * entries: [{ ProductName, Location, Store, quantity, amount, avgRate?, Product? }]
  */
 export const addStock = async (entries = [], options = {}) => {
@@ -179,22 +182,30 @@ export const addStock = async (entries = [], options = {}) => {
   const list = Array.isArray(entries) ? entries : [];
   const keys = [];
 
-  const ops = [];
-  list.forEach((entry, index) => {
+  for (let index = 0; index < list.length; index += 1) {
+    const entry = list[index];
     const quantity = qtyOf(entry.quantity);
     const amount = money(entry.amount);
-    if (quantity <= 0 && amount === 0) return;
+    if (quantity <= 0 && amount === 0) continue;
 
-    const { productId, storeOid, locationOid, productOid } = requireKey(
-      entry,
-      index,
-    );
+    const { productId, storeId, locationId, storeOid, locationOid, productOid } =
+      requireKey(entry, index);
     if (!storeOid || !locationOid || !productOid) {
       throw new AppError(
         HTTP_STATUS.BAD_REQUEST,
         `Stock entry ${index + 1}: invalid ProductName, Location or Store id`,
       );
     }
+
+    const filter = balanceKeyFilter({
+      ProductName: productId,
+      Product: entry.Product || productOid,
+      Store: storeId,
+      Location: locationId,
+    });
+    const existing = filter
+      ? await StockModal.collection.findOne(filter, sessionOpts(session))
+      : null;
 
     const avgRate = money(entry.avgRate);
     keys.push({
@@ -204,36 +215,39 @@ export const addStock = async (entries = [], options = {}) => {
       Location: locationOid,
     });
 
-    ops.push({
-      updateOne: {
-        filter: {
-          Product: productOid,
-          Store: storeOid,
-          Location: locationOid,
-        },
-        update: {
+    if (existing?._id) {
+      // Same row post reduced — restore here; repair legacy identity fields.
+      await StockModal.collection.updateOne(
+        { _id: existing._id },
+        {
           $inc: {
             TotalQuantity: quantity,
             Amount: amount,
           },
-          $setOnInsert: {
+          $set: {
             ProductName: productId,
             Product: productOid,
-            Store: storeOid,
-            Location: locationOid,
-            AvgRate: avgRate,
+            Store: existing.Store ?? storeOid,
+            Location: existing.Location ?? locationOid,
           },
         },
-        upsert: true,
-      },
-    });
-  });
+        sessionOpts(session),
+      );
+      continue;
+    }
 
-  if (ops.length) {
-    await StockModal.bulkWrite(ops, {
-      ordered: true,
-      ...sessionOpts(session),
-    });
+    await StockModal.collection.insertOne(
+      {
+        ProductName: productId,
+        Product: productOid,
+        Store: storeOid,
+        Location: locationOid,
+        TotalQuantity: quantity,
+        Amount: amount,
+        AvgRate: avgRate,
+      },
+      sessionOpts(session),
+    );
   }
 
   await recalculateAvgRate(keys, { session });

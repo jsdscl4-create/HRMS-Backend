@@ -5,7 +5,6 @@ import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import {
-  buildStockDecrement,
   calcTotalBoxes,
   hasValidPacking,
   isRcPosted,
@@ -13,13 +12,24 @@ import {
   weightedAvgRate,
 } from "../../../utils/stock.js";
 import {
+  addStockForLines,
+  reduceStockForLines,
+} from "../../../utils/stockApply.js";
+import {
   assertSalesFlowRefUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
-import { idOf, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
-import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { idHex, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import {
+  assertAdminAccountsPresent,
+  loadAdministrativeStrict,
+  requireAdminAccount,
+} from "../../../utils/assertAdminVoucherAccounts.js";
 import { buildSalesReturnVoucher } from "../../../utils/buildSalesReturnVoucher.js";
-import { buildSalesReturnVoucherNumber } from "../../../utils/voucherCode.js";
+import {
+  buildSalesReturnRsoVoucherNumber,
+  buildSalesReturnVoucherNumber,
+} from "../../../utils/voucherCode.js";
 import { SalesInvoiceReturnRepository } from "./saleInvoiceReturn.repository.js";
 
 const salesInvoiceReturnRepository = new SalesInvoiceReturnRepository();
@@ -58,14 +68,6 @@ const lineAmount = (row, product, qty) => {
   const net = Number(row?.netAmunt);
   if (Number.isFinite(net) && net !== 0) return net;
   return qty * lineRate(row, product);
-};
-
-const stockIdentity = (product) => {
-  const productId = idOf(product);
-  return {
-    Product: product?._id || productId || undefined,
-    ProductName: productId,
-  };
 };
 
 const applyDamageQty = async (
@@ -141,86 +143,6 @@ const applyDamageQty = async (
   );
 };
 
-const applyFreshQty = async (
-  { row, product, Store, Location, reverse = false },
-  session,
-) => {
-  const calc = calcTotalBoxes(row, product);
-  if (calc.totalBoxes <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
-    );
-  }
-  const rate = lineRate(row, product);
-  const amount = lineAmount(row, product, calc.totalBoxes);
-  const existing = await salesInvoiceReturnRepository.findStock(
-    { Product: product._id, ProductName: product._id, Store, Location },
-    session,
-  );
-
-  if (!reverse) {
-    if (!existing) {
-      await salesInvoiceReturnRepository.createStock(
-        {
-          ...stockIdentity(product),
-          Store,
-          Location,
-          TotalQuantity: calc.totalBoxes,
-          AvgRate: rate,
-          Amount: amount,
-        },
-        session,
-      );
-      return;
-    }
-    const oldQty = Number(existing.TotalQuantity) || 0;
-    const newQty = oldQty + calc.totalBoxes;
-    const newAvg = weightedAvgRate(oldQty, existing.AvgRate, calc.totalBoxes, rate);
-    await salesInvoiceReturnRepository.updateStockById(
-      existing._id,
-      {
-        TotalQuantity: newQty,
-        AvgRate: newAvg,
-        Amount: (Number(existing.Amount) || 0) + amount,
-        ...stockIdentity(product),
-      },
-      session,
-    );
-    return;
-  }
-
-  const result = buildStockDecrement({ row, product, existing });
-  if (!result.ok) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      `${labels.rcStockNotAvailable}: ${product.ProductName}`,
-      {
-        errors: [
-          {
-            product: String(product._id),
-            productId: String(product._id),
-            productName: product.ProductName,
-            available: result.oldQty || 0,
-            tryingToDeduct: result.totalBoxes,
-          },
-        ],
-      },
-    );
-  }
-  if (result.newQty <= 0) {
-    // keep row with zero qty rather than delete — matches other modules
-  }
-  await salesInvoiceReturnRepository.updateStockById(
-    result._id,
-    {
-      ...result.data,
-      Amount: Math.max((Number(existing?.Amount) || 0) - amount, 0),
-    },
-    session,
-  );
-};
-
 /** Create/update: packing + qty validation only — no stock writes. */
 const assertReturnLines = async (rows, productMap) => {
   const withTotals = [];
@@ -251,7 +173,7 @@ const assertReturnLines = async (rows, productMap) => {
 };
 
 /**
- * Post: Fresh → TotalProduct+; Damage → DamageProduct+.
+ * Post: Fresh → TotalProduct+ (shared stock engine); Damage → DamageProduct+.
  * Unpost: reverse with sufficiency checks.
  * Condition is header-level on Sales Invoice Return.
  */
@@ -265,15 +187,15 @@ const applySalesReturnStock = async (
   { reverse = false } = {},
 ) => {
   const damage = isDamageCondition(condition);
-  for (const row of rows) {
-    const product = productMap.get(productIdOf(row));
-    if (!product || !hasValidPacking(product)) {
-      throw new AppError(
-        HTTP_STATUS.BAD_REQUEST,
-        `${labels.rcProductPackingInvalid}: ${product?.ProductName || ""}`,
-      );
-    }
-    if (damage) {
+  if (damage) {
+    for (const row of rows) {
+      const product = productMap.get(productIdOf(row));
+      if (!product || !hasValidPacking(product)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          `${labels.rcProductPackingInvalid}: ${product?.ProductName || ""}`,
+        );
+      }
       const calc = calcTotalBoxes(row, product);
       await applyDamageQty(
         {
@@ -287,12 +209,25 @@ const applySalesReturnStock = async (
         },
         session,
       );
-    } else {
-      await applyFreshQty(
-        { row, product, Store, Location, reverse },
-        session,
-      );
     }
+    return;
+  }
+
+  // Fresh: same TotalProduct path as PI / RC (addStock / reduceStock)
+  const storeLocation = { Store, Location };
+  const amountResolver = (row, product, totalBoxes) =>
+    lineAmount(row, product, totalBoxes);
+  if (!reverse) {
+    await addStockForLines(rows, productMap, storeLocation, {
+      session,
+      amountResolver,
+    });
+  } else {
+    await reduceStockForLines(rows, productMap, storeLocation, {
+      session,
+      amountResolver,
+      useCurrentAvgRate: false,
+    });
   }
 };
 
@@ -547,6 +482,70 @@ export const salesInvoiceReturnDetailService = async (salesInvoiceReturnId) => {
   return doc;
 };
 
+/** RSO stub on post — Costing Create sets FG / COS amounts later. */
+const createSalesReturnRsoStub = async (doc, admin, userId, session) => {
+  const finishedGoods = requireAdminAccount(
+    admin,
+    "finishedGoods",
+    "Finished Goods",
+  );
+  const costOfSales = requireAdminAccount(
+    admin,
+    "costOfGoodsSold",
+    "Cost of Goods Sold",
+  );
+  assertAdminAccountsPresent(admin, [
+    finishedGoods.missing,
+    costOfSales.missing,
+  ].filter(Boolean));
+
+  const storeId = idHex(doc.Store) || undefined;
+  const rsoNumber = buildSalesReturnRsoVoucherNumber(doc.SalesReturnNumber);
+  const rowStore = storeId ? { store: storeId } : {};
+
+  await salesInvoiceReturnRepository.createVoucher(
+    {
+      VoucherType: "RSO",
+      VoucherNumber: rsoNumber,
+      VoucherDate: doc.SalesInvoiceReturnDate,
+      Ref: doc.SalesReturnNumber,
+      status: true,
+      TotalDebit: 0,
+      TotalCredit: 0,
+      Remarks: `Sales Return Cost ${doc.SalesReturnNumber}`.trim(),
+      VoucharData: [
+        {
+          Account: finishedGoods.id,
+          Debit: 0,
+          Credit: 0,
+          ...rowStore,
+        },
+        {
+          Account: costOfSales.id,
+          Debit: 0,
+          Credit: 0,
+          ...rowStore,
+        },
+      ],
+      createdBy: userId,
+    },
+    session,
+  );
+  return rsoNumber;
+};
+
+const deleteSalesReturnCostVouchers = async (salesReturnNumber, session) => {
+  const code = String(salesReturnNumber ?? "").trim();
+  if (!code) return;
+  for (const number of [
+    buildSalesReturnRsoVoucherNumber(code),
+    `CoR${code}`,
+    `COR${code}`,
+  ]) {
+    await salesInvoiceReturnRepository.deleteVoucherByNumber(number, session);
+  }
+};
+
 const postOneSalesInvoiceReturn = async ({
   item,
   userId,
@@ -609,6 +608,9 @@ const postOneSalesInvoiceReturn = async ({
     session,
   );
 
+  // RSO entry on post; Costing Create fills amounts
+  await createSalesReturnRsoStub(doc, adminDoc, userId, session);
+
   await salesInvoiceReturnRepository.updateById(
     doc._id,
     {
@@ -661,6 +663,7 @@ const unpostOneSalesInvoiceReturn = async ({
     VoucherNumber,
     session,
   );
+  await deleteSalesReturnCostVouchers(doc.SalesReturnNumber, session);
   // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
   await salesInvoiceReturnRepository.updateById(
     doc._id,

@@ -44,16 +44,24 @@ export class JournalVoucherRepository {
   }
 
   async findDetailedById(_id) {
-    return await withDetails(
+    // Prefer JV; fall back to any voucher (Co / CoR / RSO / DCV from GL click).
+    const jv = await withDetails(
       Voucher.findOne({ _id, VoucherType: "JV" }),
     ).lean();
+    if (jv) return jv;
+    return await withDetails(Voucher.findById(_id)).lean();
   }
 
   async findDetailedByVoucherNumber(VoucherNumber) {
     const number = String(VoucherNumber ?? "").trim();
     if (!number) return null;
-    return await withDetails(
+    const jv = await withDetails(
       Voucher.findOne({ VoucherNumber: number, VoucherType: "JV" }),
+    ).lean();
+    if (jv) return jv;
+    // Cost / other types opened from GL by voucher number (e.g. RSO000101)
+    return await withDetails(
+      Voucher.findOne({ VoucherNumber: number }),
     ).lean();
   }
 
