@@ -36,6 +36,39 @@ const refNoOf = (item) =>
 const refDateOf = (item) =>
   cleanText(item?.RefDate) || cleanText(item?.Slip) || "";
 
+/** Packed row layout — cuts JSON key repetition on large year ranges. */
+const GL_ROW_COLUMNS = [
+  "date",
+  "voucherNo",
+  "voucherType",
+  "voucherId",
+  "storeName",
+  "refNo",
+  "refDate",
+  "description",
+  "debit",
+  "credit",
+  "balance",
+  "isOpening",
+];
+
+const packSectionRows = (rows) => {
+  if (!Array.isArray(rows) || rows.length < 80) {
+    return { rows };
+  }
+  return {
+    rowColumns: GL_ROW_COLUMNS,
+    rowValues: rows.map((row) =>
+      GL_ROW_COLUMNS.map((key) => {
+        if (key === "isOpening") return row.isOpening ? 1 : 0;
+        const value = row[key];
+        if (value == null || value === "") return null;
+        return value;
+      }),
+    ),
+  };
+};
+
 /**
  * Build ready General Ledger sections (opening + period lines + running balance).
  * One backend call for all Stage-4 accounts in From/To range.
@@ -270,7 +303,7 @@ export const generalLedgerReportService = async (body, user) => {
       closingBalance: runningBalance,
       debitTotal,
       creditTotal,
-      rows,
+      ...packSectionRows(rows),
     });
   }
 

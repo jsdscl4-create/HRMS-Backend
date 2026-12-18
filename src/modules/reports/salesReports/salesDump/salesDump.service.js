@@ -413,9 +413,18 @@ export const salesDumpLookupsService = async () => {
       )
       .sort(byLabel),
     skus: masters.productList
-      .map((doc) =>
-        option(doc, `${text(doc.ProductName)} ${text(doc.mastercode)}`, text(doc.mastercode)),
-      )
+      .map((doc) => {
+        const base = [text(doc.code) || text(doc.mastercode), text(doc.ProductName)]
+          .filter(Boolean)
+          .join(" ");
+        const salesFlowRef = text(doc.salesFlowRef);
+        const label = salesFlowRef
+          ? base
+            ? `${base} · ${salesFlowRef}`
+            : salesFlowRef
+          : base || text(doc._id);
+        return option(doc, label, text(doc.mastercode));
+      })
       .sort(byLabel),
   };
 };

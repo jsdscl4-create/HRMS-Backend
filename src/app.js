@@ -1,3 +1,4 @@
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
@@ -140,6 +141,9 @@ const corsOptions = {
 // Must run before helmet / body parsers / routes so OPTIONS preflight succeeds
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
+
+// Gzip large report payloads (GL year can be tens of MB uncompressed).
+app.use(compression({ threshold: 1024 }));
 
 // cross-origin FE (Vite localhost / ngrok) must read API responses
 app.use(
