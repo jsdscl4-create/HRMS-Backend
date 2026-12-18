@@ -148,7 +148,13 @@ const buildServerRateMap = async ({ endDate, store }) => {
   const inventoryData = Array.isArray(openingInventory.InvoetoryData)
     ? openingInventory.InvoetoryData
     : [];
-  const openingMap = buildOpeningMap(inventoryData, store || undefined);
+  // Option A: openingValue = boxes × TPPurchase (fallback OpeningRate / legacy).
+  const { tpMap } = await buildProductMaps(Sku);
+  const openingMap = buildOpeningMap(
+    inventoryData,
+    store || undefined,
+    tpMap,
+  );
   const purchaseRows = await aggregatePurchases({
     fyStart,
     endDate,
@@ -679,13 +685,15 @@ const runVoucherRebuild = async ({
   const { finishedGoodsAccount, costOfSalesAccount } =
     await resolveCostingAccounts();
   const { discountMap, nameToId } = await buildProductMaps(Sku);
+  // PurchaseDiscountPer only when For Distributor is ticked (DCV / distributor RSO).
+  const effectiveDiscountMap = distributor ? discountMap : {};
 
   const voucherOpts = {
     startDate: asDay(startDate),
     endDate: asDay(endDate),
     reqStore,
     rateMap,
-    discountMap,
+    discountMap: effectiveDiscountMap,
     nameToId,
     finishedGoodsAccount,
     costOfSalesAccount,

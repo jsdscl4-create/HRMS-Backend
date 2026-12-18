@@ -24,8 +24,8 @@ const roundSundryDebtor = (exactNet) => Math.round(money(exactNet));
  * FE VoucharData is ignored — no bypass / no empty Account lines.
  *
  * Excel columns as-is (Gst from Gst column only — never invent).
- * No TTS on SI voucher.
- * Customers (Sundry Debtor) = round(NetSales / TotalAmount).
+ * Invoice TTS (Bulk Excel) → Dr TTS; receivable = Net − TTS.
+ * Customers (Sundry Debtor) = round(TotalAmount / Net − TTS).
  * Round-off → one Difference Account line (≤ SI_VOUCHER_ROUNDING_MAX).
  */
 export const buildSalesInvoiceVoucher = (invoice, admin) => {
@@ -90,6 +90,7 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     "hotZoneDrive",
     "Hot Zone Drive",
   );
+  const tts = requireAdminAccount(admin, "tts", "TTS");
   const differenceAccount = requireAdminAccount(
     admin,
     "differenceAccount",
@@ -115,7 +116,8 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
   const subDisTPromotion = money(sumLineField(lines, "SubDisTPromotion"));
   const hotZone = money(sumLineField(lines, "HOTZONEDRIVE"));
 
-  // No TTS on SI — Excel offer columns only
+  const ttsAmount = money(invoice?.TTS);
+  // Excel offer columns + invoice-level TTS
   const discountRows = [
     { amount: diBspass, account: distributorDiscount },
     { amount: rToffer, account: retailTradeOffers },
@@ -126,6 +128,7 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     { amount: rtWholeSale, account: retailWholeSale },
     { amount: subDisTPromotion, account: subDistributionPromotion },
     { amount: hotZone, account: hotZoneDrive },
+    { amount: ttsAmount, account: tts },
   ];
 
   const offersTotal = money(
@@ -137,8 +140,13 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
   const balancedNet = money(
     Math.max(salesCredit + gstTotal + advTotal - offersTotal, 0),
   );
-  // Customers ← Excel NetSales / TotalAmount as-is (no TTS deduct)
-  const preferredNet = savedTotal > 0 ? savedTotal : linesNet > 0 ? linesNet : 0;
+  // TotalAmount already Net − TTS from Bulk; else linesNet − TTS
+  const preferredNet =
+    savedTotal > 0
+      ? savedTotal
+      : linesNet > 0
+        ? money(Math.max(linesNet - ttsAmount, 0))
+        : 0;
   const exactNet = preferredNet > 0 ? money(preferredNet) : balancedNet;
   const roundedNet = roundSundryDebtor(exactNet);
 

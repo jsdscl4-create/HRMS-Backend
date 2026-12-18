@@ -78,13 +78,23 @@ const assertStoreAndLocation = async (data) => {
  */
 const stockAlreadyHeld = (invoice) => invoice?.StockDeducted !== false;
 
+/** Invoice Net Amount / receivable — whole rupees (matches Sundry Debtor). */
+const roundInvoiceNet = (value) => Math.round(Number(value) || 0);
+
 const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
   await assertClientAndOrderBooker(data);
   // Products must exist in Sku. Stock / location qty checked on Post SI only.
   await loadProductMap(data.SalesData);
 
+  const totalAmount = roundInvoiceNet(data?.TotalAmount);
+  const received = Number(data?.RecivedAmount) || 0;
   return {
     ...data,
+    TotalAmount: totalAmount,
+    RemainingAmount: Math.max(
+      roundInvoiceNet(data?.RemainingAmount ?? totalAmount - received),
+      0,
+    ),
     SalesInvoice: salesInvoiceCode,
     PostStatus: false,
     StockDeducted: false,
@@ -225,9 +235,16 @@ export const updateSalesInvoiceService = async (data) => {
           SalesInvoiceDate: fields.SalesInvoiceDate,
           SalesFlowRef: fields.SalesFlowRef,
           SalesData: fields.SalesData,
-          TotalAmount: fields.TotalAmount,
+          TotalAmount: roundInvoiceNet(fields.TotalAmount),
           RecivedAmount: fields.RecivedAmount,
-          RemainingAmount: fields.RemainingAmount,
+          RemainingAmount: Math.max(
+            roundInvoiceNet(
+              fields.RemainingAmount ??
+                roundInvoiceNet(fields.TotalAmount) -
+                  (Number(fields.RecivedAmount) || 0),
+            ),
+            0,
+          ),
           PaymentDetail: fields.PaymentDetail,
           TTS: fields.TTS,
           Shortage: fields.Shortage,
@@ -359,6 +376,13 @@ const postOneSalesInvoice = async ({
   }
 
   const adminDoc = admin || (await loadAdministrativeStrict());
+  // Persist whole-rupee Net before voucher so invoice + Sundry Debtor match.
+  const roundedNet = roundInvoiceNet(invoice.TotalAmount);
+  const received = Number(invoice.RecivedAmount) || 0;
+  if (roundedNet !== Number(invoice.TotalAmount)) {
+    invoice.TotalAmount = roundedNet;
+    invoice.RemainingAmount = Math.max(roundedNet - received, 0);
+  }
   const built = buildSalesInvoiceVoucher(invoice, adminDoc);
 
   // Stock + store/location validation only on Post SI (not on create/bulk).
@@ -404,6 +428,8 @@ const postOneSalesInvoice = async ({
       PostStatus: true,
       StockDeducted: true,
       VoucherRef: VoucherNumber,
+      TotalAmount: roundedNet,
+      RemainingAmount: Math.max(roundedNet - received, 0),
     },
     session,
   );

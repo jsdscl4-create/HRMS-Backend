@@ -6,15 +6,26 @@ export const buildRateKey = (product, store) =>
 export const isDistributorFlag = (Distributor) =>
   Distributor === true || Distributor === "true";
 
-/** Opening gross value = qty * per-box excl GST (supports typo field names). */
-export const openingLineGrossValue = (item) => {
-  const qty = Number(item?.opneingQty ?? item?.openingQty) || 0;
-  const perBox =
-    Number(item?.opneingQtyValueExclGst ?? item?.openingQtyValueExclGst) || 0;
-  return qty * perBox;
+/**
+ * Opening per-box rate (Option A):
+ * SKU TPPurchase → OpeningRate → legacy opening line per-box field.
+ */
+export const openingPerBoxRate = (item, tpMap = {}) => {
+  const productId = String(item?.product ?? "");
+  const fromSku = Number(tpMap[productId]) || 0;
+  if (fromSku > 0) return fromSku;
+  return (
+    Number(item?.opneingQtyValueExclGst ?? item?.openingQtyValueExclGst) || 0
+  );
 };
 
-export const buildOpeningMap = (inventoryData, reqStore) => {
+/** Opening gross value = openingBoxes × TP (fallback OpeningRate / legacy per-box). */
+export const openingLineGrossValue = (item, tpMap = {}) => {
+  const qty = Number(item?.opneingQty ?? item?.openingQty) || 0;
+  return qty * openingPerBoxRate(item, tpMap);
+};
+
+export const buildOpeningMap = (inventoryData, reqStore, tpMap = {}) => {
   const openingMap = {};
   for (const item of inventoryData || []) {
     if (reqStore && String(item.Store) !== String(reqStore)) continue;
@@ -22,7 +33,7 @@ export const buildOpeningMap = (inventoryData, reqStore) => {
     const existing = openingMap[key] || { openingQty: 0, openingValue: 0 };
     existing.openingQty +=
       Number(item?.opneingQty ?? item?.openingQty) || 0;
-    existing.openingValue += openingLineGrossValue(item);
+    existing.openingValue += openingLineGrossValue(item, tpMap);
     openingMap[key] = existing;
   }
   return openingMap;
@@ -130,21 +141,32 @@ export const bulkReplaceVouchers = async (Voucher, items, chunkSize = 400) => {
 export const buildProductMaps = async (Sku) => {
   const products = await Sku.find(
     {},
-    { PurchaseDiscountPer: 1, ProductName: 1 },
+    {
+      PurchaseDiscountPer: 1,
+      ProductName: 1,
+      TPPurchase: 1,
+      OpeningRate: 1,
+    },
   ).lean();
   const discountMap = {};
   const nameToId = {};
+  /** productId → TP for opening value (TPPurchase → OpeningRate). */
+  const tpMap = {};
   for (const product of products) {
     const id = String(product._id);
     const disc = Number(product.PurchaseDiscountPer) || 0;
+    const tp =
+      Number(product.TPPurchase) || Number(product.OpeningRate) || 0;
     discountMap[id] = disc;
+    tpMap[id] = tp;
     if (product.ProductName) {
       const name = String(product.ProductName);
       discountMap[name] = disc;
+      tpMap[name] = tp;
       nameToId[name] = id;
     }
   }
-  return { discountMap, nameToId };
+  return { discountMap, nameToId, tpMap };
 };
 
 /**

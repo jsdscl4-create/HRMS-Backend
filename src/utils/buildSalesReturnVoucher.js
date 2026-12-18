@@ -10,6 +10,16 @@ import {
   sumLineField,
 } from "./assertAdminVoucherAccounts.js";
 
+/** Max |Dr − Cr| that may post to Administrative Difference Account (same as SI). */
+export const SR_VOUCHER_ROUNDING_MAX = 0.55;
+
+const toCents = (value) => Math.round(money(value) * 100);
+const fromCents = (cents) => money(cents / 100);
+
+/** Whole rupees — Net Amount on Total Sales / Sundry Debtor. */
+export const roundSalesReturnNetAmount = (exactNet) =>
+  Math.round(money(exactNet));
+
 const salesReturnLinesOf = (invoice) => {
   if (Array.isArray(invoice?.SalesData) && invoice.SalesData.length) {
     return invoice.SalesData;
@@ -26,6 +36,14 @@ const salesReturnLinesOf = (invoice) => {
 /**
  * Server-side SR voucher from return + Administrative only.
  * FE VoucharData is ignored — no bypass / no empty Account lines.
+ *
+ * Like SI net rounding, but Net goes to Total Sales (not Debtor-first):
+ *   Dr Total Sales (Sales Revenue) ← round(Net)
+ *   Cr Customers (Sundry Debtor) ← round(Net)
+ *   GST / Adv / offer lines kept for GL detail
+ *   Sales debit derived so books balance around round(Net):
+ *     Sales = round(Net) − GST − Adv + offers
+ *   Residual |Dr − Cr| ≤ SR_VOUCHER_ROUNDING_MAX → Difference Account
  */
 export const buildSalesReturnVoucher = (invoice, admin) => {
   const lines = salesReturnLinesOf(invoice);
@@ -75,6 +93,11 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
     "Special Discount",
   );
   const tts = requireAdminAccount(admin, "tts", "TTS");
+  const differenceAccount = requireAdminAccount(
+    admin,
+    "differenceAccount",
+    "Difference Account",
+  );
 
   const excl = money(sumLineField(lines, "TotalValueExclGst"));
   const gstTotal = money(sumLineField(lines, "Gst"));
@@ -91,9 +114,10 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
       0,
     ),
   );
-  const ttsTotal = money(sumLineField(lines, "TTS"));
+  // New SR has no TTS. Legacy saved lines may still carry TTS — keep for voucher balance.
+  const legacyTts = money(sumLineField(lines, "TTS"));
   const linesNet = money(sumLineField(lines, "netAmunt"));
-  const net = money(
+  const exactNet = money(
     linesNet > 0
       ? linesNet
       : Math.max(
@@ -106,10 +130,11 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
             rpDrive -
             wholesaleDeal -
             special -
-            ttsTotal,
+            legacyTts,
           0,
         ),
   );
+  const roundedNet = roundSalesReturnNetAmount(exactNet);
 
   const discountRows = [
     { amount: diBspass, account: distributorDiscount },
@@ -118,8 +143,21 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
     { amount: rpDrive, account: retailPowerDrive },
     { amount: wholesaleDeal, account: wholeSaleDeal },
     { amount: special, account: specialDiscount },
-    { amount: ttsTotal, account: tts },
+    { amount: legacyTts, account: tts },
   ];
+  const offersTotal = money(
+    discountRows.reduce((sum, row) => sum + money(row.amount), 0),
+  );
+
+  /**
+   * Net drives Total Sales: derive Sales so
+   *   Dr (Sales + GST + Adv) = Cr (offers + round(Net))
+   * ⇒ Sales = round(Net) − GST − Adv + offers
+   * When GST/offers are 0, Sales = round(Net) exactly (Net on Total Sales).
+   */
+  const salesDebit = money(
+    Math.max(roundedNet - gstTotal - advTotal + offersTotal, 0),
+  );
 
   const missing = [];
   if (!customers.id) missing.push(customers.missing);
@@ -129,16 +167,14 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
   discountRows.forEach((row) => {
     if (row.amount > 0 && !row.account.id) missing.push(row.account.missing);
   });
-  assertAdminAccountsPresent(admin, missing);
 
-  if (excl <= 0 && net <= 0) {
+  if (roundedNet <= 0 && salesDebit <= 0) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.salesInvoiceReturnVoucherBalanceInvalid,
     );
   }
 
-  const salesDebit = money(Math.max(excl, 0));
   const rows = [];
 
   if (salesDebit > 0) {
@@ -174,23 +210,74 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
       ...(storeId ? { store: storeId } : {}),
     });
   });
-  if (net > 0) {
+  if (roundedNet > 0) {
     rows.push({
       Account: customers.id,
       Debit: 0,
-      Credit: net,
+      Credit: roundedNet,
       ...(storeId ? { store: storeId } : {}),
       ...(clientId ? { Client: clientId } : {}),
     });
   }
 
-  assertVoucherLinesHaveAccounts(rows);
-
-  const totalDebit = money(rows.reduce((sum, row) => sum + money(row.Debit), 0));
-  const totalCredit = money(
-    rows.reduce((sum, row) => sum + money(row.Credit), 0),
+  let totalDebit = fromCents(
+    rows.reduce((sum, row) => sum + toCents(row.Debit), 0),
   );
-  if (totalDebit <= 0 || Math.abs(totalDebit - totalCredit) > 0.01) {
+  let totalCredit = fromCents(
+    rows.reduce((sum, row) => sum + toCents(row.Credit), 0),
+  );
+  const gap = money(totalDebit - totalCredit);
+  const absGap = Math.abs(gap);
+
+  if (
+    absGap > 0.009 &&
+    absGap <= SR_VOUCHER_ROUNDING_MAX &&
+    !differenceAccount.id
+  ) {
+    missing.push(differenceAccount.missing);
+  }
+  assertAdminAccountsPresent(admin, missing);
+
+  if (absGap > SR_VOUCHER_ROUNDING_MAX) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceVoucherRoundingTooLarge ||
+        `Sales return voucher rounding difference ${absGap} exceeds max ${SR_VOUCHER_ROUNDING_MAX}`,
+    );
+  }
+
+  if (absGap > 0.009 && differenceAccount.id) {
+    if (gap > 0) {
+      rows.push({
+        Account: differenceAccount.id,
+        Debit: 0,
+        Credit: absGap,
+        ...(storeId ? { store: storeId } : {}),
+      });
+    } else {
+      rows.push({
+        Account: differenceAccount.id,
+        Debit: absGap,
+        Credit: 0,
+        ...(storeId ? { store: storeId } : {}),
+      });
+    }
+  }
+
+  const finalRows = rows.filter(
+    (row) => toCents(row.Debit) > 0 || toCents(row.Credit) > 0,
+  );
+
+  totalDebit = fromCents(
+    finalRows.reduce((sum, row) => sum + toCents(row.Debit), 0),
+  );
+  totalCredit = fromCents(
+    finalRows.reduce((sum, row) => sum + toCents(row.Credit), 0),
+  );
+
+  assertVoucherLinesHaveAccounts(finalRows);
+
+  if (totalDebit <= 0 || toCents(totalDebit) !== toCents(totalCredit)) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.salesInvoiceReturnVoucherBalanceInvalid,
@@ -198,10 +285,11 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
   }
 
   return {
-    VoucharData: rows,
+    VoucharData: finalRows,
     VoucherMainAccount: customers.id,
     TotalDebit: String(totalDebit),
     TotalCredit: String(totalCredit),
     Remarks: `Sales Return ${invoice.SalesReturnNumber || ""}`.trim(),
+    roundedNet,
   };
 };

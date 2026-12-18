@@ -44,6 +44,7 @@ const salesReturnLineSchema = z
     RpDrive: num("Rp drive"),
     WHOLESALEDEAL: num("Wholesale deal"),
     discount: num("Discount"),
+    // Legacy — Sales Return ignores TTS (FE always sends 0).
     TTS: num("TTS"),
     ValueAfterDis: num("Value after discount"),
     netAmunt: num("Net amount"),
