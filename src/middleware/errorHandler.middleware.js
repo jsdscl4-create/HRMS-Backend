@@ -45,6 +45,10 @@ export const errorHandler = (err, req, res, _next) => {
         statusCode = 400;
         message = err.issues?.map((i) => `${i.path.join(".")}: ${i.message}`).join(", ");
     }
+    if (err.type === "entity.too.large" || err.status === 413) {
+        statusCode = 413;
+        message = "Request body is too large";
+    }
 
     if (statusCode === 500) console.error(err);
 

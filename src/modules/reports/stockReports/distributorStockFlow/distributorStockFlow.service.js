@@ -80,7 +80,6 @@
 //     damage = "Fresh",
 //   } = filters;
 //   const locationKey = String(locationId || "").trim();
-//   // console.log("filters--------->", filters);
 
 //   if (!startDate || !endDate) {
 //     throw new AppError(
@@ -135,7 +134,6 @@
 //   }
 
 //   const locationIds = [locationKey];
-//   console.log("locationIds--------->", locationIds);
 //   const fyStart = fyStartFromDate(startDate);
 //   if (!fyStart) {
 //     throw new AppError(
@@ -466,7 +464,6 @@ export const distributorStockFlowReportService = async (filters = {}) => {
     damage = "Fresh",
   } = filters;
   const locationKey = String(locationId || "").trim();
-  // console.log("filters--------->", filters);
 
   if (!startDate || !endDate) {
     throw new AppError(
@@ -521,7 +518,6 @@ export const distributorStockFlowReportService = async (filters = {}) => {
   }
 
   const locationIds = [locationKey];
-  console.log("locationIds--------->", locationIds);
   const fyStart = fyStartFromDate(startDate);
   if (!fyStart) {
     throw new AppError(

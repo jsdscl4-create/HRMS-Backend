@@ -67,7 +67,6 @@ export const clientAgingLedgerService = async (body = {}) => {
   const clientFilter = hasClientFilter ? selectedClients : [];
 
   // Phase 1 — invoices / pending / period opening (no full voucher corpus yet).
-  const t1 = Date.now();
   const [opening, salesInvoices, distributorInvoices, openingInvoices, pending] =
     await Promise.all([
       repo.findOpening(startDate),
@@ -128,10 +127,6 @@ export const clientAgingLedgerService = async (body = {}) => {
       : [...agingByClient.keys(), ...pendingByClient.keys()],
   );
 
-  console.log(
-    `[client-aging-ledger] phase1 ${Date.now() - t1}ms invoices=${invoices.length} agingClients=${agingByClient.size} pendingClients=${pendingByClient.size} heavy=${heavyIds.size}`,
-  );
-
   if (!heavyIds.size) {
     return {
       hasData: false,
@@ -148,7 +143,6 @@ export const clientAgingLedgerService = async (body = {}) => {
 
   // Phase 2 — scoped to clients with open aging / pending only (all-clients fast path).
   // Ledger vouchers use the period opening → endDate window (not 2020→end full scan).
-  const t2 = Date.now();
   const [parties, pool, ledgerVouchers] = await Promise.all([
     repo.findParties(heavyList),
     repo.findKnockoffPool(heavyList),
@@ -158,10 +152,6 @@ export const clientAgingLedgerService = async (body = {}) => {
       clientValues,
     }),
   ]);
-  console.log(
-    `[client-aging-ledger] phase2 ${Date.now() - t2}ms parties=${parties.size} pool=${pool.length} ledgerRows=${ledgerVouchers.length}`,
-  );
-
   if (!parties.size) {
     return {
       hasData: false,

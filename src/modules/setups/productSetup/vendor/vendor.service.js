@@ -75,7 +75,6 @@ export const createVendorService = async (data, userId) => {
     ]),
   );
   const existing = await vendorRepository.findExisting(values);
-  console.log(existing, "existing---->");
   const active = existing.filter((row) => !row.softDelete);
   if (active.length) {
     throw new AppError(

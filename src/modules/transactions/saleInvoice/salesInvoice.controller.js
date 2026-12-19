@@ -14,6 +14,8 @@ import {
   salesInvoiceDetailService,
   salesInvoiceListService,
   salesInvoiceOptionsService,
+  salesInvoiceRangeBoundsService,
+  salesInvoiceRangeIdsService,
   salesInvoiceOpenByClientService,
   salesInvoiceOpenByClientsService,
   salesInvoiceRemainingByRefsService,
@@ -118,6 +120,24 @@ export const salesInvoiceListController = catchAsync(async (req, res) => {
 
 export const salesInvoiceOptionsController = catchAsync(async (req, res) => {
   const data = await salesInvoiceOptionsService(req.query || {});
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.salesInvoiceFetchedSuccessfully,
+    data,
+  });
+});
+
+export const salesInvoiceRangeBoundsController = catchAsync(async (req, res) => {
+  const data = await salesInvoiceRangeBoundsService(req.filters);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.salesInvoiceFetchedSuccessfully,
+    data,
+  });
+});
+
+export const salesInvoiceRangeIdsController = catchAsync(async (req, res) => {
+  const data = await salesInvoiceRangeIdsService(req.filters);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.salesInvoiceFetchedSuccessfully,

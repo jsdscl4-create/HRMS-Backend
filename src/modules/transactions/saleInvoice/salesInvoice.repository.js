@@ -13,6 +13,9 @@ import { Location } from "../../setups/userSetups/location/location.model.js";
 import { Store } from "../../setups/userSetups/store/store.model.js";
 import { SalesInvoice } from "./salesInvoice.model.js";
 
+// Invoice numbers are numeric strings of varying length ("01" … "10000").
+const numericCollation = { locale: "en", numericOrdering: true };
+
 const withDetails = (query) =>
   query
     .populate("Client", "code CutomerName ShopOwner")
@@ -245,7 +248,7 @@ export class SalesInvoiceRepository {
    * Thin rows for Post / Unpost / Remarks pickers.
    * status: "draft" | "posted" | "all"
    */
-  async findOptions(status = "all") {
+  async findOptions(status = "all", { search, limit } = {}) {
     const filter =
       status === "draft"
         ? { PostStatus: false }
@@ -253,9 +256,94 @@ export class SalesInvoiceRepository {
           ? { PostStatus: true }
           : {};
 
-    return await SalesInvoice.find(filter)
+    const text = String(search ?? "").trim();
+    const max = Number(limit) || 0;
+    if (!text && !max) {
+      return await SalesInvoice.find(filter)
+        .select("SalesInvoice PostStatus Remarks")
+        .sort({ SalesInvoice: 1 })
+        .lean();
+    }
+
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.SalesInvoice = mongoose.trusted({
+        $regex: escaped,
+        $options: "i",
+      });
+    }
+    const query = SalesInvoice.find(filter)
       .select("SalesInvoice PostStatus Remarks")
+      .collation(numericCollation)
+      .sort({ SalesInvoice: 1 });
+    if (max) query.limit(max);
+    return await query.lean();
+  }
+
+  /** First and last invoice number, plus count, for one post status. */
+  async findRangeBounds(status = "posted") {
+    const filter =
+      status === "posted"
+        ? { PostStatus: true }
+        : { PostStatus: mongoose.trusted({ $ne: true }) };
+    const edge = (direction) =>
+      SalesInvoice.findOne(filter)
+        .select("SalesInvoice")
+        .collation(numericCollation)
+        .sort({ SalesInvoice: direction })
+        .lean();
+    const [first, last, count] = await Promise.all([
+      edge(1),
+      edge(-1),
+      SalesInvoice.countDocuments(filter),
+    ]);
+    return {
+      from: first?.SalesInvoice || "",
+      to: last?.SalesInvoice || "",
+      count,
+    };
+  }
+
+  /** Draft or posted ids between two invoice numbers, in numeric invoice order. */
+  async findIdsInRange(from, to, status = "draft") {
+    const [low, high] = [String(from), String(to)].sort((left, right) =>
+      left.localeCompare(right, undefined, { numeric: true }),
+    );
+    return await SalesInvoice.find({
+      PostStatus:
+        status === "posted" ? true : mongoose.trusted({ $ne: true }),
+      SalesInvoice: mongoose.trusted({ $gte: low, $lte: high }),
+    })
+      .select("_id SalesInvoice")
+      .collation(numericCollation)
       .sort({ SalesInvoice: 1 })
+      .lean();
+  }
+
+  /** First write of a post txn: only one concurrent txn can flip draft → posted. */
+  async claimForPost(_id, session) {
+    const result = await SalesInvoice.updateOne(
+      { _id, PostStatus: false },
+      { $set: { PostStatus: true } },
+      { session },
+    );
+    return result.matchedCount > 0;
+  }
+
+  async claimForUnpost(_id, session) {
+    const result = await SalesInvoice.updateOne(
+      { _id, PostStatus: true },
+      { $set: { PostStatus: false } },
+      { session },
+    );
+    return result.matchedCount > 0;
+  }
+
+  async findNumbersByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+    return await SalesInvoice.find({ _id: idFilter })
+      .select("SalesInvoice SalesFlowRef")
       .lean();
   }
 

@@ -28,7 +28,6 @@ const skipTransactionsOnStandalone = () => {
   ) {
     return fn(this);
   };
-  console.log("MongoDB standalone: transactions skipped");
 };
 
 export default async function connectDB() {
@@ -42,5 +41,4 @@ export default async function connectDB() {
     serverSelectionTimeoutMS: 10000,
   });
   skipTransactionsOnStandalone();
-  console.log("MongoDB connected");
 }

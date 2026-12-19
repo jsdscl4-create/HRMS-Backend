@@ -82,6 +82,46 @@ export const assertSalesFlowRefUnique = async (salesFlowRef, options = {}) => {
   }
 };
 
+const REF_CHUNK = 500;
+
+/** Bulk: har SalesFlowRef DB me unique ho (chunked $in, N+1 queries nahi). */
+export const assertSalesFlowRefsUnique = async (refs = [], options = {}) => {
+  const unique = [];
+  const seen = new Set();
+  for (const value of refs) {
+    const ref = String(value || "").trim();
+    if (!ref) {
+      if (options.allowEmpty) continue;
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.salesFlowRefRequired,
+      );
+    }
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    unique.push(ref);
+  }
+  if (!unique.length) return;
+
+  const session = options.session ?? null;
+  for (const { model, name } of SOURCES) {
+    for (let i = 0; i < unique.length; i += REF_CHUNK) {
+      const slice = unique.slice(i, i + REF_CHUNK);
+      const existing = await model
+        .find({ SalesFlowRef: { $in: slice } })
+        .select("SalesFlowRef RcCode")
+        .session(session)
+        .lean();
+      if (existing.length) {
+        throw new AppError(
+          HTTP_STATUS.CONFLICT,
+          `${labels.salesFlowRefAlreadyExists} (${name})`,
+        );
+      }
+    }
+  }
+};
+
 /** bulk payload me duplicate SalesFlowRef check */
 export const assertSalesFlowRefsUniqueInList = (refs = []) => {
   const seen = new Set();

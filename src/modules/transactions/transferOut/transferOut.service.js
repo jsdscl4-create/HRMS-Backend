@@ -85,16 +85,6 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
   );
   const available = Number(existing?.TotalQuantity) || 0;
 
-  console.log("[transferOut minusStockLine]", {
-    Product: String(product._id),
-    ProductName: product.ProductName,
-    Store: String(Store || ""),
-    Location: String(Location || ""),
-    required: calc.totalBoxes,
-    available,
-    stockDocId: existing?._id ? String(existing._id) : null,
-  });
-
   if (!existing || available < calc.totalBoxes) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,

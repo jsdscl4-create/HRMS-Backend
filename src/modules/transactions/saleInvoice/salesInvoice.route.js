@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { authMiddleware } from "../../../middleware/auth.middleware.js";
-import { validationPipe } from "../../../middleware/validation.middleware.js";
+import {
+  queryValidationPipe,
+  validationPipe,
+} from "../../../middleware/validation.middleware.js";
 import {
   addSalesInvoiceRemarksController,
   bulkCreateSalesInvoiceController,
@@ -13,6 +16,8 @@ import {
   salesInvoiceDetailController,
   salesInvoiceListController,
   salesInvoiceOptionsController,
+  salesInvoiceRangeBoundsController,
+  salesInvoiceRangeIdsController,
   salesInvoiceOpenByClientController,
   salesInvoiceOpenByClientsController,
   salesInvoiceRemainingByRefsController,
@@ -29,6 +34,8 @@ import {
   postSalesInvoiceSchema,
   salesInvoiceByIdsSchema,
   salesInvoiceOpenByClientsSchema,
+  salesInvoiceRangeBoundsSchema,
+  salesInvoiceRangeIdsSchema,
   salesInvoiceRemainingByRefsSchema,
   unpostSalesInvoiceSchema,
   updateSalesInvoiceSchema,
@@ -105,6 +112,20 @@ salesInvoiceRoutes.get(
   "/options",
   authMiddleware,
   salesInvoiceOptionsController,
+);
+
+salesInvoiceRoutes.get(
+  "/range-bounds",
+  authMiddleware,
+  queryValidationPipe(salesInvoiceRangeBoundsSchema),
+  salesInvoiceRangeBoundsController,
+);
+
+salesInvoiceRoutes.get(
+  "/range-ids",
+  authMiddleware,
+  queryValidationPipe(salesInvoiceRangeIdsSchema),
+  salesInvoiceRangeIdsController,
 );
 
 salesInvoiceRoutes.post(

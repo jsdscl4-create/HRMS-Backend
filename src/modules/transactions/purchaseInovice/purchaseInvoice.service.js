@@ -163,7 +163,6 @@ export const createPurchaseInvoiceService = async (data, userId) => {
 
     return await purchaseInvoiceRepository.findDetailedById(created._id);
   } catch (error) {
-    console.log("error", error);
     if (error instanceof AppError) throw error;
     if (error.code === 11000) {
       throw new AppError(

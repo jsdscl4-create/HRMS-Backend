@@ -151,60 +151,17 @@ app.use(
     crossOriginResourcePolicy: { policy: "cross-origin" },
   }),
 );
-// Large JSON bodies (bulk create/post, fat invoices). One limit for all heavy routes
-// so PayloadTooLargeError does not come back when payloads grow past 1mb.
-const LARGE_JSON_LIMIT = "25mb";
-const largeJson = express.json({ limit: LARGE_JSON_LIMIT });
-const largeJsonPrefixes = [
-  "/api/vendor/bulk-create",
-  "/api/customer/bulk-create",
-  "/api/distributor/bulk-create",
-  "/api/distributor-order-booker/bulk-create",
-  "/api/distributor-zsm/bulk-create",
-  "/api/vendor-opening",
-  "/api/client-opening",
-  "/api/invoice-opening",
-  "/api/ebf-opening",
-  "/api/loan-opening",
-  "/api/bad-debt-opening",
-  "/api/rc",
-  "/api/purchase-invoice",
-  "/api/purchase-return",
-  "/api/sales-invoice",
-  "/api/sales-invoice-return",
-  "/api/transfer-in",
-  "/api/transfer-out",
-  "/api/stock-adjustment",
-  "/api/stock-replacement",
-  "/api/bank-payment",
-  "/api/cash-payment",
-  "/api/bank-receipt",
-  "/api/cash-receipt",
-  "/api/journal-voucher",
-  "/api/payment-received",
-  "/api/adjust-voucher",
-  "/api/customer-cheque",
-  "/api/distributor-sale-order",
-  "/api/distributor-delivery-challan",
-  "/api/distributor-sale-invoice",
-  "/api/Attandance",
-  "/api/distributor/attandance",
-  "/api/Sms",
-  "/api/reports",
-  "/api/Dashboard",
-  "/api/price-list",
-  "/api/category/bulk-create",
-  "/api/brand/bulk-create",
-  "/api/master-sku/bulk-create",
-  "/api/sku/bulk-create",
-  "/api/physical-vs-system-stock",
-  "/api/costing",
-];
-for (const prefix of largeJsonPrefixes) {
-  app.use(prefix, largeJson);
-}
-app.use(express.json({ limit: "2mb" }));
-app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+// Bulk uploads (sales invoice etc.) can be tens of MB and keep growing.
+// One parser + env override so PayloadTooLargeError does not return at 1mb/25mb.
+const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT || "1gb";
+app.use(express.json({ limit: JSON_BODY_LIMIT, inflate: true }));
+app.use(
+  express.urlencoded({
+    extended: true,
+    limit: JSON_BODY_LIMIT,
+    parameterLimit: 100000,
+  }),
+);
 app.use(cookieParser());
 app.use(hpp());
 

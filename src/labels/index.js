@@ -472,6 +472,11 @@ export const labels = {
   salesInvoiceBulkPostedPartial:
     "Sales invoices posted ({posted}), skipped ({skipped})",
   salesInvoiceBulkPostAllFailed: "Could not post any sales invoices in range",
+  salesInvoiceBulkPostMaxExceeded:
+    "You can post at most {max} sales invoices per request",
+  salesInvoiceBulkUnpostMaxExceeded:
+    "You can unpost at most {max} sales invoices per request",
+  salesInvoiceRangeRequired: "From and To invoice numbers are required",
   salesInvoiceUnpostedSuccessfully: "Sales invoice unposted successfully",
   salesInvoiceBulkUnpostedSuccessfully:
     "Sales invoices unposted successfully",

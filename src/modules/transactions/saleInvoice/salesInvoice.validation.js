@@ -1,4 +1,5 @@
 import z from "zod";
+import { labels } from "../../../labels/index.js";
 
 const objectId = (label) =>
   z
@@ -111,15 +112,40 @@ const postSalesInvoiceBody = {
 
 export const postSalesInvoiceSchema = z.object(postSalesInvoiceBody).strict();
 
+export const SALES_INVOICE_BULK_POST_MAX = 500;
+
 export const bulkPostSalesInvoiceSchema = z
   .object({
     salesInvoices: z
       .array(z.object(postSalesInvoiceBody).strict(), {
         message: "salesInvoices is required!",
       })
-      .min(1, "salesInvoices is required!"),
+      .min(1, "salesInvoices is required!")
+      .max(
+        SALES_INVOICE_BULK_POST_MAX,
+        labels.salesInvoiceBulkPostMaxExceeded.replace(
+          "{max}",
+          String(SALES_INVOICE_BULK_POST_MAX),
+        ),
+      ),
   })
   .strict();
+
+export const salesInvoiceRangeBoundsSchema = z.object({
+  status: z.enum(["draft", "posted"]).default("posted"),
+});
+
+export const salesInvoiceRangeIdsSchema = z.object({
+  from: z
+    .string({ message: labels.salesInvoiceRangeRequired })
+    .trim()
+    .min(1, labels.salesInvoiceRangeRequired),
+  to: z
+    .string({ message: labels.salesInvoiceRangeRequired })
+    .trim()
+    .min(1, labels.salesInvoiceRangeRequired),
+  status: z.enum(["draft", "posted"]).default("draft"),
+});
 
 export const unpostSalesInvoiceSchema = z
   .object({
@@ -133,7 +159,14 @@ export const bulkUnpostSalesInvoiceSchema = z
       .array(objectId("Sales invoice id"), {
         message: "salesInvoiceIds is required!",
       })
-      .min(1, "salesInvoiceIds is required!"),
+      .min(1, "salesInvoiceIds is required!")
+      .max(
+        SALES_INVOICE_BULK_POST_MAX,
+        labels.salesInvoiceBulkUnpostMaxExceeded.replace(
+          "{max}",
+          String(SALES_INVOICE_BULK_POST_MAX),
+        ),
+      ),
   })
   .strict();
 

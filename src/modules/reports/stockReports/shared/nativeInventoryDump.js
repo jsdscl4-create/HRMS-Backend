@@ -82,7 +82,6 @@ const collapseRows = (rows) => {
 export const getSalesInvoiceByDate = async (req, res) => {
     try {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
-console.log(startDate, endDate);
 
         const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
@@ -306,7 +305,6 @@ console.log(startDate, endDate);
             }
         ])
         //totalRCBoxBefore
-        console.log(mergedDataRCBefore, "Rcdata")
 
         const TotalSalesDataBefore = await SalesInvoiceModal.aggregate([
             {
@@ -1085,7 +1083,6 @@ console.log(startDate, endDate);
             const truemergedDataReturn = damage == "Fresh" ? mergedDataReturn.filter((item) => item.PostStatus !== false && item.Condition !== "Damage") : damage == "Damage" ? mergedDataReturn.filter((item) => item.PostStatus !== false && item.Condition == "Damage") : mergedDataReturn.filter((item) => item.PostStatus !== false)
             const trueTotalSalesReturnDataBefore = damage == "Fresh" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition !== "Damage") : damage == "Damage" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition == "Damage") : TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true)
             const truemarge = truemergedDataPurchase.concat(truemergedDataSale).concat(truemergedDataPurchaseBefore).concat(trueTotalSalesDataBefore).concat(YearOpening).concat(truemergedInventoryOutData).concat(trurmergedInventoryOutDataBefore).concat(truemergedInventoryinDataBefore).concat(truemergedInventoryinData).concat(trueTotalSalesReturnDataBefore).concat(truemergedDataReturn).concat(turemergedPurchaseReturnData).concat(trueTotalPurchaseReturnBefore).concat(truemergedStockReplacementData).concat(trueTotalStockReplacementBefore).concat(trueTotalDcDataBefore).concat(truemergedDCData).concat(mergedDataRC).concat(mergedDataRCBefore).concat(mergedStockAdjustmentData).concat(mergedStockAdjustmentBefore)
-            console.log("send")
             if (damage == "Damage") {
 
                 const Damagedata = truemarge.filter((item) => item.Condition === "Damage")
@@ -1186,7 +1183,7 @@ console.log(startDate, endDate);
         }
 
     } catch (error) {
-        console.log(error)
+        console.error(error);
         res.status(500).json({ error: error.message });
     }
 }
@@ -1195,7 +1192,6 @@ console.log(startDate, endDate);
 export const getSalesInvoiceByDateByProduct = async (req, res) => {
     try {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
-        console.log(product)
         const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
             DateStart: { $lte: startDate },
@@ -1259,7 +1255,6 @@ export const getSalesInvoiceByDateByProduct = async (req, res) => {
     },
 ], { allowDiskUse: true });
 
-console.log(mergedDataPurchaseBefore.length);
 
 const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
     {
@@ -1338,7 +1333,6 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
         },
     },
 ], { allowDiskUse: true });
-        console.log(mergedDataPurchase[0] , "Purchase Data")
         const TotalSalesDataBefore = await SalesInvoiceModal.aggregate([
             {
                 $match: {
@@ -2115,7 +2109,6 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
 
 
         if (status == "Post") {
-            console.log("first time post aya hai")
             const truemergedStockReplacementData = mergedStockReplacementData.filter((item) => item.PostStatus == true)
             const trueTotalStockReplacementBefore = TotalStockReplacementBefore.filter((item) => item.PostStatus == true)
             const trueTotalDcDataBefore = TotalDcDataBefore.filter((item) => item.PostStatus == true)
@@ -2237,7 +2230,7 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
         }
 
     } catch (error) {
-        console.log(error)
+        console.error(error);
         res.status(500).json({ error: error.message });
     }
 }
@@ -2245,7 +2238,6 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
 export const getSalesInvoiceByDateFrYearEnd = async (req, res) => {
     try {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
-console.log(startDate, endDate);
 
         const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
@@ -2496,7 +2488,6 @@ console.log(startDate, endDate);
             }
         ])
         //totalRCBoxBefore
-        console.log(mergedDataRCBefore, "Rcdata")
 
         const TotalSalesDataBefore = await SalesInvoiceModal.aggregate([
             {
@@ -3292,7 +3283,6 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
             const trueTotalSalesReturnDataBefore = damage == "Fresh" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition !== "Damage") : damage == "Damage" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition == "Damage") : TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true)
           const truemarge = truemergedDataPurchase.concat(truemergedDataSale).concat(truemergedDataPurchaseBefore).concat(trueTotalSalesDataBefore).concat(YearOpening).concat(truemergedInventoryOutData).concat(trurmergedInventoryOutDataBefore).concat(truemergedInventoryinDataBefore).concat(truemergedInventoryinData).concat(trueTotalSalesReturnDataBefore).concat(truemergedDataReturn).concat(turemergedPurchaseReturnData).concat(trueTotalPurchaseReturnBefore).concat(truemergedStockReplacementData).concat(trueTotalStockReplacementBefore).concat(trueTotalDcDataBefore).concat(truemergedDCData).concat(mergedDataRC).concat(mergedDataRCBefore).concat(mergedStockAdjustmentData).concat(mergedStockAdjustmentBefore)
             
-            console.log("send")
             
             if (damage == "Damage") {
                 const Damagedata = truemarge.filter((item) => item.Condition === "Damage")
@@ -3382,7 +3372,7 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
         }
 
     } catch (error) {
-        console.log(error)
+        console.error(error);
         res.status(500).json({ error: error.message });
     }
 }

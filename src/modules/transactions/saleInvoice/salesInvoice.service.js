@@ -11,6 +11,7 @@ import {
 } from "../../../utils/stockApply.js";
 import {
   assertSalesFlowRefUnique,
+  assertSalesFlowRefsUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
@@ -119,11 +120,7 @@ const deleteSalesInvoiceCostVouchers = async (salesInvoice, session) => {
   }
 };
 
-const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
-  await assertClientAndOrderBooker(data);
-  // Products must exist in Sku. Stock / location qty checked on Post SI only.
-  await loadProductMap(data.SalesData);
-
+const toInvoiceDoc = ({ data, userId, salesInvoiceCode }) => {
   const totalAmount = roundInvoiceNet(data?.TotalAmount);
   const received = Number(data?.RecivedAmount) || 0;
   return {
@@ -138,6 +135,13 @@ const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
     StockDeducted: false,
     createdBy: userId,
   };
+};
+
+const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
+  await assertClientAndOrderBooker(data);
+  // Products must exist in Sku. Stock / location qty checked on Post SI only.
+  await loadProductMap(data.SalesData);
+  return toInvoiceDoc({ data, userId, salesInvoiceCode });
 };
 
 export const createSalesInvoiceService = async (data, userId) => {
@@ -172,14 +176,13 @@ export const createSalesInvoiceService = async (data, userId) => {
   }
 };
 
+const BULK_SI_CHUNK = 50;
+
 export const bulkCreateSalesInvoiceService = async (data, userId) => {
   const { salesInvoices } = data;
-  assertSalesFlowRefsUniqueInList(
-    salesInvoices.map((r) => r.SalesFlowRef),
-  );
-  for (const row of salesInvoices) {
-    await assertSalesFlowRefUnique(row.SalesFlowRef);
-  }
+  const refs = salesInvoices.map((r) => r.SalesFlowRef);
+  assertSalesFlowRefsUniqueInList(refs);
+  await assertSalesFlowRefsUnique(refs);
 
   const clientIds = [...new Set(salesInvoices.map((r) => String(r.Client)))];
   const clients = await salesInvoiceRepository.findCustomersByIds(clientIds);
@@ -187,27 +190,54 @@ export const bulkCreateSalesInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
   }
 
-  const session = await mongoose.startSession();
+  const orderBookerIds = [
+    ...new Set(
+      salesInvoices
+        .map((r) => String(r.OrderBooker || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  for (const orderBookerId of orderBookerIds) {
+    const orderBooker =
+      await salesInvoiceRepository.findOrderBookerById(orderBookerId);
+    if (!orderBooker) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
+    }
+  }
+
+  const allLines = salesInvoices.flatMap((row) =>
+    Array.isArray(row.SalesData) ? row.SalesData : [],
+  );
+  await loadProductMap(allLines);
+
+  const createdIds = [];
   try {
-    let createdIds = [];
-    await session.withTransaction(async () => {
-      let lastCode =
-        await salesInvoiceRepository.findLastSalesInvoiceCode(session);
-      const docs = [];
-
-      for (const item of salesInvoices) {
-        lastCode = getNextCode(lastCode);
-        const doc = await buildInvoiceDoc({
-          data: item,
-          userId,
-          salesInvoiceCode: lastCode,
+    // Chunked transactions: large uploads stay under Mongo's 60s txn lifetime.
+    for (let i = 0; i < salesInvoices.length; i += BULK_SI_CHUNK) {
+      const chunk = salesInvoices.slice(i, i + BULK_SI_CHUNK);
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          let lastCode =
+            await salesInvoiceRepository.findLastSalesInvoiceCode(session);
+          const docs = chunk.map((item) => {
+            lastCode = getNextCode(lastCode);
+            return toInvoiceDoc({
+              data: item,
+              userId,
+              salesInvoiceCode: lastCode,
+            });
+          });
+          const created = await salesInvoiceRepository.createMany(
+            docs,
+            session,
+          );
+          createdIds.push(...created.map((d) => d._id));
         });
-        docs.push(doc);
+      } finally {
+        session.endSession();
       }
-
-      const created = await salesInvoiceRepository.createMany(docs, session);
-      createdIds = created.map((d) => d._id);
-    });
+    }
 
     return await salesInvoiceRepository.findDetailedByIds(createdIds);
   } catch (error) {
@@ -219,8 +249,6 @@ export const bulkCreateSalesInvoiceService = async (data, userId) => {
       );
     }
     throw error;
-  } finally {
-    session.endSession();
   }
 };
 
@@ -336,8 +364,10 @@ export const salesInvoiceListService = async (query = {}) => {
 export const salesInvoiceOptionsService = async (query = {}) => {
   const status = String(query.status || "all").trim().toLowerCase();
   const allowed = new Set(["draft", "posted", "all"]);
+  const limit = Math.min(Math.max(Number(query.limit) || 0, 0), 100);
   return await salesInvoiceRepository.findOptions(
     allowed.has(status) ? status : "all",
+    { search: query.search, limit },
   );
 };
 
@@ -417,6 +447,14 @@ const postOneSalesInvoice = async ({
   }
   if (isMonthClosed(invoice.SalesInvoiceDate, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
+  }
+  // Concurrent posts of the same invoice: the loser gets a write conflict or
+  // no match here; abort rolls the claim back.
+  if (!(await salesInvoiceRepository.claimForPost(invoice._id, session))) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceAlreadyPosted,
+    );
   }
 
   const adminDoc = admin || (await loadAdministrativeStrict());
@@ -506,6 +544,9 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
   }
   if (!isRcPosted(invoice.PostStatus)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceNotPosted);
+  }
+  if (!(await salesInvoiceRepository.claimForUnpost(invoice._id, session))) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceNotPosted);
   }
 
@@ -601,46 +642,60 @@ const formatBulkSkipIssue = (error) => {
   return parts.filter(Boolean).join(" | ") || reason;
 };
 
-const buildSkippedPostRow = async (item, error) => {
-  let salesInvoice = "";
-  let salesFlowRef = "";
+const buildSkippedPostRow = (item, error) => ({
+  salesInvoiceId: item?.salesInvoiceId,
+  salesInvoice: "",
+  salesFlowRef: "",
+  reason: bulkSkipReason(error),
+  issue: formatBulkSkipIssue(error),
+  ...(Array.isArray(error?.details) && error.details.length
+    ? { details: error.details }
+    : {}),
+});
+
+const attachSkippedNumbers = async (skipped) => {
+  if (!skipped.length) return skipped;
+  let numberById = new Map();
   try {
-    const invoice = await salesInvoiceRepository.findById(item?.salesInvoiceId);
-    salesInvoice = invoice?.SalesInvoice || "";
-    salesFlowRef = invoice?.SalesFlowRef || "";
+    const rows = await salesInvoiceRepository.findNumbersByIds(
+      skipped.map((row) => row.salesInvoiceId),
+    );
+    numberById = new Map(rows.map((row) => [String(row._id), row]));
   } catch {
-    /* ignore lookup errors for export row */
+    /* ignore lookup errors for export rows */
   }
-  return {
-    salesInvoiceId: item?.salesInvoiceId,
-    salesInvoice,
-    salesFlowRef,
-    reason: bulkSkipReason(error),
-    issue: formatBulkSkipIssue(error),
-    ...(Array.isArray(error?.details) && error.details.length
-      ? { details: error.details }
-      : {}),
-  };
+  return skipped.map((row) => {
+    const invoice = numberById.get(String(row.salesInvoiceId));
+    return {
+      ...row,
+      salesInvoice: invoice?.SalesInvoice || "",
+      salesFlowRef: invoice?.SalesFlowRef || "",
+    };
+  });
 };
+
+const isAlreadyPostedError = (error) =>
+  error instanceof AppError &&
+  error.message === labels.salesInvoiceAlreadyPosted;
 
 /**
  * Post each invoice in its own transaction. Failures (e.g. insufficient
- * stock) are skipped; successful posts are kept. One FE bulk call.
+ * stock) are skipped; successful posts are kept. FE sends ≤500 ids per call.
+ * Skipped rows carry `alreadyPosted` so a retried chunk is not double-counted.
  */
 export const bulkPostSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
   const admin = await loadAdministrativeStrict();
   const rateCache = new Map();
-  const postedIds = [];
-  const skipped = [];
+  let postedCount = 0;
+  const failed = [];
   const session = await mongoose.startSession();
 
   try {
     for (const item of data.salesInvoices || []) {
       try {
-        let id;
         await session.withTransaction(async () => {
-          id = await postOneSalesInvoice({
+          await postOneSalesInvoice({
             item,
             userId,
             closeMonths,
@@ -649,16 +704,20 @@ export const bulkPostSalesInvoiceService = async (data, userId) => {
             rateCache,
           });
         });
-        postedIds.push(id);
+        postedCount += 1;
       } catch (error) {
-        skipped.push(await buildSkippedPostRow(item, error));
+        failed.push({
+          ...buildSkippedPostRow(item, error),
+          alreadyPosted: isAlreadyPostedError(error),
+        });
       }
     }
   } finally {
     session.endSession();
   }
 
-  if (!postedIds.length) {
+  const skipped = await attachSkippedNumbers(failed);
+  if (!postedCount) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.salesInvoiceBulkPostAllFailed,
@@ -666,14 +725,20 @@ export const bulkPostSalesInvoiceService = async (data, userId) => {
     );
   }
 
-  const posted = await salesInvoiceRepository.findDetailedByIds(postedIds);
+  const alreadyPostedCount = skipped.filter((row) => row.alreadyPosted).length;
   return {
-    posted,
+    postedCount,
+    skippedCount: skipped.length - alreadyPostedCount,
+    alreadyPostedCount,
     skipped,
-    postedCount: postedIds.length,
-    skippedCount: skipped.length,
   };
 };
+
+export const salesInvoiceRangeBoundsService = async ({ status }) =>
+  await salesInvoiceRepository.findRangeBounds(status);
+
+export const salesInvoiceRangeIdsService = async ({ from, to, status }) =>
+  await salesInvoiceRepository.findIdsInRange(from, to, status);
 
 export const unpostSalesInvoiceService = async (data) => {
   const session = await mongoose.startSession();
@@ -697,23 +762,25 @@ export const unpostSalesInvoiceService = async (data) => {
 /**
  * Unpost each invoice in its own transaction; skip failures, keep successes.
  */
+/** Same chunk contract as bulk post; `alreadyPosted` here means already a draft. */
 export const bulkUnpostSalesInvoiceService = async (data) => {
-  const unpostedIds = [];
-  const skipped = [];
+  let unpostedCount = 0;
+  const failed = [];
   const session = await mongoose.startSession();
 
   try {
     for (const salesInvoiceId of data.salesInvoiceIds || []) {
       try {
-        let id;
         await session.withTransaction(async () => {
-          id = await unpostOneSalesInvoice({ salesInvoiceId, session });
+          await unpostOneSalesInvoice({ salesInvoiceId, session });
         });
-        unpostedIds.push(id);
+        unpostedCount += 1;
       } catch (error) {
-        skipped.push({
-          salesInvoiceId,
-          reason: bulkSkipReason(error),
+        failed.push({
+          ...buildSkippedPostRow({ salesInvoiceId }, error),
+          alreadyPosted:
+            error instanceof AppError &&
+            error.message === labels.salesInvoiceNotPosted,
         });
       }
     }
@@ -721,7 +788,8 @@ export const bulkUnpostSalesInvoiceService = async (data) => {
     session.endSession();
   }
 
-  if (!unpostedIds.length) {
+  const skipped = await attachSkippedNumbers(failed);
+  if (!unpostedCount) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.salesInvoiceBulkUnpostAllFailed,
@@ -729,12 +797,12 @@ export const bulkUnpostSalesInvoiceService = async (data) => {
     );
   }
 
-  const unposted = await salesInvoiceRepository.findDetailedByIds(unpostedIds);
+  const alreadyDoneCount = skipped.filter((row) => row.alreadyPosted).length;
   return {
-    unposted,
+    unpostedCount,
+    skippedCount: skipped.length - alreadyDoneCount,
+    alreadyPostedCount: alreadyDoneCount,
     skipped,
-    unpostedCount: unpostedIds.length,
-    skippedCount: skipped.length,
   };
 };
 
