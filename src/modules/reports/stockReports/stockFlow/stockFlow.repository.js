@@ -271,7 +271,6 @@ export const StockFlowRepository = {
 
   //   const agg = (Model, pipeline) =>
   //     Model.collection.aggregate(pipeline, AGG_OPTS).toArray();
-  //   console.log("locIds--------->", locIds);
   //   const [
   //     rc,
   //     purchase,
