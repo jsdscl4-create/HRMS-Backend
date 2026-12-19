@@ -13,6 +13,7 @@ import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { JournalVoucherRepository } from "./journalVoucher.repository.js";
 
 const journalVoucherRepository = new JournalVoucherRepository();
@@ -96,9 +97,10 @@ const knockoffMeta = (voucher) => ({
 export const createJournalVoucherService = async (data, userId) => {
   const voucherDate = normalizeVoucherDate(data.VoucherDate);
   await assertMonthOpen(voucherDate, userId);
-  const { TotalDebit, TotalCredit } = assertJvBalance(data.VoucharData);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const { TotalDebit, TotalCredit } = assertJvBalance(VoucharData);
   // normal JV knockoff: Ref / Slip only (invoice adjust alag API me hai)
-  const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
+  const invoiceData = buildKnockoffFromVoucharData(VoucharData);
 
   const session = await mongoose.startSession();
   try {
@@ -128,7 +130,7 @@ export const createJournalVoucherService = async (data, userId) => {
             data.status === undefined && data.Status === undefined
               ? true
               : normalizeStatus(data.status ?? data.Status),
-          VoucharData: data.VoucharData,
+          VoucharData,
           TotalDebit,
           TotalCredit,
           invoiceData,
@@ -209,7 +211,9 @@ export const updateJournalVoucherService = async (data, userId) => {
         session,
       });
 
-      const rows = payload.VoucharData ?? doc.VoucharData;
+      const rows = await applyTransporterControlAccounts(
+        payload.VoucharData ?? doc.VoucharData,
+      );
       const { TotalDebit, TotalCredit } = assertJvBalance(rows);
       const invoiceData = buildKnockoffFromVoucharData(rows);
 
@@ -220,7 +224,7 @@ export const updateJournalVoucherService = async (data, userId) => {
       if (payload.status !== undefined) {
         doc.status = normalizeStatus(payload.status);
       }
-      if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+      if (payload.VoucharData !== undefined) doc.VoucharData = rows;
       doc.invoiceData = invoiceData;
       doc.TotalDebit = TotalDebit;
       doc.TotalCredit = TotalCredit;

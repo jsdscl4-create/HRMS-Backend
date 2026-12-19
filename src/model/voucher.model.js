@@ -34,6 +34,11 @@ const voucherItemSchema = new mongoose.Schema(
       ref: REFS.distributor,
       set: emptyToUndefined,
     },
+    Transporter: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: REFS.transporter,
+      set: emptyToUndefined,
+    },
     vendor: {
       type: mongoose.Schema.Types.ObjectId,
       ref: REFS.vendor,

@@ -8,11 +8,13 @@ const storeSelect = "code StoreName";
 const clientSelect = "code CutomerName";
 const distributorSelect = "DistrbutorSystemCode DistrbutorName";
 const vendorSelect = "code VendorName";
+const transporterSelect = "code TransporterName OldCode";
 
 const detailPopulate = [
   { path: "VoucharData.Account", select: accountSelect },
   { path: "VoucharData.Client", select: clientSelect },
   { path: "VoucharData.Distrbutor", select: distributorSelect },
+  { path: "VoucharData.Transporter", select: transporterSelect },
   { path: "VoucharData.vendor", select: vendorSelect },
   { path: "VoucharData.store", select: storeSelect },
   { path: "createdBy", select: "firstname lastname username" },

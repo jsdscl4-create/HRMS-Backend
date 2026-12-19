@@ -8,6 +8,9 @@ const accountSelect = "AccountCode AccountName Stage Type";
 const detailPopulate = [
   { path: "VoucherMainAccount", select: accountSelect },
   { path: "VoucharData.Account", select: accountSelect },
+  { path: "VoucharData.Transporter", select: "code TransporterName OldCode" },
+  { path: "VoucharData.Client", select: "code CutomerName" },
+  { path: "VoucharData.vendor", select: "code VendorName" },
   {
     path: "VoucharData.store",
     select: "code StoreName Location",

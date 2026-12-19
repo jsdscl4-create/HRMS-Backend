@@ -7,6 +7,7 @@ import {
   getCashPaymentMonthPrefix,
   getNextCashPaymentVoucherNumber,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { CashPaymentRepository } from "./cashPayment.repository.js";
 
 const cashPaymentRepository = new CashPaymentRepository();
@@ -90,7 +91,9 @@ const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit 
 });
 
 export const createCashPaymentService = async (data, userId) => {
-  const { TotalDebit, TotalCredit } = assertCpBalance(data);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertCpBalance(posted);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -103,7 +106,7 @@ export const createCashPaymentService = async (data, userId) => {
         lastNumber,
       );
       const doc = buildVoucherDoc({
-        data,
+        data: posted,
         userId,
         voucherNumber: VoucherNumber,
         TotalDebit,
@@ -161,7 +164,9 @@ export const updateCashPaymentService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? existing.VoucherMainAccount,
-        VoucharData: payload.VoucharData ?? existing.VoucharData,
+        VoucharData: await applyTransporterControlAccounts(
+          payload.VoucharData ?? existing.VoucharData,
+        ),
       };
       const { TotalDebit, TotalCredit } = assertCpBalance(next);
 
@@ -175,7 +180,7 @@ export const updateCashPaymentService = async (data, userId) => {
           VoucherMainAccount: payload.VoucherMainAccount
             ? String(payload.VoucherMainAccount)
             : "",
-          VoucharData: payload.VoucharData,
+          VoucharData: next.VoucharData,
           TotalDebit: toAmountString(TotalDebit),
           TotalCredit: toAmountString(TotalCredit),
           Remarks: payload.Remarks || "",

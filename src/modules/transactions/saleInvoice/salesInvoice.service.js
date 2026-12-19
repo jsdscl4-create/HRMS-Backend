@@ -16,7 +16,12 @@ import {
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
 import { buildSalesInvoiceVoucher } from "../../../utils/buildSalesInvoiceVoucher.js";
-import { buildSalesVoucherNumber } from "../../../utils/voucherCode.js";
+import {
+  buildSalesCostVoucherNumber,
+  buildSalesVoucherNumber,
+} from "../../../utils/voucherCode.js";
+import { buildSalesInvoiceCostVoucher } from "../../../utils/buildSalesInvoiceCostVoucher.js";
+import { buildServerRateMap } from "../../administrative/costing/costing.service.js";
 import { SalesInvoiceRepository } from "./salesInvoice.repository.js";
 
 const salesInvoiceRepository = new SalesInvoiceRepository();
@@ -80,6 +85,39 @@ const stockAlreadyHeld = (invoice) => invoice?.StockDeducted !== false;
 
 /** Invoice Net Amount / receivable — whole rupees (matches Sundry Debtor). */
 const roundInvoiceNet = (value) => Math.round(Number(value) || 0);
+
+const asDay = (value) => String(value || "").trim().slice(0, 10);
+
+/** Avg rates as of the invoice date. Missing opening inventory → zero cost, voucher still created. */
+const loadSalesCostRateMap = async (invoiceDate, rateCache) => {
+  const endDate = asDay(invoiceDate);
+  if (rateCache?.has(endDate)) return rateCache.get(endDate);
+
+  let rateMap = {};
+  try {
+    const built = await buildServerRateMap({ endDate });
+    rateMap = built?.rateMap || {};
+  } catch (error) {
+    const missingOpening =
+      error instanceof AppError &&
+      /Opening Inventory/i.test(String(error.message || ""));
+    if (!missingOpening) throw error;
+  }
+
+  rateCache?.set(endDate, rateMap);
+  return rateMap;
+};
+
+const deleteSalesInvoiceCostVouchers = async (salesInvoice, session) => {
+  const code = String(salesInvoice ?? "").trim();
+  if (!code) return;
+  for (const number of [
+    buildSalesCostVoucherNumber(code),
+    `CO${code}`,
+  ]) {
+    await salesInvoiceRepository.deleteVoucherByNumber(number, session);
+  }
+};
 
 const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
   await assertClientAndOrderBooker(data);
@@ -362,6 +400,7 @@ const postOneSalesInvoice = async ({
   closeMonths,
   session,
   admin,
+  rateCache,
 }) => {
   const invoice = await salesInvoiceRepository.findById(
     item.salesInvoiceId,
@@ -407,8 +446,9 @@ const postOneSalesInvoice = async ({
   const VoucherDate =
     String(item.VoucherDate ?? "").trim() || invoice.SalesInvoiceDate;
 
-  // Replace orphan voucher left from a failed/partial prior post (same SL#).
+  // Replace orphan voucher left from a failed/partial prior post (same SL# / Co#).
   await salesInvoiceRepository.deleteVoucherByNumber(VoucherNumber, session);
+  await deleteSalesInvoiceCostVouchers(invoice.SalesInvoice, session);
 
   await salesInvoiceRepository.createVoucher(
     {
@@ -421,6 +461,21 @@ const postOneSalesInvoice = async ({
       TotalDebit: built.TotalDebit,
       TotalCredit: built.TotalCredit,
       Remarks: built.Remarks || item.Remarks,
+      status: item.status || "Post",
+      createdBy: userId,
+    },
+    session,
+  );
+
+  const rateMap = await loadSalesCostRateMap(
+    invoice.SalesInvoiceDate,
+    rateCache,
+  );
+  const costVoucher = buildSalesInvoiceCostVoucher(invoice, adminDoc, rateMap);
+  await salesInvoiceRepository.createVoucher(
+    {
+      ...costVoucher,
+      VoucherDate: costVoucher.VoucherDate || VoucherDate,
       status: item.status || "Post",
       createdBy: userId,
     },
@@ -469,6 +524,7 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
   }
 
   await salesInvoiceRepository.deleteVoucherByNumber(VoucherNumber, session);
+  await deleteSalesInvoiceCostVouchers(invoice.SalesInvoice, session);
   // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
   await salesInvoiceRepository.updateById(
     invoice._id,
@@ -485,6 +541,7 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
 export const postSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
   const admin = await loadAdministrativeStrict();
+  const rateCache = new Map();
   const session = await mongoose.startSession();
   try {
     let id;
@@ -495,6 +552,7 @@ export const postSalesInvoiceService = async (data, userId) => {
         closeMonths,
         session,
         admin,
+        rateCache,
       });
     });
     return await salesInvoiceRepository.findDetailedById(id);
@@ -572,6 +630,7 @@ const buildSkippedPostRow = async (item, error) => {
 export const bulkPostSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
   const admin = await loadAdministrativeStrict();
+  const rateCache = new Map();
   const postedIds = [];
   const skipped = [];
   const session = await mongoose.startSession();
@@ -587,6 +646,7 @@ export const bulkPostSalesInvoiceService = async (data, userId) => {
             closeMonths,
             session,
             admin,
+            rateCache,
           });
         });
         postedIds.push(id);

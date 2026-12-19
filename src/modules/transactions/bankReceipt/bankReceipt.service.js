@@ -3,6 +3,7 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
+import { applyPartyControlAccounts } from "../../../utils/applyPartyControlAccounts.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -61,7 +62,9 @@ const isPosted = (status) => {
 };
 
 export const createBankReceiptService = async (data, userId) => {
-  const { TotalDebit, TotalCredit } = assertBrBalance(data);
+  const VoucharData = await applyPartyControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertBrBalance(posted);
 
   const session = await mongoose.startSession();
   try {
@@ -85,7 +88,7 @@ export const createBankReceiptService = async (data, userId) => {
           // Bank Receipt saves as posted (same as Cash Receipt create).
           status: true,
           VoucherMainAccount: data.VoucherMainAccount,
-          VoucharData: data.VoucharData,
+          VoucharData,
           TotalDebit,
           TotalCredit,
           createdBy: data.createdBy || userId,
@@ -135,7 +138,9 @@ export const updateBankReceiptService = async (data, userId) => {
   const next = {
     VoucherMainAccount:
       payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-    VoucharData: payload.VoucharData ?? doc.VoucharData,
+    VoucharData: await applyPartyControlAccounts(
+      payload.VoucharData ?? doc.VoucharData,
+    ),
   };
   const { TotalDebit, TotalCredit } = assertBrBalance(next);
 
@@ -145,7 +150,7 @@ export const updateBankReceiptService = async (data, userId) => {
   if (payload.VoucherMainAccount !== undefined) {
     doc.VoucherMainAccount = payload.VoucherMainAccount;
   }
-  if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+  if (payload.VoucharData !== undefined) doc.VoucharData = next.VoucharData;
   doc.TotalDebit = TotalDebit;
   doc.TotalCredit = TotalCredit;
 

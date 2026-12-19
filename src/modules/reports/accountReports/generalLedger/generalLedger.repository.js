@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import { toObjectIds } from "../../../../utils/objectId.js";
+import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
 import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
@@ -310,14 +311,14 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
-    // Old GernalLager includes ALL vouchers (posted + unposted / status "false").
-    // Filtering to posted-only dropped opening by unposted before-period lines
-    // and hid period CPs like CP2026110017 (status stored as string "false").
+    // GL shows posted vouchers only. Unpost must remove the voucher from GL.
+    // Legacy posted rows store status "Post"; new rows store true.
     const dateRange = voucherDateRangeClause(startDate, endDate);
     const pipeline = [
       {
         $match: {
           softDelete: { $ne: true },
+          ...postedVoucherMatch(),
           "VoucharData.Account": { $in: accountMatchIds },
           ...(dateRange || {}),
         },
@@ -374,12 +375,13 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
-    // Same as period lines: include unposted (legacy status "false" / false).
+    // Same as period lines: posted vouchers only.
     const dateRange = voucherDateRangeClause(from, to);
     const pipeline = [
       {
         $match: {
           softDelete: { $ne: true },
+          ...postedVoucherMatch(),
           "VoucharData.Account": { $in: accountMatchIds },
           ...(dateRange || {}),
         },

@@ -678,6 +678,14 @@ export const labels = {
   journalVoucherUpdatedSuccessfully: "Journal voucher updated successfully",
   journalVoucherFetchedSuccessfully: "Journal voucher fetched successfully",
   journalVoucherAlreadyExists: "Journal voucher already exists",
+  transporterControlAccountMissing:
+    "Set the Transporter account in Administrative before posting a transporter",
+  customerControlAccountMissing:
+    "Set the Customers account in Administrative before posting a client or distributor",
+  vendorControlAccountMissing:
+    "Set the Vendors account in Administrative before posting a vendor",
+  ebfControlAccountMissing:
+    "Set the EBF account in Administrative before posting an EBF party",
   journalVoucherNotFound: "Journal voucher not found",
   journalVoucherCannotUpdatePosted: "Posted journal voucher cannot be updated",
   journalVoucherAlreadyPosted: "Journal voucher is already posted",

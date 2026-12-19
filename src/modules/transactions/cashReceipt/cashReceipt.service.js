@@ -12,6 +12,7 @@ import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { CashReceiptRepository } from "./cashReceipt.repository.js";
 
 const cashReceiptRepository = new CashReceiptRepository();
@@ -86,9 +87,11 @@ const knockoffMeta = (voucher) => ({
 
 export const createCashReceiptService = async (data, userId) => {
   await assertMonthOpen(data.VoucherDate, userId);
-  const { TotalDebit, TotalCredit } = assertCrBalance(data);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertCrBalance(posted);
   // knockoff Ref/Slip se VoucharData me aata hai
-  const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
+  const invoiceData = buildKnockoffFromVoucharData(VoucharData);
 
   const session = await mongoose.startSession();
   try {
@@ -114,7 +117,7 @@ export const createCashReceiptService = async (data, userId) => {
           Type: data.Type || "Cash",
           status: normalizeStatus(data.status),
           VoucherMainAccount: data.VoucherMainAccount,
-          VoucharData: data.VoucharData,
+          VoucharData,
           TotalDebit,
           TotalCredit,
           invoiceData,
@@ -189,7 +192,9 @@ export const updateCashReceiptService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-        VoucharData: payload.VoucharData ?? doc.VoucharData,
+        VoucharData: await applyTransporterControlAccounts(
+          payload.VoucharData ?? doc.VoucharData,
+        ),
       };
       const { TotalDebit, TotalCredit } = assertCrBalance(next);
       const invoiceData = buildKnockoffFromVoucharData(next.VoucharData);
@@ -205,7 +210,7 @@ export const updateCashReceiptService = async (data, userId) => {
       if (payload.VoucherMainAccount !== undefined) {
         doc.VoucherMainAccount = payload.VoucherMainAccount;
       }
-      if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+      if (payload.VoucharData !== undefined) doc.VoucharData = next.VoucharData;
       doc.invoiceData = invoiceData;
       doc.TotalDebit = TotalDebit;
       doc.TotalCredit = TotalCredit;

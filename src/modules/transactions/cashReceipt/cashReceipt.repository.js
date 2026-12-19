@@ -12,6 +12,7 @@ const detailPopulate = [
   { path: "VoucherMainAccount", select: accountSelect },
   { path: "VoucharData.Account", select: accountSelect },
   { path: "VoucharData.Client", select: clientSelect },
+  { path: "VoucharData.Transporter", select: "code TransporterName OldCode" },
   { path: "VoucharData.vendor", select: vendorSelect },
   {
     path: "VoucharData.store",

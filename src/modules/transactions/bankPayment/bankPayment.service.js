@@ -12,6 +12,7 @@ import {
   getBankPaymentMonthPrefix,
   getNextBankPaymentVoucherNumber,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { BankPaymentRepository } from "./bankPayment.repository.js";
 
 const bankPaymentRepository = new BankPaymentRepository();
@@ -145,7 +146,9 @@ const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit 
 });
 
 export const createBankPaymentService = async (data, userId) => {
-  const { TotalDebit, TotalCredit } = assertBpBalance(data);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertBpBalance(posted);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -158,7 +161,7 @@ export const createBankPaymentService = async (data, userId) => {
         lastNumber,
       );
       const doc = buildVoucherDoc({
-        data,
+        data: posted,
         userId,
         voucherNumber: VoucherNumber,
         TotalDebit,
@@ -221,7 +224,9 @@ export const updateBankPaymentService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? existing.VoucherMainAccount,
-        VoucharData: payload.VoucharData ?? existing.VoucharData,
+        VoucharData: await applyTransporterControlAccounts(
+          payload.VoucharData ?? existing.VoucharData,
+        ),
       };
       const { TotalDebit, TotalCredit } = assertBpBalance(next);
 
@@ -249,7 +254,7 @@ export const updateBankPaymentService = async (data, userId) => {
           VoucherMainAccount: payload.VoucherMainAccount
             ? String(payload.VoucherMainAccount)
             : "",
-          VoucharData: payload.VoucharData,
+          VoucharData: next.VoucharData,
           TotalDebit: toAmountString(TotalDebit),
           TotalCredit: toAmountString(TotalCredit),
           ChequeNumber: payload.ChequeNumber || "",

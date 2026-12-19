@@ -8,6 +8,7 @@ import {
   buildKnockoffFromVoucharData,
 } from "../../../utils/knockoff.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
+import { applyPartyControlAccounts } from "../../../utils/applyPartyControlAccounts.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -72,10 +73,11 @@ const totalsFromLines = (rows = []) => {
 export const createPaymentReceivedService = async (data, userId) => {
   await assertMonthOpen(data.ReciptDate, userId);
 
-  const isAdvance = isAdvanceReceipt(data.ReciptData);
+  const ReciptData = await applyPartyControlAccounts(data.ReciptData);
+  const isAdvance = isAdvanceReceipt(ReciptData);
   const knockoffRows = isAdvance
     ? []
-    : buildKnockoffFromVoucharData(data.ReciptData);
+    : buildKnockoffFromVoucharData(ReciptData);
 
   const session = await mongoose.startSession();
   try {
@@ -97,7 +99,7 @@ export const createPaymentReceivedService = async (data, userId) => {
           ReciptDate: data.ReciptDate,
           PaidTo: data.PaidTo || "",
           ReciptMainAccount: data.ReciptMainAccount,
-          ReciptData: data.ReciptData,
+          ReciptData,
           Type: data.Type || "",
           forDis: data.forDis || "No",
           status: "Pending",
@@ -219,7 +221,8 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           session,
         );
       } else if (!doc.Voucher) {
-        const { TotalDebit, TotalCredit } = totalsFromLines(doc.ReciptData);
+        const VoucharData = await applyPartyControlAccounts(doc.ReciptData);
+        const { TotalDebit, TotalCredit } = totalsFromLines(VoucharData);
         voucher = await paymentReceivedRepository.createVoucher(
           {
             VoucherType: "PRC",
@@ -229,7 +232,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
             Ref: doc.Ref || "",
             Type: doc.Type || "",
             VoucherMainAccount: doc.ReciptMainAccount,
-            VoucharData: doc.ReciptData,
+            VoucharData,
             TotalDebit,
             TotalCredit,
             status: true,

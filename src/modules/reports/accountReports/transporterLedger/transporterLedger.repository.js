@@ -6,6 +6,7 @@ import { OrderDc } from "../../../distributor/deliveryChallan/deliveryChallan.mo
 import { Transporter } from "../../../setups/distributorSetups/transporter/transporter.model.js";
 import { TransporterOpening } from "../../../setups/openings/transporterOpening/transporterOpening.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
+import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -124,6 +125,7 @@ export class TransporterLedgerRepository {
       {
         $match: {
           ...voucherDateRange(from, to),
+          ...postedVoucherMatch(),
           "VoucharData.Transporter": { $in: matchIds },
         },
       },
@@ -171,6 +173,7 @@ export class TransporterLedgerRepository {
       {
         $match: {
           ...voucherDateRange(startDate, endDate),
+          ...postedVoucherMatch(),
           "VoucharData.Transporter": { $in: ids },
         },
       },

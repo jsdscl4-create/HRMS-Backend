@@ -24,6 +24,7 @@ const voucherLineSchema = z
     store: optObjectId,
     vendor: optObjectId,
     Client: optObjectId,
+    Transporter: optObjectId,
     Debit: num("Debit"),
     Credit: num("Credit"),
     Narration: optStr,

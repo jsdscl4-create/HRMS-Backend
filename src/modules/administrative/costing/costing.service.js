@@ -4,6 +4,7 @@ import { AppError } from "../../../errors/AppError.js";
 import { Voucher } from "../../../model/voucher.model.js";
 import { resolveAdminAccountId } from "../../../utils/administrativeAccounts.js";
 import { toObjectId } from "../../../utils/objectId.js";
+import { buildSalesCostVoucherNumber } from "../../../utils/voucherCode.js";
 import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
 import { OpeningInventory } from "../../setups/openings/openingInventory/openingInventory.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
@@ -141,7 +142,7 @@ const aggregatePurchases = async ({ fyStart, endDate, store }) => {
   ]);
 };
 
-const buildServerRateMap = async ({ endDate, store }) => {
+export const buildServerRateMap = async ({ endDate, store }) => {
   const openingInventory = await findOpeningInventoryForEndDate(endDate);
   const fyStart = asDay(openingInventory.DateStart);
   const fyEnd = asDay(openingInventory.DateEnd);
@@ -345,7 +346,7 @@ const processCoVouchers = async ({
       }
       totalCost = Number(Number(totalCost).toFixed(4));
 
-      const voucherNumber = `Co${invoice.SalesInvoice}`;
+      const voucherNumber = buildSalesCostVoucherNumber(invoice.SalesInvoice);
       bulkItems.push({
         deleteNumbers: [voucherNumber, `CO${invoice.SalesInvoice}`],
         doc: {
