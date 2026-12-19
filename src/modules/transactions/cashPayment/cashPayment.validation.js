@@ -78,3 +78,6 @@ export const deleteCashPaymentSchema = z
     cashPaymentId: objectId("Cash payment id"),
   })
   .strict();
+
+export const postCashPaymentSchema = deleteCashPaymentSchema;
+export const unpostCashPaymentSchema = deleteCashPaymentSchema;

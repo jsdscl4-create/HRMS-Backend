@@ -166,6 +166,16 @@ export const salesInvoiceByIdsSchema = z
   })
   .strict();
 
+export const salesInvoiceOpenByClientsSchema = z
+  .object({
+    clientIds: z
+      .array(objectId("Client id"), {
+        message: "clientIds is required!",
+      })
+      .max(1000, "Too many clients"),
+  })
+  .strict();
+
 export const salesInvoiceRemainingByRefsSchema = z
   .object({
     refs: z

@@ -3,7 +3,7 @@ import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import { normalizeAdministrativeAccounts } from "../../../utils/administrativeAccounts.js";
-import { idOf, objectIdIn, toObjectId } from "../../../utils/objectId.js";
+import { idOf, objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
 import { ChartOfAccount } from "../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { ClientOpening } from "../../setups/openings/clientOpening/clientOpening.model.js";
@@ -151,6 +151,39 @@ export class DistributorSaleInvoiceRepository {
     return await withDetails(
       DistrbutorInvoice.find({}).sort({ createdAt: -1 }),
     ).lean();
+  }
+
+  /** Lean invoice refs for voucher pickers — no product populate. */
+  async findByDistributors(distributorIds = []) {
+    const strings = [
+      ...new Set(
+        (Array.isArray(distributorIds) ? distributorIds : [])
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!strings.length) return [];
+    const ids = toObjectIds(strings);
+    // Legacy rows store Distrbutor as a string; schema cast would miss those.
+    const match = [{ Distrbutor: { $in: strings } }];
+    if (ids.length) {
+      match.push({ Distrbutor: { $in: ids } });
+    }
+    return await DistrbutorInvoice.collection
+      .find({ $or: match })
+      .project({
+        DitributorInvoiceCode: 1,
+        DcNumber: 1,
+        Remaining: 1,
+        RecivedAmount: 1,
+        TotalAmount: 1,
+        InvoiceDate: 1,
+        Store: 1,
+        Distrbutor: 1,
+        PostStatus: 1,
+      })
+      .sort({ InvoiceDate: -1, createdAt: -1 })
+      .toArray();
   }
 
   listFilter(search) {

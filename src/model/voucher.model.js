@@ -5,10 +5,10 @@ import { REFS } from "./user.model.js";
 
 const toNumber = asNum;
 const toBoolStatus = (v) => {
-  if (v === true || v === "True" || v === "true" || v === "Post") return true;
-  if (v === false || v === "False" || v === "false" || v === "Unpost")
-    return false;
-  return Boolean(v);
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0 || v == null || v === "") return false;
+  const value = String(v).trim().toLowerCase();
+  return value === "true" || value === "1" || value === "post";
 };
 
 const voucherItemSchema = new mongoose.Schema(
@@ -105,7 +105,8 @@ const voucherSchema = new mongoose.Schema(
         "At least one voucher row is required",
       ],
     },
-    status: { type: Boolean, default: false, set: toBoolStatus },
+    // Legacy rows store "Post" / "false" / "UnPost"; Mixed keeps those readable.
+    status: { type: mongoose.Schema.Types.Mixed, default: false, set: toBoolStatus },
     ChequeNumber: { type: String, trim: true },
     ChequeBook: { type: String, trim: true },
     TotalDebit: { type: Number, default: 0, set: toNumber },

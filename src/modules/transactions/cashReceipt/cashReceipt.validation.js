@@ -72,3 +72,6 @@ export const deleteCashReceiptSchema = z
     cashReceiptId: objectId("Cash receipt id"),
   })
   .strict();
+
+export const postCashReceiptSchema = deleteCashReceiptSchema;
+export const unpostCashReceiptSchema = deleteCashReceiptSchema;

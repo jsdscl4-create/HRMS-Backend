@@ -5,10 +5,14 @@ import {
   bankReceiptDetailController,
   bankReceiptListController,
   createBankReceiptController,
+  postBankReceiptController,
+  unpostBankReceiptController,
   updateBankReceiptController,
 } from "./bankReceipt.controller.js";
 import {
   createBankReceiptSchema,
+  postBankReceiptSchema,
+  unpostBankReceiptSchema,
   updateBankReceiptSchema,
 } from "./bankReceipt.validation.js";
 
@@ -26,6 +30,20 @@ bankReceiptRoutes.patch(
   authMiddleware,
   validationPipe(updateBankReceiptSchema),
   updateBankReceiptController,
+);
+
+bankReceiptRoutes.patch(
+  "/post",
+  authMiddleware,
+  validationPipe(postBankReceiptSchema),
+  postBankReceiptController,
+);
+
+bankReceiptRoutes.patch(
+  "/unpost",
+  authMiddleware,
+  validationPipe(unpostBankReceiptSchema),
+  unpostBankReceiptController,
 );
 
 bankReceiptRoutes.get("/list", authMiddleware, bankReceiptListController);

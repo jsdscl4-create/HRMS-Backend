@@ -35,6 +35,30 @@ const knockoffMeta = (doc) => ({
   VoucherDate: doc.ReciptDate,
 });
 
+const paymentReceivedStatusKey = (status) =>
+  String(status ?? "")
+    .trim()
+    .toLowerCase();
+
+const isPaymentReceivedPosted = (status) => {
+  if (status === true || status === 1) return true;
+  const value = paymentReceivedStatusKey(status);
+  return (
+    value === "accepted" ||
+    value === "true" ||
+    value === "1" ||
+    value === "post"
+  );
+};
+
+const isPaymentReceivedRejected = (status) => {
+  const value = paymentReceivedStatusKey(status);
+  return value === "rejected" || value === "reject";
+};
+
+const isPaymentReceivedOpen = (status) =>
+  !isPaymentReceivedPosted(status) && !isPaymentReceivedRejected(status);
+
 const totalsFromLines = (rows = []) => {
   let TotalDebit = 0;
   let TotalCredit = 0;
@@ -127,7 +151,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
   try {
     let resultId;
     await session.withTransaction(async () => {
-      const doc = await paymentReceivedRepository.findById(
+      const doc = await paymentReceivedRepository.findLeanById(
         paymentReceivedId,
         session,
       );
@@ -137,7 +161,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           labels.paymentReceivedNotFound,
         );
       }
-      if (doc.status !== "Pending") {
+      if (!isPaymentReceivedOpen(doc.status)) {
         throw new AppError(
           HTTP_STATUS.BAD_REQUEST,
           labels.paymentReceivedAlreadyProcessed,
@@ -181,30 +205,45 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
       }
 
       // Accepted → voucher create (knockoff pehle create pe ho chuka / advance pe skip)
-      const { TotalDebit, TotalCredit } = totalsFromLines(doc.ReciptData);
-      const voucher = await paymentReceivedRepository.createVoucher(
-        {
-          VoucherType: "PRC",
-          VoucherNumber: doc.ReciptNumber,
-          VoucherDate: doc.ReciptDate,
-          PaidTo: doc.PaidTo || "",
-          Ref: doc.Ref || "",
-          Type: doc.Type || "",
-          VoucherMainAccount: doc.ReciptMainAccount,
-          VoucharData: doc.ReciptData,
-          TotalDebit,
-          TotalCredit,
-          status: true,
-          createdBy: userId,
-        },
-        session,
-      );
+      const existingVoucher =
+        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
+        (await paymentReceivedRepository.findVoucherByNumber(
+          doc.ReciptNumber,
+          session,
+        ));
+      let voucher = existingVoucher;
+      if (voucher?._id) {
+        voucher = await paymentReceivedRepository.setVoucherPosted(
+          voucher._id,
+          true,
+          session,
+        );
+      } else if (!doc.Voucher) {
+        const { TotalDebit, TotalCredit } = totalsFromLines(doc.ReciptData);
+        voucher = await paymentReceivedRepository.createVoucher(
+          {
+            VoucherType: "PRC",
+            VoucherNumber: doc.ReciptNumber,
+            VoucherDate: doc.ReciptDate,
+            PaidTo: doc.PaidTo || "",
+            Ref: doc.Ref || "",
+            Type: doc.Type || "",
+            VoucherMainAccount: doc.ReciptMainAccount,
+            VoucharData: doc.ReciptData,
+            TotalDebit,
+            TotalCredit,
+            status: true,
+            createdBy: userId,
+          },
+          session,
+        );
+      }
 
       await paymentReceivedRepository.updateById(
         doc._id,
         {
           status: "Accepted",
-          Voucher: voucher._id,
+          ...(voucher?._id ? { Voucher: voucher._id } : {}),
           RejectReson: "",
         },
         session,
@@ -214,7 +253,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           userId,
           action: "Post",
           page: "PaymentReciept",
-          refNumber: voucher.VoucherNumber || doc.ReciptNumber,
+          refNumber: voucher?.VoucherNumber || doc.ReciptNumber,
           responseStatus: 200,
           payload: { ReciptNumber: doc.ReciptNumber },
         },
@@ -232,6 +271,78 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
         labels.paymentReceivedVoucherExists,
       );
     }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const unpostPaymentReceivedVoucherService = async (data, userId) => {
+  const { paymentReceivedId } = data;
+  const session = await mongoose.startSession();
+  try {
+    let resultId;
+    await session.withTransaction(async () => {
+      const doc = await paymentReceivedRepository.findLeanById(
+        paymentReceivedId,
+        session,
+      );
+      if (!doc) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.paymentReceivedNotFound,
+        );
+      }
+      if (!isPaymentReceivedPosted(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.paymentReceivedNotPosted,
+        );
+      }
+
+      await assertMonthOpen(doc.ReciptDate, userId);
+
+      const voucher =
+        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
+        (await paymentReceivedRepository.findVoucherByNumber(
+          doc.ReciptNumber,
+          session,
+        ));
+      if (voucher?._id) {
+        await paymentReceivedRepository.setVoucherPosted(
+          voucher._id,
+          false,
+          session,
+        );
+      }
+
+      await paymentReceivedRepository.updateById(
+        doc._id,
+        {
+          $set: {
+            status: "Pending",
+            RejectReson: "",
+          },
+        },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId,
+          action: "Unpost",
+          page: "PaymentReciept",
+          refNumber: doc.ReciptNumber,
+          responseStatus: 200,
+          payload: { ReciptNumber: doc.ReciptNumber },
+        },
+        session,
+      );
+      resultId = doc._id;
+    });
+
+    return await paymentReceivedRepository.findDetailedById(resultId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw error;
   } finally {
     session.endSession();

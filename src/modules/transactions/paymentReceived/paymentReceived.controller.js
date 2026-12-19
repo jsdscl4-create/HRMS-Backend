@@ -7,6 +7,7 @@ import {
   paymentReceivedDetailService,
   paymentReceivedListService,
   postPaymentReceivedVoucherService,
+  unpostPaymentReceivedVoucherService,
 } from "./paymentReceived.service.js";
 
 export const createPaymentReceivedController = catchAsync(async (req, res) => {
@@ -31,6 +32,20 @@ export const postPaymentReceivedVoucherController = catchAsync(
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
       message,
+      data,
+    });
+  },
+);
+
+export const unpostPaymentReceivedVoucherController = catchAsync(
+  async (req, res) => {
+    const data = await unpostPaymentReceivedVoucherService(
+      req.body,
+      req.user?.userId,
+    );
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.paymentReceivedUnpostedSuccessfully,
       data,
     });
   },

@@ -387,6 +387,13 @@ export const distributorSaleInvoiceListService = async (query = {}) => {
   });
 };
 
+export const distributorSaleInvoiceByDistributorsService = async (body = {}) => {
+  const distributorIds = Array.isArray(body.distributorIds)
+    ? body.distributorIds
+    : [];
+  return await repository.findByDistributors(distributorIds);
+};
+
 export const distributorSaleInvoiceDetailService = async (invoiceId) => {
   const doc = await repository.findDetailedById(invoiceId);
   if (!doc) {

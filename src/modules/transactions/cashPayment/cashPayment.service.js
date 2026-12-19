@@ -12,6 +12,7 @@ import { CashPaymentRepository } from "./cashPayment.repository.js";
 const cashPaymentRepository = new CashPaymentRepository();
 
 const isPosted = (status) => {
+  if (status === true || status === 1) return true;
   const value = String(status ?? "").trim().toLowerCase();
   return value === "post" || value === "true" || value === "1";
 };
@@ -247,6 +248,72 @@ export const deleteCashPaymentService = async (data, userId) => {
     session.endSession();
   }
 };
+
+const setCashPaymentPosted = async ({ cashPaymentId, userId, posted }) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await cashPaymentRepository.findById(
+        cashPaymentId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "CP") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashPaymentNotFound);
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashPaymentAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashPaymentAlreadyUnposted,
+        );
+      }
+
+      const updated = await cashPaymentRepository.updateById(
+        cashPaymentId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CP" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await cashPaymentRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postCashPaymentService = async (data, userId) =>
+  setCashPaymentPosted({
+    cashPaymentId: data.cashPaymentId,
+    userId,
+    posted: true,
+  });
+
+export const unpostCashPaymentService = async (data, userId) =>
+  setCashPaymentPosted({
+    cashPaymentId: data.cashPaymentId,
+    userId,
+    posted: false,
+  });
 
 export const cashPaymentListService = async (query = {}) => {
   const pageRaw = query.page;

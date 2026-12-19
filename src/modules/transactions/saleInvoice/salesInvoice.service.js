@@ -319,6 +319,11 @@ export const salesInvoiceOpenByClientService = async (query = {}) => {
   return await salesInvoiceRepository.findOpenByClient(clientId);
 };
 
+export const salesInvoiceOpenByClientsService = async (body = {}) => {
+  const clientIds = Array.isArray(body.clientIds) ? body.clientIds : [];
+  return await salesInvoiceRepository.findOpenByClients(clientIds);
+};
+
 export const salesInvoiceDetailService = async (salesInvoiceId) => {
   const raw = String(salesInvoiceId ?? "").trim();
   let invoice = await salesInvoiceRepository.findDetailedById(raw);

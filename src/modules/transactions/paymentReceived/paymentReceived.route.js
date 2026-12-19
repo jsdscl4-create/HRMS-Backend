@@ -6,10 +6,12 @@ import {
   paymentReceivedDetailController,
   paymentReceivedListController,
   postPaymentReceivedVoucherController,
+  unpostPaymentReceivedVoucherController,
 } from "./paymentReceived.controller.js";
 import {
   createPaymentReceivedSchema,
   postPaymentReceivedVoucherSchema,
+  unpostPaymentReceivedVoucherSchema,
 } from "./paymentReceived.validation.js";
 
 const paymentReceivedRoutes = Router();
@@ -26,6 +28,13 @@ paymentReceivedRoutes.post(
   authMiddleware,
   validationPipe(postPaymentReceivedVoucherSchema),
   postPaymentReceivedVoucherController,
+);
+
+paymentReceivedRoutes.post(
+  "/unpost-voucher",
+  authMiddleware,
+  validationPipe(unpostPaymentReceivedVoucherSchema),
+  unpostPaymentReceivedVoucherController,
 );
 
 paymentReceivedRoutes.get("/list", authMiddleware, paymentReceivedListController);

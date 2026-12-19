@@ -7,6 +7,8 @@ import {
   bankPaymentListService,
   createBankPaymentService,
   deleteBankPaymentService,
+  postBankPaymentService,
+  unpostBankPaymentService,
   updateBankPaymentService,
 } from "./bankPayment.service.js";
 
@@ -24,6 +26,24 @@ export const updateBankPaymentController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.bankPaymentUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const postBankPaymentController = catchAsync(async (req, res) => {
+  const data = await postBankPaymentService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.bankPaymentPostedSuccessfully,
+    data,
+  });
+});
+
+export const unpostBankPaymentController = catchAsync(async (req, res) => {
+  const data = await unpostBankPaymentService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.bankPaymentUnpostedSuccessfully,
     data,
   });
 });

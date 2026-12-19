@@ -1,7 +1,21 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../../utils/notDeleted.js";
+import { keepPopulateId, keepPopulateIdList } from "../../../../utils/safeRef.js";
 import { looseSearchPattern } from "../../../../utils/searchRegex.js";
 import { Customer } from "./customer.model.js";
+
+const sanitizeCustomerRefs = (doc) => {
+  if (!doc || typeof doc !== "object") return doc;
+  doc.Terrotory = keepPopulateId(doc.Terrotory);
+  doc.Vendor = keepPopulateIdList(doc.Vendor);
+  doc.Locality = keepPopulateId(doc.Locality);
+  doc.ChannelType = keepPopulateId(doc.ChannelType);
+  doc.Chanel = keepPopulateId(doc.Chanel);
+  doc.SubChannel = keepPopulateId(doc.SubChannel);
+  doc.Store = keepPopulateId(doc.Store);
+  doc.createdBy = keepPopulateId(doc.createdBy);
+  return doc;
+};
 
 export class CustomerRepository {
   async create(data) {
@@ -47,17 +61,20 @@ export class CustomerRepository {
   }
 
   async findAll() {
-    return await Customer.find(notDeleted)
-      .populate("Terrotory", "code TerrotoryName")
-      .populate("Vendor", "code VendorName")
-      .populate("Locality", "code LocalityName")
-      .populate("ChannelType", "code ChanneTypeName")
-      .populate("Chanel", "code ChanneName")
-      .populate("SubChannel", "code SubChanneName")
-      .populate("Store", "code StoreName")
-      .populate("createdBy", "firstname")
+    const records = await Customer.find(notDeleted)
       .sort({ createdAt: -1 })
       .lean();
+    records.forEach(sanitizeCustomerRefs);
+    return Customer.populate(records, [
+      { path: "Terrotory", select: "code TerrotoryName" },
+      { path: "Vendor", select: "code VendorName" },
+      { path: "Locality", select: "code LocalityName" },
+      { path: "ChannelType", select: "code ChanneTypeName" },
+      { path: "Chanel", select: "code ChanneName" },
+      { path: "SubChannel", select: "code SubChanneName" },
+      { path: "Store", select: "code StoreName" },
+      { path: "createdBy", select: "firstname" },
+    ]);
   }
 
   /**
@@ -91,8 +108,9 @@ export class CustomerRepository {
     }
 
     let query = Customer.find(filter)
-      .select("CutomerName CustomerName code SalesFlowRef Store")
-      .populate("Store", "code StoreName")
+      .select(
+        "CutomerName CustomerName code SalesFlowRef Store AdvanceTaxApply Filler",
+      )
       .sort({ CutomerName: 1 });
 
     if (limit != null && limit !== "") {
@@ -100,6 +118,13 @@ export class CustomerRepository {
       query = query.limit(safeLimit);
     }
 
-    return query.lean();
+    const records = await query.lean();
+    records.forEach((doc) => {
+      doc.Store = keepPopulateId(doc.Store);
+    });
+    return Customer.populate(records, {
+      path: "Store",
+      select: "code StoreName",
+    });
   }
 }

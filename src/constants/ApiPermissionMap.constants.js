@@ -733,6 +733,16 @@ export const apiPermissionMap = [
     ["PATCH", "DELETE"],
   ),
   entry(
+    "/api/cash-receipt/post",
+    withRealize("Post Cash Receipt"),
+    ["PATCH"],
+  ),
+  entry(
+    "/api/cash-receipt/unpost",
+    withRealize("UnPost Cash Receipt"),
+    ["PATCH"],
+  ),
+  entry(
     "/api/cash-receipt/list",
     withRealize("List Cash Receipt Voucher", "View Cash Receipt"),
     ["GET"],
@@ -757,6 +767,8 @@ export const apiPermissionMap = [
     ["Delete Cash Payment"],
     ["DELETE"],
   ),
+  entry("/api/cash-payment/post", ["Post Cash Payment"], ["PATCH"]),
+  entry("/api/cash-payment/unpost", ["UnPost Cash Payment"], ["PATCH"]),
   entry(
     "/api/cash-payment/list",
     ["List Cash Payment Voucher", "View Cash Payment"],
@@ -777,6 +789,8 @@ export const apiPermissionMap = [
     ["Edit Bank Receipt", "Post Bank Receipt", "UnPost Bank Receipt"],
     ["PATCH"],
   ),
+  entry("/api/bank-receipt/post", ["Post Bank Receipt"], ["PATCH"]),
+  entry("/api/bank-receipt/unpost", ["UnPost Bank Receipt"], ["PATCH"]),
   entry(
     "/api/bank-receipt/list",
     ["List Bank Receipt Voucher", "View Bank Receipt"],
@@ -802,6 +816,8 @@ export const apiPermissionMap = [
     ["Delete Bank Payment"],
     ["DELETE"],
   ),
+  entry("/api/bank-payment/post", ["Post Bank Payment"], ["PATCH"]),
+  entry("/api/bank-payment/unpost", ["UnPost Bank Payment"], ["PATCH"]),
   entry(
     "/api/bank-payment/list",
     ["List Bank Payment Voucher", "View Bank Payment"],
@@ -822,6 +838,8 @@ export const apiPermissionMap = [
     ["Edit Journal Voucher", "Post Journal Voucher", "UnPost Journal Voucher"],
     ["PATCH"],
   ),
+  entry("/api/journal-voucher/post", ["Post Journal Voucher"], ["PATCH"]),
+  entry("/api/journal-voucher/unpost", ["UnPost Journal Voucher"], ["PATCH"]),
   entry(
     "/api/journal-voucher/list",
     ["List Journal Voucher", "View Journal Voucher"],
@@ -842,6 +860,18 @@ export const apiPermissionMap = [
   ),
   entry(
     "/api/payment-received/post-voucher",
+    withRealize(
+      "Add Payment Receipt",
+      "Edit Payment Receipt",
+      "Payment Recipt Edit",
+      "Add Distributor Payment Receipt",
+      "Edit Distributor Payment Receipt",
+      "Distributor Realize Payment",
+    ),
+    ["POST"],
+  ),
+  entry(
+    "/api/payment-received/unpost-voucher",
     withRealize(
       "Add Payment Receipt",
       "Edit Payment Receipt",

@@ -200,6 +200,22 @@ export class SalesInvoiceRepository {
       .lean();
   }
 
+  /** Posted open invoices for the clients on a receipt / JV picker. */
+  async findOpenByClients(clientIds = []) {
+    const ids = toObjectIds(clientIds);
+    if (!ids.length) return [];
+    return await SalesInvoice.find({
+      Client: mongoose.trusted({ $in: ids }),
+      PostStatus: true,
+      RemainingAmount: mongoose.trusted({ $gt: 0.009 }),
+    })
+      .select(
+        "SalesInvoice SalesFlowRef RemainingAmount RecivedAmount TotalAmount SalesInvoiceDate Store Client PostStatus",
+      )
+      .sort({ SalesInvoiceDate: -1, createdAt: -1 })
+      .lean();
+  }
+
   /**
    * Lightweight remaining rows for Realize Payment (by invoice # / SalesFlowRef).
    */

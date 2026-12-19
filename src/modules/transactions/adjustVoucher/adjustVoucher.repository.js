@@ -6,16 +6,17 @@ import { InvoiceOpening } from "../../setups/openings/invoiceOpening/invoiceOpen
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { loadPartyAdvanceLines } from "../../../utils/knockoff.js";
 import { toObjectId } from "../../../utils/objectId.js";
+import { populateLean } from "../../../utils/safeRef.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
 import { PaymentReceived } from "../paymentReceived/paymentReceived.model.js";
 
-const withVoucherDetails = (query) =>
-  query
-    .populate("VoucherMainAccount", "AccountCode AccountName Stage Type")
-    .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
-    .populate("VoucharData.Client", "code CutomerName")
-    .populate("VoucharData.store", "code StoreName")
-    .populate("createdBy", "firstname lastname username");
+const voucherDetailPopulate = [
+  { path: "VoucherMainAccount", select: "AccountCode AccountName Stage Type" },
+  { path: "VoucharData.Account", select: "AccountCode AccountName Stage Type" },
+  { path: "VoucharData.Client", select: "code CutomerName" },
+  { path: "VoucharData.store", select: "code StoreName" },
+  { path: "createdBy", select: "firstname lastname username" },
+];
 
 export class AdjustVoucherRepository {
   async findUserCloseMonths(userId) {
@@ -36,7 +37,8 @@ export class AdjustVoucherRepository {
   }
 
   async findDetailedVoucherById(_id) {
-    return await withVoucherDetails(Voucher.findById(_id)).lean();
+    const doc = await Voucher.findById(_id).lean();
+    return populateLean(Voucher, doc, voucherDetailPopulate);
   }
 
   async findSalesInvoiceByNumber(invoiceNumber, session) {

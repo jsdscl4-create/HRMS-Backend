@@ -68,10 +68,12 @@ const assertCrBalance = (data) => {
 };
 
 const normalizeStatus = (value) => {
-  if (value === undefined || value === null || value === "") return false;
-  if (value === true || value === "True" || value === "true") return true;
-  if (value === false || value === "False" || value === "false") return false;
-  return Boolean(value);
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0 || value == null || value === "") {
+    return false;
+  }
+  const text = String(value).trim().toLowerCase();
+  return text === "true" || text === "1" || text === "post";
 };
 
 const isPosted = (status) => normalizeStatus(status) === true;
@@ -293,6 +295,74 @@ export const deleteCashReceiptService = async (data, userId) => {
     session.endSession();
   }
 };
+
+const setCashReceiptPosted = async ({ cashReceiptId, userId, posted }) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await cashReceiptRepository.findById(
+        cashReceiptId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "CR") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashReceiptNotFound);
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashReceiptAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashReceiptAlreadyUnposted,
+        );
+      }
+
+      await assertMonthOpen(existing.VoucherDate, userId);
+
+      const updated = await cashReceiptRepository.updateById(
+        cashReceiptId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CR" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await cashReceiptRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postCashReceiptService = async (data, userId) =>
+  setCashReceiptPosted({
+    cashReceiptId: data.cashReceiptId,
+    userId,
+    posted: true,
+  });
+
+export const unpostCashReceiptService = async (data, userId) =>
+  setCashReceiptPosted({
+    cashReceiptId: data.cashReceiptId,
+    userId,
+    posted: false,
+  });
 
 export const cashReceiptListService = async (query = {}) => {
   const pageRaw = query.page;

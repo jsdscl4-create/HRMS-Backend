@@ -102,6 +102,16 @@ export const createDistributorSaleInvoiceSchema = z
   })
   .strict();
 
+export const distributorSaleInvoiceByDistributorsSchema = z
+  .object({
+    distributorIds: z
+      .array(objectId("Distributor id"), {
+        message: "distributorIds is required!",
+      })
+      .max(1000, "Too many distributors"),
+  })
+  .strict();
+
 export const deleteDistributorSaleInvoiceSchema = z
   .object({
     distributorSaleInvoiceId: objectId("Distributor sale invoice id"),

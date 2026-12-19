@@ -80,3 +80,6 @@ export const deleteBankPaymentSchema = z
     bankPaymentId: objectId("Bank payment id"),
   })
   .strict();
+
+export const postBankPaymentSchema = deleteBankPaymentSchema;
+export const unpostBankPaymentSchema = deleteBankPaymentSchema;

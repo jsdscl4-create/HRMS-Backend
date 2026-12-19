@@ -62,3 +62,9 @@ export const postPaymentReceivedVoucherSchema = z
     RejectReson: optStr,
   })
   .strict();
+
+export const unpostPaymentReceivedVoucherSchema = z
+  .object({
+    paymentReceivedId: objectId("Payment received id"),
+  })
+  .strict();

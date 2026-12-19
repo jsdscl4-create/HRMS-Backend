@@ -15,6 +15,7 @@ import {
   salesInvoiceListService,
   salesInvoiceOptionsService,
   salesInvoiceOpenByClientService,
+  salesInvoiceOpenByClientsService,
   salesInvoiceRemainingByRefsService,
   unpostSalesInvoiceService,
   updateSalesInvoiceService,
@@ -147,6 +148,17 @@ export const salesInvoiceRemainingByRefsController = catchAsync(
 export const salesInvoiceOpenByClientController = catchAsync(
   async (req, res) => {
     const data = await salesInvoiceOpenByClientService(req.query || {});
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.salesInvoiceFetchedSuccessfully,
+      data,
+    });
+  },
+);
+
+export const salesInvoiceOpenByClientsController = catchAsync(
+  async (req, res) => {
+    const data = await salesInvoiceOpenByClientsService(req.body || {});
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
       message: labels.salesInvoiceFetchedSuccessfully,

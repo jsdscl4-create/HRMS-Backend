@@ -6,12 +6,14 @@ import {
   deleteDistributorSaleInvoiceController,
   distributorLedgerController,
   distributorPriceListController,
+  distributorSaleInvoiceByDistributorsController,
   distributorSaleInvoiceDetailController,
   distributorSaleInvoiceListController,
 } from "./saleInvoice.controller.js";
 import {
   createDistributorSaleInvoiceSchema,
   deleteDistributorSaleInvoiceSchema,
+  distributorSaleInvoiceByDistributorsSchema,
 } from "./saleInvoice.validation.js";
 
 const distributorSaleInvoiceRoutes = Router();
@@ -46,6 +48,13 @@ distributorSaleInvoiceRoutes.get(
   "/price-list/:distributorId",
   authMiddleware,
   distributorPriceListController,
+);
+
+distributorSaleInvoiceRoutes.post(
+  "/open-by-distributors",
+  authMiddleware,
+  validationPipe(distributorSaleInvoiceByDistributorsSchema),
+  distributorSaleInvoiceByDistributorsController,
 );
 
 distributorSaleInvoiceRoutes.get(

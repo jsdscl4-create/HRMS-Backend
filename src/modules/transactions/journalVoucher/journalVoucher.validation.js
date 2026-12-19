@@ -65,3 +65,11 @@ export const updateJournalVoucherSchema = z
       .optional(),
   })
   .strict();
+
+export const postJournalVoucherSchema = z
+  .object({
+    journalVoucherId: objectId("Journal voucher id"),
+  })
+  .strict();
+
+export const unpostJournalVoucherSchema = postJournalVoucherSchema;

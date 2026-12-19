@@ -37,12 +37,10 @@ const salesReturnLinesOf = (invoice) => {
  * Server-side SR voucher from return + Administrative only.
  * FE VoucharData is ignored — no bypass / no empty Account lines.
  *
- * Like SI net rounding, but Net goes to Total Sales (not Debtor-first):
- *   Dr Total Sales (Sales Revenue) ← round(Net)
+ * Like SI net rounding:
+ *   Dr Total Sales ← exact excl (do not fold paisa into sales)
  *   Cr Customers (Sundry Debtor) ← round(Net)
  *   GST / Adv / offer lines kept for GL detail
- *   Sales debit derived so books balance around round(Net):
- *     Sales = round(Net) − GST − Adv + offers
  *   Residual |Dr − Cr| ≤ SR_VOUCHER_ROUNDING_MAX → Difference Account
  */
 export const buildSalesReturnVoucher = (invoice, admin) => {
@@ -149,14 +147,11 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
     discountRows.reduce((sum, row) => sum + money(row.amount), 0),
   );
 
-  /**
-   * Net drives Total Sales: derive Sales so
-   *   Dr (Sales + GST + Adv) = Cr (offers + round(Net))
-   * ⇒ Sales = round(Net) − GST − Adv + offers
-   * When GST/offers are 0, Sales = round(Net) exactly (Net on Total Sales).
-   */
+  // Exact Total Sales; rounded Net sits on Sundry Debtor; paisa → Difference.
   const salesDebit = money(
-    Math.max(roundedNet - gstTotal - advTotal + offersTotal, 0),
+    excl > 0
+      ? excl
+      : Math.max(exactNet - gstTotal - advTotal + offersTotal, 0),
   );
 
   const missing = [];

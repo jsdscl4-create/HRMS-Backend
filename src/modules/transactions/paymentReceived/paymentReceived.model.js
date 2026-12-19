@@ -53,11 +53,11 @@ const PaymentRecivedSchema = new Schema(
     },
     status: {
       type: String,
-      enum: ["Pending", "Accepted", "Rejected"],
       default: "Pending",
     },
     Type: { type: String, trim: true, default: "" },
-    Voucher: { type: Schema.Types.ObjectId, ref: REFS.voucher },
+    // Current rows store voucher _id; legacy rows store BR/CR numbers.
+    Voucher: { type: Schema.Types.Mixed },
     RejectReson: { type: String, trim: true, default: "" },
     forDis: { type: String, enum: ["Yes", "No"], default: "No" },
     isAdvance: { type: Boolean, default: false },

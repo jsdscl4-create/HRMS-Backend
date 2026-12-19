@@ -1,7 +1,7 @@
-import mongoose from "mongoose";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { populateLean } from "../../../utils/safeRef.js";
 
 const accountSelect = "AccountCode AccountName Stage Type";
 const storeSelect = "code StoreName";
@@ -9,14 +9,16 @@ const clientSelect = "code CutomerName";
 const distributorSelect = "DistrbutorSystemCode DistrbutorName";
 const vendorSelect = "code VendorName";
 
-const withDetails = (query) =>
-  query
-    .populate("VoucharData.Account", accountSelect)
-    .populate("VoucharData.Client", clientSelect)
-    .populate("VoucharData.Distrbutor", distributorSelect)
-    .populate("VoucharData.vendor", vendorSelect)
-    .populate("VoucharData.store", storeSelect)
-    .populate("createdBy", "firstname lastname username");
+const detailPopulate = [
+  { path: "VoucharData.Account", select: accountSelect },
+  { path: "VoucharData.Client", select: clientSelect },
+  { path: "VoucharData.Distrbutor", select: distributorSelect },
+  { path: "VoucharData.vendor", select: vendorSelect },
+  { path: "VoucharData.store", select: storeSelect },
+  { path: "createdBy", select: "firstname lastname username" },
+];
+
+const populateDetails = (doc) => populateLean(Voucher, doc, detailPopulate);
 
 export class JournalVoucherRepository {
   async create(data, session) {
@@ -26,6 +28,13 @@ export class JournalVoucherRepository {
 
   async findById(_id, session) {
     return await Voucher.findById(_id).session(session ?? null);
+  }
+
+  async updateById(_id, data, session) {
+    return await Voucher.findByIdAndUpdate(_id, data, {
+      new: true,
+      session,
+    });
   }
 
   async findUserCloseMonths(userId) {
@@ -45,29 +54,29 @@ export class JournalVoucherRepository {
 
   async findDetailedById(_id) {
     // Prefer JV; fall back to any voucher (Co / CoR / RSO / DCV from GL click).
-    const jv = await withDetails(
-      Voucher.findOne({ _id, VoucherType: "JV" }),
-    ).lean();
-    if (jv) return jv;
-    return await withDetails(Voucher.findById(_id)).lean();
+    const jv = await Voucher.findOne({ _id, VoucherType: "JV" }).lean();
+    if (jv) return populateDetails(jv);
+    const doc = await Voucher.findById(_id).lean();
+    return populateDetails(doc);
   }
 
   async findDetailedByVoucherNumber(VoucherNumber) {
     const number = String(VoucherNumber ?? "").trim();
     if (!number) return null;
-    const jv = await withDetails(
-      Voucher.findOne({ VoucherNumber: number, VoucherType: "JV" }),
-    ).lean();
-    if (jv) return jv;
+    const jv = await Voucher.findOne({
+      VoucherNumber: number,
+      VoucherType: "JV",
+    }).lean();
+    if (jv) return populateDetails(jv);
     // Cost / other types opened from GL by voucher number (e.g. RSO000101)
-    return await withDetails(
-      Voucher.findOne({ VoucherNumber: number }),
-    ).lean();
+    const doc = await Voucher.findOne({ VoucherNumber: number }).lean();
+    return populateDetails(doc);
   }
 
   async findAll() {
-    return await withDetails(
-      Voucher.find({ VoucherType: "JV" }).sort({ createdAt: -1 }),
-    ).lean();
+    const docs = await Voucher.find({ VoucherType: "JV" })
+      .sort({ createdAt: -1 })
+      .lean();
+    return populateDetails(docs);
   }
 }

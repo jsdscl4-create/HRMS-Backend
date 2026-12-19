@@ -43,22 +43,28 @@ const normalizeStatus = (value) => {
   if (value === undefined || value === null || value === "") return false;
   if (
     value === true ||
+    value === 1 ||
     value === "True" ||
     value === "true" ||
+    value === "1" ||
     value === "Post"
   ) {
     return true;
   }
   if (
     value === false ||
+    value === 0 ||
     value === "False" ||
     value === "false" ||
+    value === "0" ||
     value === "Unpost"
   ) {
     return false;
   }
   return Boolean(value);
 };
+
+const isPosted = (status) => normalizeStatus(status) === true;
 
 const assertMonthOpen = async (voucherDate, userId) => {
   const closeMonths =
@@ -182,6 +188,12 @@ export const updateJournalVoucherService = async (data, userId) => {
           labels.journalVoucherNotFound,
         );
       }
+      if (isPosted(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.journalVoucherCannotUpdatePosted,
+        );
+      }
 
       const nextDate = normalizeVoucherDate(
         payload.VoucherDate ?? doc.VoucherDate,
@@ -245,6 +257,77 @@ export const updateJournalVoucherService = async (data, userId) => {
     session.endSession();
   }
 };
+
+const setJournalVoucherPosted = async ({ journalVoucherId, userId, posted }) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await journalVoucherRepository.findById(
+        journalVoucherId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "JV") {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.journalVoucherNotFound,
+        );
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.journalVoucherAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.journalVoucherAlreadyUnposted,
+        );
+      }
+
+      await assertMonthOpen(existing.VoucherDate, userId);
+
+      const updated = await journalVoucherRepository.updateById(
+        journalVoucherId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "JV" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await journalVoucherRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postJournalVoucherService = async (data, userId) =>
+  setJournalVoucherPosted({
+    journalVoucherId: data.journalVoucherId,
+    userId,
+    posted: true,
+  });
+
+export const unpostJournalVoucherService = async (data, userId) =>
+  setJournalVoucherPosted({
+    journalVoucherId: data.journalVoucherId,
+    userId,
+    posted: false,
+  });
 
 export const journalVoucherListService = async () =>
   journalVoucherRepository.findAll();

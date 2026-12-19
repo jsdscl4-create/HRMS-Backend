@@ -23,6 +23,12 @@ export class PaymentReceivedRepository {
     return await PaymentReceived.findById(_id).session(session ?? null);
   }
 
+  async findLeanById(_id, session) {
+    return await PaymentReceived.findById(_id)
+      .session(session ?? null)
+      .lean();
+  }
+
   async updateById(_id, data, session) {
     return await PaymentReceived.findByIdAndUpdate(_id, data, {
       new: true,
@@ -118,5 +124,38 @@ export class PaymentReceivedRepository {
   async createVoucher(data, session) {
     const [created] = await Voucher.create([data], { session });
     return created;
+  }
+
+  async findVoucherById(_id, session) {
+    if (!_id || !mongoose.isValidObjectId(_id)) return null;
+    return await Voucher.findOne({ _id, VoucherType: "PRC" }).session(
+      session ?? null,
+    );
+  }
+
+  async findVoucherByNumber(VoucherNumber, session) {
+    const number = String(VoucherNumber ?? "").trim();
+    if (!number) return null;
+    return await Voucher.findOne({
+      VoucherNumber: number,
+      VoucherType: "PRC",
+    }).session(session ?? null);
+  }
+
+  async deleteVoucherById(_id, session) {
+    if (!_id) return null;
+    return await Voucher.findOneAndDelete(
+      { _id, VoucherType: "PRC" },
+      { session },
+    );
+  }
+
+  async setVoucherPosted(_id, posted, session) {
+    if (!_id) return null;
+    return await Voucher.findOneAndUpdate(
+      { _id, VoucherType: "PRC" },
+      { status: posted },
+      { new: true, session },
+    );
   }
 }

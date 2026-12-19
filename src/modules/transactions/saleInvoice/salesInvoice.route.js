@@ -14,6 +14,7 @@ import {
   salesInvoiceListController,
   salesInvoiceOptionsController,
   salesInvoiceOpenByClientController,
+  salesInvoiceOpenByClientsController,
   salesInvoiceRemainingByRefsController,
   unpostSalesInvoiceController,
   updateSalesInvoiceController,
@@ -27,6 +28,7 @@ import {
   deleteSalesInvoiceSchema,
   postSalesInvoiceSchema,
   salesInvoiceByIdsSchema,
+  salesInvoiceOpenByClientsSchema,
   salesInvoiceRemainingByRefsSchema,
   unpostSalesInvoiceSchema,
   updateSalesInvoiceSchema,
@@ -123,6 +125,13 @@ salesInvoiceRoutes.get(
   "/open-by-client",
   authMiddleware,
   salesInvoiceOpenByClientController,
+);
+
+salesInvoiceRoutes.post(
+  "/open-by-clients",
+  authMiddleware,
+  validationPipe(salesInvoiceOpenByClientsSchema),
+  salesInvoiceOpenByClientsController,
 );
 
 salesInvoiceRoutes.get(

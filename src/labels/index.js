@@ -618,6 +618,10 @@ export const labels = {
   bankPaymentNotFound: "Bank payment not found",
   bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
   bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
+  bankPaymentAlreadyPosted: "Bank payment is already posted",
+  bankPaymentAlreadyUnposted: "Bank payment is already unposted",
+  bankPaymentPostedSuccessfully: "Bank payment posted successfully",
+  bankPaymentUnpostedSuccessfully: "Bank payment unposted successfully",
   bankPaymentBalanceInvalid:
     "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
@@ -629,6 +633,10 @@ export const labels = {
   cashPaymentNotFound: "Cash payment not found",
   cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
   cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
+  cashPaymentAlreadyPosted: "Cash payment is already posted",
+  cashPaymentAlreadyUnposted: "Cash payment is already unposted",
+  cashPaymentPostedSuccessfully: "Cash payment posted successfully",
+  cashPaymentUnpostedSuccessfully: "Cash payment unposted successfully",
   cashPaymentBalanceInvalid:
     "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
@@ -637,6 +645,11 @@ export const labels = {
   bankReceiptFetchedSuccessfully: "Bank receipt fetched successfully",
   bankReceiptAlreadyExists: "Bank receipt already exists",
   bankReceiptNotFound: "Bank receipt not found",
+  bankReceiptCannotUpdatePosted: "Posted bank receipt cannot be updated",
+  bankReceiptAlreadyPosted: "Bank receipt is already posted",
+  bankReceiptAlreadyUnposted: "Bank receipt is already unposted",
+  bankReceiptPostedSuccessfully: "Bank receipt posted successfully",
+  bankReceiptUnpostedSuccessfully: "Bank receipt unposted successfully",
   bankReceiptBalanceInvalid:
     "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
@@ -648,6 +661,10 @@ export const labels = {
   cashReceiptNotFound: "Cash receipt not found",
   cashReceiptCannotUpdatePosted: "Posted cash receipt cannot be updated",
   cashReceiptCannotDeletePosted: "Posted cash receipt cannot be deleted",
+  cashReceiptAlreadyPosted: "Cash receipt is already posted",
+  cashReceiptAlreadyUnposted: "Cash receipt is already unposted",
+  cashReceiptPostedSuccessfully: "Cash receipt posted successfully",
+  cashReceiptUnpostedSuccessfully: "Cash receipt unposted successfully",
   cashReceiptBalanceInvalid:
     "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
@@ -662,6 +679,11 @@ export const labels = {
   journalVoucherFetchedSuccessfully: "Journal voucher fetched successfully",
   journalVoucherAlreadyExists: "Journal voucher already exists",
   journalVoucherNotFound: "Journal voucher not found",
+  journalVoucherCannotUpdatePosted: "Posted journal voucher cannot be updated",
+  journalVoucherAlreadyPosted: "Journal voucher is already posted",
+  journalVoucherAlreadyUnposted: "Journal voucher is already unposted",
+  journalVoucherPostedSuccessfully: "Journal voucher posted successfully",
+  journalVoucherUnpostedSuccessfully: "Journal voucher unposted successfully",
   journalVoucherBalanceInvalid:
     "Journal voucher total debit must equal total credit and be greater than 0",
 
@@ -677,6 +699,9 @@ export const labels = {
     "Payment received is already accepted or rejected",
   paymentReceivedVoucherExists:
     "Voucher already exists for this payment received",
+  paymentReceivedNotPosted: "Payment received is not posted",
+  paymentReceivedUnpostedSuccessfully:
+    "Payment received unposted successfully",
 
   adjustVoucherSuccessfully: "Voucher adjusted successfully",
   adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",
