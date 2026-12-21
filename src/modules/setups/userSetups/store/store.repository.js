@@ -23,7 +23,7 @@ export class StoreRepository {
     return await Store.findByIdAndUpdate(
       _id,
       { ...fields, createdBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -34,7 +34,7 @@ export class StoreRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

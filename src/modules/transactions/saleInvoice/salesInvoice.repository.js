@@ -51,7 +51,7 @@ export class SalesInvoiceRepository {
 
   async updateById(_id, data, session) {
     return await SalesInvoice.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -347,6 +347,20 @@ export class SalesInvoiceRepository {
       .lean();
   }
 
+  async findBySalesFlowRefs(refs) {
+    const unique = [
+      ...new Set(
+        (Array.isArray(refs) ? refs : [])
+          .map((ref) => String(ref || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!unique.length) return [];
+    return await SalesInvoice.find({ SalesFlowRef: { $in: unique } })
+      .select("_id SalesFlowRef")
+      .lean();
+  }
+
   async findProductsByIds(ids) {
     const idFilter = objectIdIn(ids);
     if (!idFilter) return [];
@@ -369,7 +383,7 @@ export class SalesInvoiceRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

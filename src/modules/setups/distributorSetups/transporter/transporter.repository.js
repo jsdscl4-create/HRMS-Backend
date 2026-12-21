@@ -37,7 +37,7 @@ export class TransporterRepository {
     return await Transporter.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -45,7 +45,7 @@ export class TransporterRepository {
     return await Transporter.findByIdAndUpdate(
       _id,
       { softDelete: true, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

@@ -104,9 +104,14 @@ export const apiPermissionMap = [
   ),
   entry("/api/costing", ["Costing"], ["GET", "POST"]),
   entry(
-    "/api/financial-year",
+    "/api/financial-year/set-active",
     ["Financial Year", "Administrative"],
-    ["GET", "PUT", "POST"],
+    ["PUT"],
+  ),
+  entry(
+    "/api/financial-year/validate-date",
+    ["Financial Year", "Administrative"],
+    ["POST"],
   ),
 
   entry("/api/vendor", [

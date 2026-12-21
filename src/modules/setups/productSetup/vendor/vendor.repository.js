@@ -104,7 +104,7 @@ export class VendorRepository {
     return await Vendor.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
@@ -122,7 +122,7 @@ export class VendorRepository {
         ShortCode: `${current.ShortCode}__del__${id}`,
         salesFlowRef: `${current.salesFlowRef}__del__${id}`,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

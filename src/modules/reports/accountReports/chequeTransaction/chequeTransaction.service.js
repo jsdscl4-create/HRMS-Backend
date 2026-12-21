@@ -130,7 +130,15 @@ const enrichLine = (line, lookups) => {
 };
 
 /** Legacy store filter: match selected store OR keep unresolved (N/A) rows. */
-const matchesStoreFilter = (row, storeId, storeName) => {
+const matchesStoreFilter = (row, storeId, storeName, storeIds) => {
+  const scoped = Array.isArray(storeIds)
+    ? storeIds.map(textOf).filter(Boolean)
+    : [];
+  if (scoped.length) {
+    const rowId = textOf(row.storeId);
+    const rowName = textOf(row.storeName);
+    return scoped.includes(rowId) || scoped.includes(rowName);
+  }
   const filterId = textOf(storeId);
   const filterName = textOf(storeName);
   if (!filterId && !filterName) return true;
@@ -271,7 +279,7 @@ export const buildChequeTransactionRows = async (filters = {}) => {
   for (const line of lines) {
     const enriched = enrichLine(line, lookups);
     if (!statusMatchesFilter(enriched.status, filters.status)) continue;
-    if (!matchesStoreFilter(enriched, filters.storeId, filters.storeName)) {
+    if (!matchesStoreFilter(enriched, filters.storeId, filters.storeName, filters.storeIds)) {
       continue;
     }
     if (!matchesSearch(enriched, filters.search)) continue;

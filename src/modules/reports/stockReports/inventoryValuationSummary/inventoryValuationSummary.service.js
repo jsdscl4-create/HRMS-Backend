@@ -16,9 +16,13 @@ export const inventoryValuationSummaryService = async (filters = {}) => {
   const {
     asOfDate,
     storeId,
+    storeIds,
     status = "Post",
     damage = "Fresh",
   } = filters;
+  const scopedStoreId =
+    storeId ||
+    (Array.isArray(storeIds) && storeIds.length ? storeIds.join(",") : "");
 
   if (!asOfDate) {
     throw new AppError(
@@ -31,7 +35,7 @@ export const inventoryValuationSummaryService = async (filters = {}) => {
   try {
     dump = await repo.fetchStockDump({
       asOfDate,
-      storeId,
+      storeId: scopedStoreId,
       status,
       damage,
     });

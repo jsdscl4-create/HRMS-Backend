@@ -58,7 +58,7 @@ export class BrandRepository {
     return await Brand.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
@@ -69,7 +69,7 @@ export class BrandRepository {
         softDelete: true,
         updatedBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

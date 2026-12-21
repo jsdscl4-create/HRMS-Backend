@@ -46,10 +46,16 @@ const buildSpec = async (filters, user, variant) => {
   ]);
 
   // Distributor users only ever see their own department.
+  const assignedStores = Array.isArray(filters.storeIds)
+    ? filters.storeIds.map(String).filter(Boolean)
+    : [];
+  const distributorStores = rules.stores.length
+    ? rules.stores
+    : [salesDumpDistributorStoreId];
   const storeIds = rules.isDistributor
-    ? rules.stores.length
-      ? rules.stores
-      : [salesDumpDistributorStoreId]
+    ? assignedStores.length
+      ? distributorStores.filter((id) => assignedStores.includes(String(id)))
+      : distributorStores
     : filters.storeIds;
 
   const productIds = allowedProductIds(masters, filters);

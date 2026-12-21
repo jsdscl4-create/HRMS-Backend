@@ -4,6 +4,7 @@ import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
 import { idOf } from "../../../../utils/objectId.js";
 import { ClientLedgerRepository } from "./clientLedger.repository.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 
 const repo = new ClientLedgerRepository();
 
@@ -88,12 +89,13 @@ const foldOpeningLines = (map, lines, clientFilter) => {
   }
 };
 
-const foldVoucherLines = (map, vouchers, clientFilter, { asEntries }) => {
+const foldVoucherLines = (map, vouchers, clientFilter, { asEntries, scopeFilters }) => {
   for (const voucher of vouchers || []) {
     for (const line of voucher.VoucharData || []) {
       const clientId = partyIdOfLine(line);
       if (!clientId) continue;
       if (clientFilter && clientId !== clientFilter) continue;
+      if (!rowMatchesReportStores(line.store, scopeFilters)) continue;
 
       const debit = money(line.Debit);
       const credit = money(line.Credit);
@@ -331,8 +333,14 @@ export const clientLedgerReportService = async (body, user) => {
   if (openingDoc) {
     foldOpeningLines(map, openingDoc.ClientData, clientFilter);
   }
-  foldVoucherLines(map, beforeVouchers, clientFilter, { asEntries: false });
-  foldVoucherLines(map, periodVouchers, clientFilter, { asEntries: true });
+  foldVoucherLines(map, beforeVouchers, clientFilter, {
+    asEntries: false,
+    scopeFilters: body,
+  });
+  foldVoucherLines(map, periodVouchers, clientFilter, {
+    asEntries: true,
+    scopeFilters: body,
+  });
 
   const clientIds = [...map.keys()];
   const partyMap = await buildPartyMap(clientIds);

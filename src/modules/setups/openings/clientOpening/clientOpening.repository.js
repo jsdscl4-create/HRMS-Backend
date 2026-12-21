@@ -42,7 +42,7 @@ export class ClientOpeningRepository {
         $push: { ClientData: { $each: data?.ClientData || [] } },
         $set: { createdBy: data?.userId },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -56,7 +56,7 @@ export class ClientOpeningRepository {
         Status: data?.Status,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -67,7 +67,7 @@ export class ClientOpeningRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

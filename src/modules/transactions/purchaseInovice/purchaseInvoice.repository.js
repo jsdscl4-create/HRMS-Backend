@@ -72,7 +72,7 @@ export class PurchaseInvoiceRepository {
 
   async updateById(_id, data, session) {
     return await PurchaseInvoice.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -88,7 +88,7 @@ export class PurchaseInvoiceRepository {
       { VoucherNumber },
       { $set: rest },
       {
-        new: true,
+        returnDocument: 'after',
         session: session ?? null,
         runValidators: true,
       },
@@ -149,7 +149,7 @@ export class PurchaseInvoiceRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

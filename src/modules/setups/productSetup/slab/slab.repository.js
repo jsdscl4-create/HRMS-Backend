@@ -25,7 +25,7 @@ export class SlabRepository {
     return await Slab.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
@@ -36,7 +36,7 @@ export class SlabRepository {
         softDelete: true,
         updatedBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

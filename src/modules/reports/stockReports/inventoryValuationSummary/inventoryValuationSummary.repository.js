@@ -55,7 +55,7 @@ export class InventoryValuationSummaryRepository {
     return StockModal.findByIdAndUpdate(
       id,
       { $set: { AvgRate, Amount } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
   }
 }

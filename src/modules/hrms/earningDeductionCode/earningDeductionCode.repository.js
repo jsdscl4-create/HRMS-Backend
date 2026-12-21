@@ -17,7 +17,7 @@ export class EarningDeductionCodeRepository {
         ...data,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -28,7 +28,7 @@ export class EarningDeductionCodeRepository {
         createdBy: data?.userId,
         softDelete: true,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

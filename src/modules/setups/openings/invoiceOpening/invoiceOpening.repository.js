@@ -40,7 +40,7 @@ export class InvoiceOpeningRepository {
         $push: { InvoiceData: { $each: data?.InvoiceData || [] } },
         $set: { createdBy: data?.userId },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -53,7 +53,7 @@ export class InvoiceOpeningRepository {
         InvoiceData: data?.InvoiceData,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -64,7 +64,7 @@ export class InvoiceOpeningRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

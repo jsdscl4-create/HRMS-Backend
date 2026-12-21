@@ -42,7 +42,7 @@ export class TransferOutRepository {
 
   async updateById(_id, data, session) {
     return await InventoryTransferOut.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

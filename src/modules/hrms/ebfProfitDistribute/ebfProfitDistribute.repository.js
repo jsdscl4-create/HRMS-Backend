@@ -92,7 +92,7 @@ export class EbfProfitDistributeRepository {
     if (data.voucher !== undefined) {
       $set.voucher = data.voucher || null;
     }
-    const options = { upsert: true, new: true };
+    const options = { upsert: true, returnDocument: 'after' };
     if (data.session) options.session = data.session;
     return EbfProfitDistribute.findOneAndUpdate(
       { month: data.month },
@@ -132,7 +132,7 @@ export class EbfProfitDistributeRepository {
 
   async updateVoucherById(_id, data, session) {
     return Voucher.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
       runValidators: true,
     });

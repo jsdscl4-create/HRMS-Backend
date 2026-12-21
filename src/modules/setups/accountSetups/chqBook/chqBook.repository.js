@@ -40,7 +40,7 @@ export class ChqBookRepository {
         ...(data?.Status !== undefined ? { Status: data.Status } : {}),
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -51,7 +51,7 @@ export class ChqBookRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -62,12 +62,12 @@ export class ChqBookRepository {
         $push: { Cheuques: data?.Cheuques },
         $set: { Status: data?.Status, createdBy: data?.userId },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
   async updateCheques(data) {
-    const options = { new: true };
+    const options = { returnDocument: 'after' };
     if (data?.session) options.session = data.session;
     return await ChqBook.findByIdAndUpdate(
       data?._id,

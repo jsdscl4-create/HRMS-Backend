@@ -40,7 +40,7 @@ export class AllowanceTypeRepository {
     return await AllowanceType.findByIdAndUpdate(
       data?._id,
       pickEditable(data),
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
@@ -48,7 +48,7 @@ export class AllowanceTypeRepository {
     return await AllowanceType.findByIdAndUpdate(
       data?._id,
       { softDelete: true },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

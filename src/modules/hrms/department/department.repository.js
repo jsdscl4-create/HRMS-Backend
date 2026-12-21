@@ -31,7 +31,7 @@ export class DepartmentRepository {
 
   async updateById(data) {
     return await Department.findByIdAndUpdate(data?._id, pickEditable(data), {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
   }
@@ -40,7 +40,7 @@ export class DepartmentRepository {
     return await Department.findByIdAndUpdate(
       data?._id,
       { softDelete: true },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

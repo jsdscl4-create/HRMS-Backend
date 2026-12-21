@@ -18,6 +18,7 @@ export const orderReportService = async (body) => {
     products,
     distributors,
     store,
+    storeIds,
     city,
   } = body;
 
@@ -50,6 +51,7 @@ export const orderReportService = async (body) => {
     statusMatch: orderStatusMatch(status),
     distributorIds,
     storeId: store,
+    storeIds,
     productIds: products,
     filterProducts: view !== "Summary" && (products || []).length > 0,
   });

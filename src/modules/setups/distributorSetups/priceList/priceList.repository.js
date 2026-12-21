@@ -121,7 +121,7 @@ export class PriceListRepository {
     await PriceList.findByIdAndUpdate(
       id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
     return await this.findDetailedById(id);
   }

@@ -45,7 +45,7 @@ export class CustomerRepository {
     return await Customer.findByIdAndUpdate(
       _id,
       { ...fields, createdBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -56,7 +56,7 @@ export class CustomerRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

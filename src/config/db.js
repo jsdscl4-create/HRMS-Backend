@@ -41,4 +41,5 @@ export default async function connectDB() {
     serverSelectionTimeoutMS: 10000,
   });
   skipTransactionsOnStandalone();
+  console.log("MongoDB connected");
 }

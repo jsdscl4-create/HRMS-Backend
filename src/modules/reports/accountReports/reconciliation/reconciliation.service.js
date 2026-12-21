@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 import { resolveAdminAccountId } from "../../../../utils/administrativeAccounts.js";
 import {
   reconciliationRepository as repo,
@@ -59,7 +60,9 @@ export const reconciliationReportService = async (query) => {
 
   const accountCode = cleanText(account.AccountCode);
   const accountName = cleanText(account.AccountName);
-  const lines = await repo.findPeriodLines({ startDate, endDate, accountId });
+  const lines = (await repo.findPeriodLines({ startDate, endDate, accountId })).filter(
+    (line) => rowMatchesReportStores(line.storeRaw, query),
+  );
 
   const storeIds = new Set();
   for (const line of lines) {

@@ -19,7 +19,7 @@ export class RcRepository {
 
   async updateById(_id, data, session) {
     return await Rc.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -120,7 +120,7 @@ export class RcRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

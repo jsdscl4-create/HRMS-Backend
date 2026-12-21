@@ -252,6 +252,7 @@ export const imbalanceVouchersService = async (filters = {}) => {
     endDate: filters.endDate,
     voucherType: filters.voucherType || null,
     storeId: filters.storeId || null,
+    storeIds: filters.storeIds,
     search: filters.search || "",
     page,
     limit,
@@ -276,6 +277,7 @@ export const imbalanceVouchersService = async (filters = {}) => {
       endDate: filters.endDate,
       voucherType: filters.voucherType || null,
       storeId: filters.storeId || null,
+    storeIds: filters.storeIds,
     },
   };
 };
@@ -286,6 +288,7 @@ export const imbalanceVouchersExportService = async (filters, res) => {
     endDate: filters.endDate,
     voucherType: filters.voucherType || null,
     storeId: filters.storeId || null,
+    storeIds: filters.storeIds,
     search: filters.search || "",
     page: 1,
     limit: imbalanceVouchersExportCap,

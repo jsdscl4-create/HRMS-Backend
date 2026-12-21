@@ -35,7 +35,7 @@ export class RegionRepository {
     return await Region.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -43,7 +43,7 @@ export class RegionRepository {
     return await Region.findByIdAndUpdate(
       _id,
       { softDelete: true, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

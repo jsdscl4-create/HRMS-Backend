@@ -26,7 +26,7 @@ export class AuthRepository {
     return await UserModel.findByIdAndUpdate(
       userId,
       { $set: { password: hashedPassword } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select("-password");
   }
 
@@ -40,7 +40,7 @@ export class AuthRepository {
           refreshTokenExpiresAt: new Date(Date.now()),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 }

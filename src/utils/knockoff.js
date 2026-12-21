@@ -326,7 +326,7 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
       RemainingAmount: nextRemaining,
       PaymentDetail: nextPaymentDetail,
     },
-    { session, new: true },
+    { session, returnDocument: 'after' },
   );
 };
 
@@ -369,7 +369,7 @@ const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
       RecivedAmount: nextReceived,
       Remaining: nextRemaining,
     },
-    { session, new: true },
+    { session, returnDocument: 'after' },
   );
 };
 
@@ -427,7 +427,7 @@ const applyOpeningOne = async (
   await InvoiceOpening.findByIdAndUpdate(
     opening._id,
     { InvoiceData: invoiceData },
-    { session, new: true },
+    { session, returnDocument: 'after' },
   );
 };
 

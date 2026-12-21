@@ -49,6 +49,7 @@ export class OrderReportRepository {
     statusMatch,
     distributorIds,
     storeId,
+    storeIds,
     productIds,
     filterProducts,
   }) {
@@ -62,12 +63,20 @@ export class OrderReportRepository {
         $in: [...oids, ...oids.map(String)],
       };
     }
-    if (storeId) {
-      match.Store = mongoose.isValidObjectId(storeId)
-        ? {
-            $in: [String(storeId), new mongoose.Types.ObjectId(storeId)],
-          }
-        : String(storeId);
+    const scopedStores = Array.isArray(storeIds) && storeIds.length
+      ? storeIds
+      : storeId
+        ? [storeId]
+        : [];
+    if (scopedStores.length) {
+      const values = [];
+      for (const id of scopedStores) {
+        values.push(String(id));
+        if (mongoose.isValidObjectId(id)) {
+          values.push(new mongoose.Types.ObjectId(id));
+        }
+      }
+      match.Store = { $in: values };
     }
     if (filterProducts && productIds?.length) {
       const oids = toObjectIds(productIds);

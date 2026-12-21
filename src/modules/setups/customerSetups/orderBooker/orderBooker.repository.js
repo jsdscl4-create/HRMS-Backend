@@ -63,7 +63,7 @@ export class OrderBookerRepository {
     return await OrderBooker.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -71,7 +71,7 @@ export class OrderBookerRepository {
     return await OrderBooker.findByIdAndUpdate(
       _id,
       { softDelete: true, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

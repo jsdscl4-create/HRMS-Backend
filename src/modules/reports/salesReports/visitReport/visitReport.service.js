@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { VisitReportRepository, textOf } from "./visitReport.repository.js";
+import { reportScopeBlocksAll } from "../../../../utils/reportScope.js";
 
 const repo = new VisitReportRepository();
 
@@ -35,6 +36,30 @@ export const visitReportService = async (body = {}) => {
     orderBookerId = "",
     printedBy = "",
   } = body;
+  if (reportScopeBlocksAll(body)) {
+    return {
+      status: true,
+      orderBooker: { id: orderBookerId, name: "" },
+      startDate,
+      endDate,
+      printedBy,
+      summary: {
+        visits: 0,
+        orders: 0,
+        phoneOrders: 0,
+        totalRecords: 0,
+        imagesCount: 0,
+        pendingAddress: 0,
+      },
+      data: [],
+      meta: {
+        reportTitle: labels.visitReport,
+        companyName: labels.companyName || "Pearl Dynamic",
+        generatedAt: new Date().toISOString(),
+        printedBy,
+      },
+    };
+  }
 
   if (!orderBookerId || !startDate || !endDate) {
     throw new AppError(

@@ -60,7 +60,7 @@ export class SkuRepository {
     }
 
     return await Sku.findByIdAndUpdate(_id, query, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
   }
@@ -72,7 +72,7 @@ export class SkuRepository {
         softDelete: true,
         updatedBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

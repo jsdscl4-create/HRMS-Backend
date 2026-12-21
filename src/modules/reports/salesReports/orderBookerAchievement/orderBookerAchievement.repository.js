@@ -207,7 +207,7 @@ export class OrderBookerAchievementRepository {
    * Projects Client, Product, carton (boxes), ProductAmount only.
    */
   async findSalesLines({ startDate, endDate, storeId, productIds = [] }) {
-    const storeValues = oidList([storeId]);
+    const storeValues = oidList(Array.isArray(storeId) ? storeId : [storeId]);
     const productValues = productIds.length ? oidList(productIds) : null;
     const productMatch = productValues
       ? { Product: { $in: productValues } }

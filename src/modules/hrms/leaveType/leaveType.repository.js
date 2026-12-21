@@ -24,7 +24,7 @@ export class LeaveTypeRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
   async findAll() {

@@ -1,5 +1,6 @@
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 import { InvestmentReportBetweenRepository } from "./investmentReportBetween.repository.js";
 
 const repo = new InvestmentReportBetweenRepository();
@@ -61,7 +62,9 @@ export const investmentReportBetweenService = async (body) => {
     }
   }
 
-  const stores = await repo.findActiveStores();
+  const stores = (await repo.findActiveStores()).filter((store) =>
+    rowMatchesReportStores(store._id, body),
+  );
   const nameById = new Map(
     stores.map((store) => [String(store._id), store.StoreName || ""]),
   );

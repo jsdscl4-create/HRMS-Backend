@@ -105,7 +105,7 @@ export class DistributorSaleInvoiceRepository {
     return await OrderDc.findOneAndUpdate(
       { DCCode: dcCode },
       { $set: { PostStatus } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
   }
 

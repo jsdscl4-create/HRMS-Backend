@@ -19,6 +19,7 @@ export const dcReportService = async (body) => {
     distributors,
     location,
     store,
+    storeIds,
     city,
   } = body;
 
@@ -59,6 +60,7 @@ export const dcReportService = async (body) => {
     distributorIds,
     locationId: location,
     storeId: store,
+    storeIds,
     productIds: products,
     filterProducts: view !== "Summary" && (products || []).length > 0,
   });

@@ -1,5 +1,7 @@
 export const labels = {
   userNotFound: "User not found",
+  userFirstnameExists: "A user with this first name already exists",
+  userEmailExists: "A user with this email already exists",
   invalidPassword: "Invalid password",
   passwordChangedSuccessfully: "Password changed successfully",
   passwordsDoNotMatch: "Passwords do not match",

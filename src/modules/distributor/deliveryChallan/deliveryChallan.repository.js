@@ -67,7 +67,7 @@ export class DeliveryChallanRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -204,7 +204,7 @@ export class DeliveryChallanRepository {
     return await DistributorSaleOrder.findOneAndUpdate(
       { OrderCode },
       { $set: { PostStatus } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
   }
 
@@ -221,7 +221,7 @@ export class DeliveryChallanRepository {
           PostStatus: "Delivered",
         },
       },
-      { new: true, session: session ?? null },
+      { returnDocument: 'after', session: session ?? null },
     ).lean();
   }
 
@@ -229,7 +229,7 @@ export class DeliveryChallanRepository {
     return await OrderDc.findByIdAndUpdate(
       _id,
       { $set: { PostStatus } },
-      { new: true, session: session ?? null },
+      { returnDocument: 'after', session: session ?? null },
     ).lean();
   }
 

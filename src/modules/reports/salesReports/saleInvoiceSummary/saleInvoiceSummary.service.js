@@ -527,12 +527,13 @@ const buildProductSummary = async (filters, summary, meta) => {
 };
 
 export const saleInvoiceSummaryService = async (body = {}) => {
-  const { startDate, endDate, store, location, summary } = body;
+  const { startDate, endDate, store, storeIds, location, summary } = body;
 
   const filters = {
     startDate,
     endDate,
     store,
+    storeIds: Array.isArray(storeIds) ? storeIds : undefined,
     location: location || undefined,
   };
 

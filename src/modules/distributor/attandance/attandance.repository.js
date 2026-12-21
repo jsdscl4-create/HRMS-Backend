@@ -29,7 +29,7 @@ export class AttandanceRepository {
   }
 
   updateById(id, body) {
-    return Attandance.findByIdAndUpdate(id, body, { new: true });
+    return Attandance.findByIdAndUpdate(id, body, { returnDocument: 'after' });
   }
 }
 

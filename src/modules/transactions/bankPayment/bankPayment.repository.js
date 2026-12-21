@@ -33,7 +33,7 @@ export class BankPaymentRepository {
 
   async updateById(_id, data, session) {
     return await Voucher.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

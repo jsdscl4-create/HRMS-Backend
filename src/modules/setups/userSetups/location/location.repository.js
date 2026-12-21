@@ -20,7 +20,7 @@ export class LocationRepository {
         return await Location.findByIdAndUpdate(
             data?._id,
             { LocationName: data.LocationName, createdBy: data?.userId },
-            { new: true },
+            { returnDocument: 'after' },
         );
     }
 
@@ -31,7 +31,7 @@ export class LocationRepository {
                 softDelete: true,
                 createdBy: data?.userId,
             },
-            { new: true },
+            { returnDocument: 'after' },
         );
     }
 

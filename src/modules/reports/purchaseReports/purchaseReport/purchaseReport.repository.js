@@ -7,10 +7,16 @@ import { toObjectId } from "../../../../utils/objectId.js";
  * Newer docs may store ObjectIds. Match both.
  */
 const idEq = (field, value) => {
-  const text = String(value || "").trim();
-  if (!text) return null;
-  const objectId = toObjectId(text);
-  const values = objectId ? [text, objectId] : [text];
+  const list = Array.isArray(value) ? value : [value];
+  const values = [];
+  for (const item of list) {
+    const text = String(item || "").trim();
+    if (!text) continue;
+    values.push(text);
+    const objectId = toObjectId(text);
+    if (objectId) values.push(objectId);
+  }
+  if (!values.length) return null;
   return { [field]: mongoose.trusted({ $in: values }) };
 };
 
@@ -19,6 +25,7 @@ const buildMatch = ({
   endDate,
   vendor,
   store,
+  storeIds,
   location,
   postStatus,
   type,
@@ -33,7 +40,7 @@ const buildMatch = ({
   Object.assign(
     match,
     idEq("Vendor", vendor),
-    idEq("Store", store),
+    idEq("Store", storeIds?.length ? storeIds : store),
     idEq("Location", location)
   );
   if (typeof postStatus === "boolean") match.PostStatus = postStatus;

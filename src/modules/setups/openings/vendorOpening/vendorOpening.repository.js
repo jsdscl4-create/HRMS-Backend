@@ -37,7 +37,7 @@ export class VendorOpeningRepository {
         Status: data?.Status,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -48,7 +48,7 @@ export class VendorOpeningRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

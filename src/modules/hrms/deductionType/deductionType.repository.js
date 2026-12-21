@@ -41,7 +41,7 @@ export class DeductionTypeRepository {
     return await DeductionType.findByIdAndUpdate(
       data?._id,
       pickEditable(data),
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
@@ -49,7 +49,7 @@ export class DeductionTypeRepository {
     return await DeductionType.findByIdAndUpdate(
       data?._id,
       { softDelete: true },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

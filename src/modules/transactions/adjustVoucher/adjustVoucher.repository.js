@@ -52,7 +52,7 @@ export class AdjustVoucherRepository {
 
   async updateSalesInvoice(_id, data, session) {
     return await SalesInvoice.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -68,7 +68,7 @@ export class AdjustVoucherRepository {
     return await InvoiceOpening.findByIdAndUpdate(
       _id,
       { InvoiceData: invoiceData },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
   }
 

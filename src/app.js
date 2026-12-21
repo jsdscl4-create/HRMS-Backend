@@ -97,6 +97,8 @@ import ebfProfitDistributeRoutes from "./modules/hrms/ebfProfitDistribute/ebfPro
 
 const app = express();
 app.disable("x-powered-by");
+// Cloudflare / ngrok / localtunnel set X-Forwarded-For; rate-limit needs this.
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS) || 1);
 
 const defaultCorsOrigins = [
   "https://hrms-git-main-jaffersons.vercel.app",

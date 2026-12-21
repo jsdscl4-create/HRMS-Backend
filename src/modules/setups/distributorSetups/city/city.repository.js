@@ -33,7 +33,7 @@ export class CityRepository {
     return await City.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -41,7 +41,7 @@ export class CityRepository {
     return await City.findByIdAndUpdate(
       _id,
       { softDelete: true, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

@@ -47,7 +47,7 @@ export class TransferInRepository {
 
   async updateById(_id, data, session) {
     return await InventoryTransferIn.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -112,7 +112,7 @@ export class TransferInRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

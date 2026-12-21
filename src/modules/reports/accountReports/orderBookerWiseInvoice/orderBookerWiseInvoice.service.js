@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 import {
   OrderBookerWiseInvoiceRepository,
   asNumOf,
@@ -290,7 +291,9 @@ export const orderBookerWiseInvoiceService = async (body = {}) => {
     loadLedgerRows(distributorIds, startDate, endDate),
   ]);
 
-  const invoicesWithRemarks = await repo.withOrderRemarks(rawInvoices);
+  const invoicesWithRemarks = (await repo.withOrderRemarks(rawInvoices)).filter(
+    (invoice) => rowMatchesReportStores(invoice.Store, body),
+  );
 
   const productIds = new Set();
   const storeIds = new Set();

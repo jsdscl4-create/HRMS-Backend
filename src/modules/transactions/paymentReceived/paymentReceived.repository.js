@@ -31,7 +31,7 @@ export class PaymentReceivedRepository {
 
   async updateById(_id, data, session) {
     return await PaymentReceived.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -155,7 +155,7 @@ export class PaymentReceivedRepository {
     return await Voucher.findOneAndUpdate(
       { _id, VoucherType: "PRC" },
       { status: posted },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
   }
 }

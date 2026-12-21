@@ -5,6 +5,13 @@ import { Role } from "./userRole.model.js";
 // purane users me softDelete field nahi hogi, is liye $ne: true use kiya hai.
 // db.js me sanitizeFilter on hai jo $ne ko $eq me wrap kar deta hai, is liye trusted() zaroori hai
 const notDeleted = { softDelete: mongoose.trusted({ $ne: true }) };
+const firstnameCollation = { locale: "en", strength: 2 };
+
+const freedFirstname = (firstname, id) => {
+  const suffix = `__deleted__${String(id)}`;
+  const base = String(firstname ?? "").trim();
+  return `${base.slice(0, Math.max(0, 100 - suffix.length))}${suffix}`;
+};
 
 export class UserRepository {
   async create(data, session) {
@@ -15,6 +22,23 @@ export class UserRepository {
 
   async findByOne(firstname) {
     return await UserModel.findOne({ firstname });
+  }
+
+  /** Case-insensitive match, including soft-deleted users that still hold the unique name. */
+  async findByFirstname(firstname, session = null) {
+    const query = UserModel.findOne({
+      firstname: String(firstname ?? "").trim(),
+    }).collation(firstnameCollation);
+    if (session) query.session(session);
+    return await query.lean();
+  }
+
+  async releaseDeletedFirstname(_id, firstname, session = null) {
+    return await UserModel.findByIdAndUpdate(
+      _id,
+      { firstname: freedFirstname(firstname, _id) },
+      { returnDocument: 'after', session },
+    );
   }
 
   async findById(_id) {
@@ -33,18 +57,20 @@ export class UserRepository {
 
   async updateById(_id, data, session) {
     return await UserModel.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
       session,
     });
   }
 
   async deleteById(_id, userId) {
-    return await UserModel.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { new: true },
-    );
+    const user = await UserModel.findById(_id).select("firstname softDelete").lean();
+    if (!user) return null;
+    const update = { softDelete: true, updatedBy: userId };
+    if (user.softDelete !== true) {
+      update.firstname = freedFirstname(user.firstname, _id);
+    }
+    return await UserModel.findByIdAndUpdate(_id, update, { returnDocument: 'after' });
   }
 
   // ---------- roles ----------
@@ -63,7 +89,7 @@ export class UserRepository {
     return await Role.findOneAndUpdate(
       { userId },
       { $set: { permissions, updatedBy }, $setOnInsert: { createdBy: updatedBy } },
-      { new: true, upsert: true, session },
+      { returnDocument: 'after', upsert: true, session },
     );
   }
 }

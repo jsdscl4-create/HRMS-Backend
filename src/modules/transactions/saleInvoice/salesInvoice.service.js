@@ -182,6 +182,24 @@ export const bulkCreateSalesInvoiceService = async (data, userId) => {
   const { salesInvoices } = data;
   const refs = salesInvoices.map((r) => r.SalesFlowRef);
   assertSalesFlowRefsUniqueInList(refs);
+
+  // A timed-out chunk may already be saved. The same refs again means that
+  // chunk finished, so return those invoices instead of failing the retry.
+  const existing = await salesInvoiceRepository.findBySalesFlowRefs(refs);
+  if (existing.length) {
+    const existingRefs = new Set(
+      existing.map((row) => String(row.SalesFlowRef || "").trim()),
+    );
+    const allSaved = refs.every((ref) =>
+      existingRefs.has(String(ref || "").trim()),
+    );
+    if (allSaved) {
+      return await salesInvoiceRepository.findDetailedByIds(
+        existing.map((row) => row._id),
+      );
+    }
+  }
+
   await assertSalesFlowRefsUnique(refs);
 
   const clientIds = [...new Set(salesInvoices.map((r) => String(r.Client)))];

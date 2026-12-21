@@ -88,7 +88,7 @@ export class SaleOrderRepository {
     return await DistributorSaleOrder.findByIdAndUpdate(
       _id,
       { $set: { PostStatus } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
   }
 }

@@ -6,6 +6,7 @@ import {
   periodExpenseMonthLabels,
 } from "../../../../constants/PeriodExpense.constants.js";
 import { money } from "../../../../utils/number.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 import { PeriodExpenseRepository } from "./periodExpense.repository.js";
 
 const repo = new PeriodExpenseRepository();
@@ -107,6 +108,7 @@ export const buildPeriodExpenseGroups = async (filters = {}) => {
   for (const row of aggRows || []) {
     const accountId = String(row?._id?.Account || "").trim();
     if (!accountId || !accountSet.has(accountId)) continue;
+    if (!rowMatchesReportStores(row?._id?.store, filters)) continue;
 
     const storeName = normalizeStoreName(row?._id?.store, storeLookup);
     const fiscalMonth = Number(row?._id?.fiscalMonth);

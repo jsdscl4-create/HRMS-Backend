@@ -14,10 +14,17 @@ const AGG_OPTS = { allowDiskUse: true };
  * so operators stay intact and Mongoose does not recast them.
  */
 const idEq = (field, value) => {
-  const text = String(value || "").trim();
-  if (!text) return null;
-  const objectId = toObjectId(text);
-  return { [field]: objectId ? { $in: [text, objectId] } : text };
+  const list = Array.isArray(value) ? value : [value];
+  const values = [];
+  for (const item of list) {
+    const text = String(item || "").trim();
+    if (!text) continue;
+    values.push(text);
+    const objectId = toObjectId(text);
+    if (objectId) values.push(objectId);
+  }
+  if (!values.length) return null;
+  return { [field]: { $in: values } };
 };
 
 const asNum = (value) => {
@@ -282,7 +289,7 @@ const attachDistributorGeography = async (rows, { needBooker = true } = {}) => {
 };
 
 /** Index-friendly order: PostStatus → Store → SalesInvoiceDate. */
-const buildSalesMatch = ({ startDate, endDate, store, location }) => {
+const buildSalesMatch = ({ startDate, endDate, store, storeIds, location }) => {
   const match = {
     PostStatus: true,
     SalesInvoiceDate: {
@@ -290,7 +297,11 @@ const buildSalesMatch = ({ startDate, endDate, store, location }) => {
       $lte: String(endDate),
     },
   };
-  Object.assign(match, idEq("Store", store), idEq("Location", location));
+  Object.assign(
+    match,
+    idEq("Store", storeIds?.length ? storeIds : store),
+    idEq("Location", location),
+  );
   return match;
 };
 
@@ -298,19 +309,19 @@ const buildSalesMatch = ({ startDate, endDate, store, location }) => {
  * Distributor / PCL invoices — same as old SalesinvoiceSummry: NO PostStatus filter.
  * Live PCL docs use legacy values ("true", "Send"), not only model enum "Posted".
  */
-const buildDistributorMatch = ({ startDate, endDate, store }) => {
+const buildDistributorMatch = ({ startDate, endDate, store, storeIds }) => {
   const match = {
     InvoiceDate: {
       $gte: String(startDate),
       $lte: String(endDate),
     },
   };
-  Object.assign(match, idEq("Store", store));
+  Object.assign(match, idEq("Store", storeIds?.length ? storeIds : store));
   return match;
 };
 
 /** Posted sales returns — old popup merges these as negative invoice rows. */
-const buildSalesReturnMatch = ({ startDate, endDate, store, location }) => {
+const buildSalesReturnMatch = ({ startDate, endDate, store, storeIds, location }) => {
   const match = {
           PostStatus: true,
     SalesInvoiceReturnDate: {
@@ -318,7 +329,11 @@ const buildSalesReturnMatch = ({ startDate, endDate, store, location }) => {
       $lte: String(endDate),
     },
   };
-  Object.assign(match, idEq("Store", store), idEq("Location", location));
+  Object.assign(
+    match,
+    idEq("Store", storeIds?.length ? storeIds : store),
+    idEq("Location", location),
+  );
   return match;
 };
 

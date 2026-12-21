@@ -107,6 +107,7 @@ export const buildPaymentRealizeRows = async (filters = {}) => {
     endDate: filters.endDate,
     accountId: filters.accountId,
     storeId: filters.storeId,
+    storeIds: filters.storeIds,
   });
 
   const lookups = await repo.loadLookups(lines);

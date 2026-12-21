@@ -24,7 +24,7 @@ export const generateOrderBookerCode = async (vendorId, session) => {
   const vendor = await Vendor.findByIdAndUpdate(
     vendorId,
     { $inc: { LastOrderBookerNo: 1 } },
-    { new: true, select: "code LastOrderBookerNo", session },
+    { returnDocument: 'after', select: "code LastOrderBookerNo", session },
   );
   if (!vendor) throw new AppError(HTTP_STATUS.NOT_FOUND, labels.vendorNotFound);
 

@@ -215,7 +215,7 @@ export class SalesInvoiceReturnRepository {
 
   async updateById(_id, data, session) {
     return await SalesInvoiceReturn.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -391,7 +391,7 @@ export class SalesInvoiceReturnRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -407,7 +407,7 @@ export class SalesInvoiceReturnRepository {
 
   async updateDamageById(_id, data, session) {
     return await DamageProduct.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

@@ -23,7 +23,7 @@ export class ReligionRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
   async findAll() {

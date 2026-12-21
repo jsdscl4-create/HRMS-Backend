@@ -39,7 +39,7 @@ export class OrderBookerTargetRepository {
   }
 
   async updateById(id, data) {
-    return OrderBookerTarget.findByIdAndUpdate(id, data, { new: true });
+    return OrderBookerTarget.findByIdAndUpdate(id, data, { returnDocument: 'after' });
   }
 
   async deleteById(id) {

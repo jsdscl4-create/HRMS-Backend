@@ -38,7 +38,7 @@ export class DistributorRepository {
     return await Distributor.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -46,7 +46,7 @@ export class DistributorRepository {
     return await Distributor.findByIdAndUpdate(
       _id,
       { softDelete: true, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

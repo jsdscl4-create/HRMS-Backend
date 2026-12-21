@@ -35,7 +35,11 @@ export class RcReportRepository {
     };
 
     const storeValues = oidList(
-      filters.storeId ? [filters.storeId] : [],
+      filters.storeIds?.length
+        ? filters.storeIds
+        : filters.storeId
+          ? [filters.storeId]
+          : [],
     );
     if (storeValues.length) match.Store = { $in: storeValues };
 

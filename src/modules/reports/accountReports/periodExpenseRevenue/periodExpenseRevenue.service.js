@@ -4,6 +4,7 @@ import {
   prepareAccounts,
 } from "./periodExpenseRevenue.builder.js";
 import { PeriodExpenseRevenueRepository } from "./periodExpenseRevenue.repository.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 
 const repo = new PeriodExpenseRevenueRepository();
 
@@ -83,11 +84,9 @@ export const buildPeriodExpenseRevenuePayload = async (filters = {}) => {
   ]);
 
   const { accountIds } = prepareAccounts(allAccounts);
-  const ledgerRows = await repo.aggregateLedger(
-    startDate,
-    endDate,
-    accountIds,
-  );
+  const ledgerRows = (
+    await repo.aggregateLedger(startDate, endDate, accountIds)
+  ).filter((row) => rowMatchesReportStores(row?._id?.store, filters));
 
   const shaped = buildPeriodExpenseRevenueReport({
     allAccounts,

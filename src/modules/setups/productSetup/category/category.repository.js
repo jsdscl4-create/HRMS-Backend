@@ -56,7 +56,7 @@ export class CategoryRepository {
     return await Category.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
@@ -67,7 +67,7 @@ export class CategoryRepository {
         softDelete: true,
         updatedBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

@@ -48,7 +48,7 @@ export class AccountOpeningRepository {
         ...(data?.Status !== undefined ? { Status: data.Status } : {}),
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -59,7 +59,7 @@ export class AccountOpeningRepository {
         AccountsData: data?.AccountsData,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -70,7 +70,7 @@ export class AccountOpeningRepository {
         softDelete: true,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

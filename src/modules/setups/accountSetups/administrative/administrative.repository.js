@@ -122,7 +122,7 @@ export class AdministrativeRepository {
 
   async updateById(_id, data) {
     const doc = await Administrative.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
     }).lean();
     return normalizeAdministrativeAccounts(withAccountIdStrings(doc));
   }

@@ -33,7 +33,7 @@ export class StockAdjustmentRepository {
 
   async updateById(_id, data, session) {
     return await StockAdjustment.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -81,7 +81,7 @@ export class StockAdjustmentRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

@@ -73,7 +73,7 @@ export class MasterSkuRepository {
     return await MasterSku.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
@@ -84,7 +84,7 @@ export class MasterSkuRepository {
         softDelete: true,
         updatedBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

@@ -94,7 +94,7 @@ export class ChartOfAccountRepository {
         AccountName: data?.AccountName,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -148,7 +148,7 @@ export class ChartOfAccountRepository {
         isActive: Boolean(isActive),
         createdBy: userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

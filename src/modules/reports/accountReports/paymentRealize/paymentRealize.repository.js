@@ -97,7 +97,7 @@ export class PaymentRealizeRepository {
     );
   }
 
-  async findRawLines({ startDate, endDate, accountId, storeId }) {
+  async findRawLines({ startDate, endDate, accountId, storeId, storeIds }) {
     const match = {
       ReciptDate: { $gte: startDate, $lte: endDate },
     };
@@ -106,6 +106,12 @@ export class PaymentRealizeRepository {
     }
 
     const storeMatch = (() => {
+      const scoped = Array.isArray(storeIds) && storeIds.length ? storeIds : null;
+      if (scoped) {
+        const values = oidList(scoped.filter((id) => id !== "0"));
+        if (scoped.map(String).includes("0")) values.push("0");
+        return values.length ? { "ReciptData.store": { $in: values } } : { "ReciptData.store": { $in: [] } };
+      }
       if (storeId == null) return null;
       if (storeId === paymentRealizeHeadOfficeStoreId) {
         return { "ReciptData.store": "0" };
