@@ -53,7 +53,7 @@ const salesInvoiceBody = {
     .string({ message: "SalesFlowRef is required!" })
     .trim()
     .min(1, "SalesFlowRef is required!"),
-  OrderBooker: objectId("Order booker").optional(),
+  OrderBooker: objectId("Order booker"),
   PostStatus: z.union([z.boolean(), z.string().trim()]).optional(),
   SalesData: z
     .array(salesLineSchema, { message: "SalesData is required!" })
@@ -120,7 +120,7 @@ const postSalesInvoiceBody = {
 
 export const postSalesInvoiceSchema = z.object(postSalesInvoiceBody).strict();
 
-export const SALES_INVOICE_BULK_POST_MAX = 500;
+export const SALES_INVOICE_BULK_POST_MAX = 50;
 
 export const bulkPostSalesInvoiceSchema = z
   .object({

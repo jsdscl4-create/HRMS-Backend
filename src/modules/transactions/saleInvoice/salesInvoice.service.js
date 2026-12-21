@@ -56,13 +56,14 @@ const assertClientAndOrderBooker = async (data) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
   }
 
-  if (data.OrderBooker) {
-    const orderBooker = await salesInvoiceRepository.findOrderBookerById(
-      data.OrderBooker,
-    );
-    if (!orderBooker) {
-      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
-    }
+  if (!String(data.OrderBooker || "").trim()) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.orderBookerRequired);
+  }
+  const orderBooker = await salesInvoiceRepository.findOrderBookerById(
+    data.OrderBooker,
+  );
+  if (!orderBooker) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
   }
 };
 
@@ -710,7 +711,7 @@ const isAlreadyPostedError = (error) =>
 
 /**
  * Post each invoice in its own transaction. Failures (e.g. insufficient
- * stock) are skipped; successful posts are kept. FE sends ≤500 ids per call.
+ * stock) are skipped; successful posts are kept. FE sends ≤50 ids per call.
  * Skipped rows carry `alreadyPosted` so a retried chunk is not double-counted.
  */
 export const bulkPostSalesInvoiceService = async (data, userId) => {
