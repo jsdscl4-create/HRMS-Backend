@@ -28,6 +28,7 @@ import {
   validateChequeInvoiceAmounts,
 } from "../../../utils/customerChequeLifecycle.js";
 import { money } from "../../../utils/number.js";
+import { storeIdFromCustomerCheque } from "../../../utils/salesInvoiceVoucherStore.js";
 import { CustomerChequeRepository } from "./customerCheque.repository.js";
 
 const customerChequeRepository = new CustomerChequeRepository();
@@ -85,7 +86,13 @@ const normalizeDoc = async (data, userId, session) => {
           : target.invoice;
     const resolvedType =
       target.kind === "opening" ? "Opening" : type || (target.kind === "sales" ? "Current" : type);
-    const value = { invoice, type: resolvedType, target };
+    const store =
+      target.kind === "sales"
+        ? target.sales?.Store
+        : target.kind === "opening"
+          ? target.line?.Store
+          : row?.Store;
+    const value = { invoice, type: resolvedType, target, store };
     cache.set(cacheKey, value);
     return value;
   };
@@ -93,7 +100,10 @@ const normalizeDoc = async (data, userId, session) => {
   const table = [];
   for (const row of data.table || []) {
     const resolved = await resolve(row);
-    table.push(stampRow(row, resolved.invoice, resolved.type));
+    table.push({
+      ...stampRow(row, resolved.invoice, resolved.type),
+      ...(resolved.store ? { Store: resolved.store } : {}),
+    });
   }
 
   const invoiceArray = [];
@@ -120,7 +130,10 @@ const normalizeDoc = async (data, userId, session) => {
     const items = [];
     for (const item of group.items?.length ? group.items : table.filter((row) => String(row.chq) === String(group.chq))) {
       const resolved = await resolve(item);
-      items.push(stampRow(item, resolved.invoice, resolved.type));
+      items.push({
+        ...stampRow(item, resolved.invoice, resolved.type),
+        ...(resolved.store ? { Store: resolved.store } : {}),
+      });
     }
     grouped.push({
       ...group,
@@ -137,7 +150,10 @@ const normalizeDoc = async (data, userId, session) => {
     Code1: code,
     ChqDate: data.ChqDate,
     Customer: data.Customer,
-    Store: data.Store || table.find((row) => row.Store)?.Store,
+    Store:
+      data.Store ||
+      table.find((row) => row.Store)?.Store ||
+      (await storeIdFromCustomerCheque({ table, Store: data.Store }, session)),
     status: "false",
     invoiceArray,
     table,
@@ -249,6 +265,9 @@ const createClearBrVoucher = async ({
     session,
   );
   const VoucherNumber = getNextReceiptVoucherNumber("BR", date, lastNumber);
+  const store =
+    (await storeIdFromCustomerCheque({ ...doc, table: items }, session)) ||
+    doc.Store;
 
   return customerChequeRepository.createVoucher(
     {
@@ -267,8 +286,7 @@ const createClearBrVoucher = async ({
           Account: VoucherMainAccount,
           Debit: total,
           Credit: 0,
-          Client: doc.Customer,
-          store: doc.Store,
+          store,
           Narration: `Cheque clear ${chequeNos}`,
         },
         {
@@ -277,7 +295,7 @@ const createClearBrVoucher = async ({
           Debit: 0,
           Credit: total,
           Client: doc.Customer,
-          store: doc.Store,
+          store,
           Narration: `Cheque clear ${chequeNos}`,
           ClientRef2: chequeNos,
         },

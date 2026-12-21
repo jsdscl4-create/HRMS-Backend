@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Voucher from "../../../model/voucher.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { fillVoucherLinesWithSalesInvoiceStore } from "../../../utils/salesInvoiceVoucherStore.js";
 import { populateLean } from "../../../utils/safeRef.js";
 
 const accountSelect = "AccountCode AccountName Stage Type";
@@ -47,6 +48,7 @@ export class BankReceiptRepository {
 
   async findDetailedById(_id) {
     const doc = await Voucher.findOne({ _id, VoucherType: "BR" }).lean();
+    if (doc) await fillVoucherLinesWithSalesInvoiceStore(doc);
     return populateDetails(doc);
   }
 
@@ -57,6 +59,7 @@ export class BankReceiptRepository {
       VoucherNumber: number,
       VoucherType: "BR",
     }).lean();
+    if (doc) await fillVoucherLinesWithSalesInvoiceStore(doc);
     return populateDetails(doc);
   }
 

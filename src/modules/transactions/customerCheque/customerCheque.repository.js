@@ -11,6 +11,7 @@ import { money } from "../../../utils/number.js";
 import {
   CUSTOMER_CHEQUE_COLLECTIONS,
   CUSTOMER_CHEQUE_WRITE_COLLECTION,
+  attachSalesFlowRefToChequeDocs,
   customerMatchIds,
   findChequeDocById,
   maxCustomerChequeCode,
@@ -126,7 +127,9 @@ export class CustomerChequeRepository {
   async findDetailedById(id) {
     const found = await findChequeDocById(id);
     if (!found) return null;
-    const [doc] = await attachParty([found.raw]);
+    const [doc] = await attachSalesFlowRefToChequeDocs(
+      await attachParty([found.raw]),
+    );
     return doc;
   }
 
@@ -137,7 +140,7 @@ export class CustomerChequeRepository {
       const found = await findChequeDocById(id);
       if (found) docs.push(found.raw);
     }
-    return attachParty(docs);
+    return attachSalesFlowRefToChequeDocs(await attachParty(docs));
   }
 
   async findAll() {
@@ -151,7 +154,7 @@ export class CustomerChequeRepository {
       docs.push(...rows);
     }
     docs.sort((a, b) => String(b.ChqDate || "").localeCompare(String(a.ChqDate || "")));
-    return attachParty(docs);
+    return attachSalesFlowRefToChequeDocs(await attachParty(docs));
   }
 
   async findLastCode1() {

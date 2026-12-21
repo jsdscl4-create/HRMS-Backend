@@ -13,6 +13,7 @@ import Voucher from "../../../model/voucher.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { Vendor } from "../../setups/productSetup/vendor/vendor.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { fillVoucherLinesWithSalesInvoiceStore } from "../../../utils/salesInvoiceVoucherStore.js";
 import { PurchaseInvoice } from "./purchaseInvoice.model.js";
 
 const withDetails = (query) =>
@@ -118,15 +119,18 @@ export class PurchaseInvoiceRepository {
   }
 
   async findVoucherByNumber(VoucherNumber) {
-    return await Voucher.findOne({ VoucherNumber })
-      .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
-      .populate({
+    const doc = await Voucher.findOne({ VoucherNumber }).lean();
+    if (!doc) return null;
+    await fillVoucherLinesWithSalesInvoiceStore(doc);
+    return await Voucher.populate(doc, [
+      { path: "VoucharData.Account", select: "AccountCode AccountName Stage Type" },
+      {
         path: "VoucharData.store",
         select: "code StoreName Location",
         populate: { path: "Location", select: "code LocationName" },
-      })
-      .populate("createdBy", "firstname lastname username")
-      .lean();
+      },
+      { path: "createdBy", select: "firstname lastname username" },
+    ]);
   }
 
   async findProductsByIds(ids) {

@@ -5,6 +5,10 @@ import { money } from "../../../../utils/number.js";
 import { idOf } from "../../../../utils/objectId.js";
 import { ClientLedgerRepository } from "./clientLedger.repository.js";
 import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
+import {
+  isAdvanceOrUnrealized,
+  rawInvoiceKeyOf,
+} from "../../../../utils/customerChequeLifecycle.js";
 
 const repo = new ClientLedgerRepository();
 
@@ -124,6 +128,9 @@ const foldVoucherLines = (map, vouchers, clientFilter, { asEntries, scopeFilters
           accountName: "",
           store: line.store || null,
           clientRef2: cleanJoinedText(line.ClientRef2),
+          voucherRef: cleanText(voucher.Ref),
+          voucherKind: cleanText(voucher.Type),
+          voucherRemarks: cleanText(voucher.Remarks),
           debit,
           credit,
         });
@@ -236,19 +243,99 @@ const attachAccountNames = async (ledgers) => {
   }
 };
 
+const isChequeClearEntry = (entry) => {
+  const kind = cleanText(entry?.voucherKind).toLowerCase();
+  const remarks = cleanText(entry?.voucherRemarks).toLowerCase();
+  return kind === "cheque" || remarks.includes("customer cheque clear");
+};
+
+const salesInvoiceNumberFromVoucher = (entry) => {
+  const number = cleanText(entry?.voucherNumber);
+  if (cleanText(entry?.voucherType).toUpperCase() !== "SL") return "";
+  return number.replace(/^SL/i, "");
+};
+
+const chequeInvoiceKeys = (cheque) => {
+  const table = Array.isArray(cheque?.table) ? cheque.table : [];
+  const grouped = Array.isArray(cheque?.grouped) ? cheque.grouped : [];
+  const rows = table.length
+    ? table
+    : grouped.flatMap((group) =>
+        Array.isArray(group?.items) ? group.items : [],
+      );
+  return [
+    ...new Set(
+      rows
+        .map((row) => rawInvoiceKeyOf(row))
+        .filter((key) => key && !isAdvanceOrUnrealized(key)),
+    ),
+  ];
+};
+
+const mergeBillParts = (...values) => {
+  const seen = new Set();
+  const parts = [];
+  for (const value of values) {
+    for (const part of String(value ?? "").split(",")) {
+      const text = cleanText(part);
+      if (!text || seen.has(text)) continue;
+      seen.add(text);
+      parts.push(text);
+    }
+  }
+  return parts.join(", ");
+};
+
+const indexSalesInvoices = (docs = []) => {
+  const map = new Map();
+  for (const doc of docs) {
+    const info = {
+      date: cleanText(doc.SalesInvoiceDate),
+      salesFlow: cleanText(doc.SalesFlowRef),
+      invoice: cleanText(doc.SalesInvoice),
+    };
+    if (info.invoice) map.set(info.invoice, info);
+    if (info.salesFlow) map.set(info.salesFlow, info);
+  }
+  return map;
+};
+
+const salesFlowOf = (key, salesMap) => {
+  const text = cleanText(key);
+  if (!text) return "";
+  return salesMap.get(text)?.salesFlow || "";
+};
+
 /** Enrich CHO/BILL no + date like old ClientLedgerPopup (sales / DistSales). */
 const attachChqBillDetails = async (ledgers) => {
   const distRefs = [];
   const salesRefs = [];
+  const chequeCodes = [];
 
   for (const ledger of ledgers) {
     const isDist = ledger.client?.kind === "distributor";
     for (const entry of ledger.entries || []) {
       const ref = cleanText(entry.ref);
-      if (!ref) continue;
-      if (isDist) distRefs.push(ref);
-      else salesRefs.push(ref);
+      if (isDist) {
+        if (ref) distRefs.push(ref);
+        continue;
+      }
+      if (ref) salesRefs.push(ref);
+      if (entry.clientRef2) salesRefs.push(entry.clientRef2);
+      const slNumber = salesInvoiceNumberFromVoucher(entry);
+      if (slNumber) salesRefs.push(slNumber);
+      if (isChequeClearEntry(entry) && entry.voucherRef) {
+        chequeCodes.push(entry.voucherRef);
+      }
     }
+  }
+
+  const cheques = await repo.findCustomerChequesByCodes(chequeCodes);
+  const chequeMap = new Map();
+  for (const cheque of cheques) {
+    const code = cleanText(cheque.Code1 || cheque.code);
+    if (code && !chequeMap.has(code)) chequeMap.set(code, cheque);
+    salesRefs.push(...chequeInvoiceKeys(cheque));
   }
 
   const [distInvoices, salesInvoices] = await Promise.all([
@@ -262,15 +349,7 @@ const attachChqBillDetails = async (ledgers) => {
       cleanText(doc.InvoiceDate),
     ]),
   );
-  const salesMap = new Map(
-    salesInvoices.map((doc) => [
-      String(doc.SalesInvoice),
-      {
-        date: cleanText(doc.SalesInvoiceDate),
-        salesFlow: cleanText(doc.SalesFlowRef),
-      },
-    ]),
-  );
+  const salesMap = indexSalesInvoices(salesInvoices);
 
   for (const ledger of ledgers) {
     const isDist = ledger.client?.kind === "distributor";
@@ -284,15 +363,34 @@ const attachChqBillDetails = async (ledgers) => {
         };
       }
 
-      const inv = salesMap.get(ref);
+      const invoiceKeys = [
+        ref,
+        salesFlowFromClientRef2(entry.clientRef2),
+        salesInvoiceNumberFromVoucher(entry),
+      ];
+      if (isChequeClearEntry(entry)) {
+        invoiceKeys.push(
+          ...chequeInvoiceKeys(chequeMap.get(cleanText(entry.voucherRef))),
+        );
+      }
+
+      const salesFlows = invoiceKeys
+        .map((key) => salesFlowOf(key, salesMap))
+        .filter(Boolean);
+      const inv =
+        salesMap.get(ref) ||
+        salesMap.get(salesInvoiceNumberFromVoucher(entry)) ||
+        invoiceKeys.map((key) => salesMap.get(cleanText(key))).find(Boolean);
       const fromClientRef2 = salesFlowFromClientRef2(entry.clientRef2);
       return {
         ...entry,
-        chqBillNo:
+        chqBillNo: mergeBillParts(
           cleanText(entry.chqBillNo) ||
-          inv?.salesFlow ||
-          fromClientRef2 ||
-          ref,
+            inv?.salesFlow ||
+            fromClientRef2 ||
+            ref,
+          ...salesFlows,
+        ),
         chqBillDate: inv?.date || entry.chqBillDate || null,
       };
     });

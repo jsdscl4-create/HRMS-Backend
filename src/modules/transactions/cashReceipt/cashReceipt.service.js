@@ -13,6 +13,7 @@ import {
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
 import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
+import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
 import { CashReceiptRepository } from "./cashReceipt.repository.js";
 
 const cashReceiptRepository = new CashReceiptRepository();
@@ -97,6 +98,7 @@ export const createCashReceiptService = async (data, userId) => {
   try {
     let created;
     await session.withTransaction(async () => {
+      await stampSalesInvoiceStoreOnLines(VoucharData, session);
       const prefix = getReceiptMonthPrefix("CR", data.VoucherDate);
       const lastNumber =
         await cashReceiptRepository.findLastCrNumberForMonth(prefix, session);
@@ -192,8 +194,11 @@ export const updateCashReceiptService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-        VoucharData: await applyTransporterControlAccounts(
-          payload.VoucharData ?? doc.VoucharData,
+        VoucharData: await stampSalesInvoiceStoreOnLines(
+          await applyTransporterControlAccounts(
+            payload.VoucharData ?? doc.VoucharData,
+          ),
+          session,
         ),
       };
       const { TotalDebit, TotalCredit } = assertCrBalance(next);

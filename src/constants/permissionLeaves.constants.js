@@ -1115,6 +1115,10 @@ export const permissionLeaves = [
     "label": "Edit Payment Receipt"
   },
   {
+    "id": "PaymentReciptDelete",
+    "label": "Delete Payment Receipt"
+  },
+  {
     "id": "RealizePayment",
     "label": "Realize Payment"
   },

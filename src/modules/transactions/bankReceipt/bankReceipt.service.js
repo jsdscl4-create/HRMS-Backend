@@ -4,6 +4,7 @@ import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
 import { applyPartyControlAccounts } from "../../../utils/applyPartyControlAccounts.js";
+import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -70,6 +71,7 @@ export const createBankReceiptService = async (data, userId) => {
   try {
     let created;
     await session.withTransaction(async () => {
+      await stampSalesInvoiceStoreOnLines(VoucharData, session);
       const prefix = getReceiptMonthPrefix("BR", data.VoucherDate);
       const lastNumber =
         await bankReceiptRepository.findLastBrNumberForMonth(prefix, session);
@@ -138,8 +140,8 @@ export const updateBankReceiptService = async (data, userId) => {
   const next = {
     VoucherMainAccount:
       payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-    VoucharData: await applyPartyControlAccounts(
-      payload.VoucharData ?? doc.VoucharData,
+    VoucharData: await stampSalesInvoiceStoreOnLines(
+      await applyPartyControlAccounts(payload.VoucharData ?? doc.VoucharData),
     ),
   };
   const { TotalDebit, TotalCredit } = assertBrBalance(next);

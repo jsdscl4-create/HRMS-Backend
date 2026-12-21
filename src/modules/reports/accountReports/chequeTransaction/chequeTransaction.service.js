@@ -184,6 +184,7 @@ const mergeRows = (rows) => {
     if (!current.mainBank || current.mainBank === "N/A") {
       current.mainBank = row.mainBank;
     }
+    if (!current.status && row.status) current.status = row.status;
     if (!current.orderBooker && row.orderBooker) {
       current.orderBooker = row.orderBooker;
     }

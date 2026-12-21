@@ -492,6 +492,8 @@ export const labels = {
   salesInvoiceNotFound: "Sales invoice not found",
   salesInvoiceAlreadyPosted: "Sales invoice is already posted",
   salesInvoiceNotPosted: "Sales invoice is not posted",
+  salesInvoiceCannotUnpostPartialPayment:
+    "Sales invoice can be unposted only when total amount equals remaining amount",
   salesInvoiceCannotUpdatePosted: "Posted sales invoice cannot be updated",
   salesInvoiceCannotDeletePosted: "Posted sales invoice cannot be deleted",
   salesInvoiceDeletedSuccessfully: "Sales invoice deleted successfully",
@@ -718,6 +720,14 @@ export const labels = {
   paymentReceivedNotPosted: "Payment received is not posted",
   paymentReceivedUnpostedSuccessfully:
     "Payment received unposted successfully",
+  paymentReceivedDeletedSuccessfully: "Payment received deleted successfully",
+  paymentReceivedCannotDeletePosted:
+    "Posted payment receipt cannot be deleted",
+  paymentReceivedUpdatedSuccessfully: "Payment received updated successfully",
+  paymentReceivedCannotEditPosted:
+    "Posted payment receipt cannot be edited",
+  paymentReceivedCannotEditRejected:
+    "Rejected payment receipt cannot be edited",
 
   adjustVoucherSuccessfully: "Voucher adjusted successfully",
   adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",

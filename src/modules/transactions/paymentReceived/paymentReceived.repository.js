@@ -29,6 +29,10 @@ export class PaymentReceivedRepository {
       .lean();
   }
 
+  async deleteById(_id, session) {
+    return await PaymentReceived.findByIdAndDelete(_id).session(session ?? null);
+  }
+
   async updateById(_id, data, session) {
     return await PaymentReceived.findByIdAndUpdate(_id, data, {
       returnDocument: 'after',
@@ -36,8 +40,17 @@ export class PaymentReceivedRepository {
     });
   }
 
-  async findLastReciptNumber(prefix, session) {
+  /** Last numeric receipt number only. PRC… values are voucher numbers. */
+  async findLastReciptNumber(session) {
     return findMaxNumericCode(PaymentReceived, "ReciptNumber", {
+      filter: { ReciptNumber: mongoose.trusted({ $regex: "^[0-9]+$" }) },
+      session,
+    });
+  }
+
+  async findLastPrcNumberForMonth(prefix, session) {
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "PRC" },
       prefix,
       session,
     });
@@ -69,7 +82,7 @@ export class PaymentReceivedRepository {
     ).lean();
   }
 
-  listFilter(forDis, search) {
+  listFilter(forDis, search, openOnly = false) {
     const filter = {};
     const value = String(forDis || "").trim().toLowerCase();
     if (value === "yes") filter.forDis = "Yes";
@@ -82,28 +95,51 @@ export class PaymentReceivedRepository {
         $options: "i",
       });
     }
+    if (openOnly) {
+      filter.$nor = [
+        { status: true },
+        { status: 1 },
+        {
+          status: {
+            $in: [
+              "Accepted",
+              "accepted",
+              "true",
+              "True",
+              "1",
+              "post",
+              "Post",
+              "POST",
+            ],
+          },
+        },
+      ];
+    }
     return filter;
   }
 
   /** Lightweight list (keep ReciptData for debit/credit totals). */
-  listQuery(forDis, search) {
+  listQuery(forDis, search, openOnly = false) {
     return withDetails(
-      PaymentReceived.find(this.listFilter(forDis, search)).sort({
+      PaymentReceived.find(this.listFilter(forDis, search, openOnly)).sort({
         createdAt: -1,
       }),
     );
   }
 
   /** Offset page; page is 1-based. Optional forDis: Yes|No and search. */
-  async findPage({ page = 1, limit = 25, forDis, search } = {}) {
+  async findPage({ page = 1, limit = 25, forDis, search, openOnly } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
-    const filter = this.listFilter(forDis, search);
+    const filter = this.listFilter(forDis, search, Boolean(openOnly));
 
     const [total, data] = await Promise.all([
       PaymentReceived.countDocuments(filter),
-      this.listQuery(forDis, search).skip(skip).limit(safeLimit).lean(),
+      this.listQuery(forDis, search, Boolean(openOnly))
+        .skip(skip)
+        .limit(safeLimit)
+        .lean(),
     ]);
 
     return {

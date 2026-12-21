@@ -575,6 +575,28 @@ const postOneSalesInvoice = async ({
   return invoice._id;
 };
 
+const remainingAmountOf = (invoice) => {
+  if (invoice?.RemainingAmount != null && invoice.RemainingAmount !== "") {
+    return roundInvoiceNet(invoice.RemainingAmount);
+  }
+  return Math.max(
+    roundInvoiceNet(invoice?.TotalAmount) -
+      roundInvoiceNet(invoice?.RecivedAmount),
+    0,
+  );
+};
+
+const assertSalesInvoiceFullyOpenForUnpost = (invoice) => {
+  const totalAmount = roundInvoiceNet(invoice?.TotalAmount);
+  const remainingAmount = remainingAmountOf(invoice);
+  if (remainingAmount !== totalAmount) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceCannotUnpostPartialPayment,
+    );
+  }
+};
+
 const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
   const invoice = await salesInvoiceRepository.findById(
     salesInvoiceId,
@@ -586,6 +608,7 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
   if (!isRcPosted(invoice.PostStatus)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceNotPosted);
   }
+  assertSalesInvoiceFullyOpenForUnpost(invoice);
   if (!(await salesInvoiceRepository.claimForUnpost(invoice._id, session))) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceNotPosted);
   }

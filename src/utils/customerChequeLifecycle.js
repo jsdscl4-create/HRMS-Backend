@@ -172,8 +172,109 @@ export const flattenUnusedChequeLines = (docs = []) => {
   return lines;
 };
 
+const chequeInvoiceKeysOf = (docs = []) => {
+  const keys = [];
+  const collect = (row) => {
+    const key = text(row?.Invoice || row?.invoice);
+    if (key) keys.push(key);
+  };
+  for (const doc of docs) {
+    (doc?.table || []).forEach(collect);
+    for (const group of doc?.grouped || []) {
+      const items = Array.isArray(group?.items)
+        ? group.items
+        : group?.items
+          ? [group.items]
+          : [];
+      items.forEach(collect);
+    }
+  }
+  return keys;
+};
+
+/** SalesFlowRef for display. Stored Invoice stays the SalesInvoice number. */
+export const salesFlowRefMapForInvoices = async (invoices = []) => {
+  const keys = [
+    ...new Set(
+      invoices
+        .map(text)
+        .filter((key) => key && !isAdvanceOrUnrealized(key)),
+    ),
+  ];
+  const map = new Map();
+  if (!keys.length) return map;
+
+  const rows = await SalesInvoice.find({
+    $or: [{ SalesInvoice: { $in: keys } }, { SalesFlowRef: { $in: keys } }],
+  })
+    .select("SalesInvoice SalesFlowRef")
+    .lean();
+
+  for (const row of rows) {
+    const number = text(row.SalesInvoice);
+    const ref = text(row.SalesFlowRef) || number;
+    if (!ref) continue;
+    if (number) map.set(number, ref);
+    if (text(row.SalesFlowRef)) map.set(text(row.SalesFlowRef), ref);
+  }
+  return map;
+};
+
+const stampSalesFlowRef = (row, map) => {
+  if (!row || typeof row !== "object") return row;
+  const invoice = text(row.Invoice || row.invoice);
+  if (!invoice) return row;
+  return {
+    ...row,
+    SalesFlowRef: map.get(invoice) || invoice,
+  };
+};
+
+export const attachSalesFlowRefToChequeDocs = async (docs = []) => {
+  const list = Array.isArray(docs) ? docs : [];
+  if (!list.length) return list;
+  const map = await salesFlowRefMapForInvoices(chequeInvoiceKeysOf(list));
+  return list.map((doc) => ({
+    ...doc,
+    table: Array.isArray(doc.table)
+      ? doc.table.map((row) => stampSalesFlowRef(row, map))
+      : doc.table,
+    grouped: Array.isArray(doc.grouped)
+      ? doc.grouped.map((group) => ({
+          ...group,
+          items: Array.isArray(group.items)
+            ? group.items.map((row) => stampSalesFlowRef(row, map))
+            : group.items
+              ? stampSalesFlowRef(group.items, map)
+              : group.items,
+        }))
+      : doc.grouped,
+  }));
+};
+
+export const attachSalesFlowRefToChequeLines = async (lines = []) => {
+  const list = Array.isArray(lines) ? lines : [];
+  if (!list.length) return list;
+  const map = await salesFlowRefMapForInvoices(
+    list.map((row) => row?.Invoice || row?.invoice),
+  );
+  return list.map((row) => stampSalesFlowRef(row, map));
+};
+
 export const unusedChequeLines = async () =>
-  flattenUnusedChequeLines(await loadCustomerChequeDocs({ grouped: 1, table: 1, Customer: 1, code: 1, Code1: 1, ChqDate: 1, status: 1 }));
+  attachSalesFlowRefToChequeLines(
+    flattenUnusedChequeLines(
+      await loadCustomerChequeDocs({
+        grouped: 1,
+        table: 1,
+        Customer: 1,
+        code: 1,
+        Code1: 1,
+        ChqDate: 1,
+        status: 1,
+      }),
+    ),
+  );
 
 export const unusedChequeAmountByInvoice = (lines = []) => {
   const map = {};

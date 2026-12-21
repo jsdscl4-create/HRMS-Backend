@@ -876,6 +876,16 @@ export const apiPermissionMap = [
     ["POST"],
   ),
   entry(
+    "/api/payment-received/update",
+    ["Edit Payment Receipt", "Payment Recipt Edit"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/payment-received/delete",
+    ["Delete Payment Receipt"],
+    ["PATCH"],
+  ),
+  entry(
     "/api/payment-received/unpost-voucher",
     withRealize(
       "Add Payment Receipt",
