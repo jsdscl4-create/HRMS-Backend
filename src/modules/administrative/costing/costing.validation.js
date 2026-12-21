@@ -70,6 +70,30 @@ export const costingRecalculateBodySchema = z
     Distributor: value.Distributor,
   }));
 
+export const costingVerifyQuerySchema = z
+  .object({
+    startDate: day,
+    endDate: day,
+    Store: storeId,
+    store: storeId,
+    Distributor: boolish,
+  })
+  .superRefine((value, ctx) => {
+    if (value.startDate > value.endDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "endDate must be on or after startDate",
+        path: ["endDate"],
+      });
+    }
+  })
+  .transform((value) => ({
+    startDate: value.startDate,
+    endDate: value.endDate,
+    Store: value.Store || value.store,
+    Distributor: value.Distributor,
+  }));
+
 export const costingRecalculateWithRatesBodySchema = z
   .object({
     startDate: day,

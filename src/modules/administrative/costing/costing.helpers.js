@@ -1,10 +1,27 @@
 import mongoose from "mongoose";
+import { addDays } from "../../../utils/date.js";
 
 export const buildRateKey = (product, store) =>
   `${String(product)}_${String(store)}`;
 
 export const isDistributorFlag = (Distributor) =>
   Distributor === true || Distributor === "true";
+
+export const asDay = (value) => String(value || "").trim().slice(0, 10);
+
+/** Inclusive YYYY-MM-DD range: >= start, < day after end. */
+export const dayRange = (field, startDate, endDate) => ({
+  [field]: {
+    $gte: asDay(startDate),
+    $lt: addDays(asDay(endDate), 1),
+  },
+});
+
+export const resolveProductId = (product, nameToId = {}) => {
+  const raw = String(product ?? "").trim();
+  if (!raw) return "";
+  return nameToId[raw] || raw;
+};
 
 /**
  * Opening per-box rate (Option A):
@@ -25,37 +42,87 @@ export const openingLineGrossValue = (item, tpMap = {}) => {
   return qty * openingPerBoxRate(item, tpMap);
 };
 
-export const buildOpeningMap = (inventoryData, reqStore, tpMap = {}) => {
+/**
+ * Opening map keyed by productId_store.
+ * nameToId maps ProductName → id before keying. Store filter is optional
+ * and only used when a caller wants opening rows for one store.
+ */
+export const buildOpeningMap = (
+  inventoryData,
+  reqStore,
+  tpMap = {},
+  nameToId = {},
+) => {
   const openingMap = {};
   for (const item of inventoryData || []) {
     if (reqStore && String(item.Store) !== String(reqStore)) continue;
-    const key = buildRateKey(item.product, item.Store);
-    const existing = openingMap[key] || { openingQty: 0, openingValue: 0 };
+    const product = resolveProductId(item.product, nameToId);
+    if (!product) continue;
+    const key = buildRateKey(product, item.Store);
+    const existing = openingMap[key] || {
+      product,
+      Store: item.Store,
+      openingQty: 0,
+      openingValue: 0,
+    };
     existing.openingQty +=
       Number(item?.opneingQty ?? item?.openingQty) || 0;
-    existing.openingValue += openingLineGrossValue(item, tpMap);
+    existing.openingValue += openingLineGrossValue(
+      { ...item, product },
+      tpMap,
+    );
     openingMap[key] = existing;
   }
   return openingMap;
 };
 
-/** Exact product_store first, else any same-product key with ratePerBox > 0. */
+const productRows = (rateMap, productId) => {
+  const rows = [];
+  for (const val of Object.values(rateMap || {})) {
+    if (!val || typeof val !== "object") continue;
+    if (String(val.product ?? "") === productId) rows.push(val);
+  }
+  return rows;
+};
+
+/** Product+store rate, else that product's all-store weighted average. */
 export const getRateInfo = (rateMap, product, store) => {
   if (!product) return null;
   const productId = String(product);
-  const direct = rateMap[buildRateKey(productId, store)];
+  const direct = rateMap?.[buildRateKey(productId, store)];
   if (direct && Number(direct.ratePerBox) > 0) return direct;
 
-  const prefix = `${productId}_`;
-  for (const [key, val] of Object.entries(rateMap || {})) {
-    if (
-      (key === productId || key.startsWith(prefix)) &&
-      Number(val?.ratePerBox) > 0
-    ) {
-      return val;
-    }
+  const rows = productRows(rateMap, productId);
+  let qty = 0;
+  let value = 0;
+  let openingQty = 0;
+  let openingValue = 0;
+  let purchaseQty = 0;
+  let purchaseValue = 0;
+  for (const row of rows) {
+    qty += Number(row.combinedQty) || 0;
+    value += Number(row.combinedValue) || 0;
+    openingQty += Number(row.openingQty) || 0;
+    openingValue += Number(row.openingValue) || 0;
+    purchaseQty += Number(row.purchaseQty) || 0;
+    purchaseValue += Number(row.purchaseValue) || 0;
   }
-  return null;
+  if (!(qty > 0) || !(value > 0)) return null;
+  const ratePerBox = value / qty;
+  if (!(ratePerBox > 0)) return null;
+  return {
+    product: productId,
+    Store: store,
+    ratePerBox: Number(Number(ratePerBox).toFixed(4)),
+    openingQty,
+    openingValue,
+    purchaseQty,
+    purchaseValue,
+    combinedQty: qty,
+    combinedValue: value,
+    invoiceCount: 0,
+    usedAllStoreAverage: true,
+  };
 };
 
 export const lineCostFromRate = (ratePerBox, boxes, discountPercentage) => {
@@ -75,27 +142,87 @@ export const buildVoucherLine = (
   store,
   discountMap,
   nameToId = {},
+  tpMap = {},
 ) => {
   const raw = String(product || "");
   const productKey = nameToId[raw] || raw;
   const discountPercentage =
     Number(discountMap[productKey] ?? discountMap[raw]) || 0;
-  const rateInfo =
+  const avgInfo =
     getRateInfo(rateMap, productKey, store) ||
     getRateInfo(rateMap, raw, store);
+  const tpRate = Number(tpMap[productKey] ?? tpMap[raw]) || 0;
+  const rateInfo =
+    avgInfo && Number(avgInfo.ratePerBox) > 0
+      ? avgInfo
+      : tpRate > 0
+        ? {
+            ratePerBox: tpRate,
+            openingQty: 0,
+            openingValue: 0,
+            purchaseQty: 0,
+            purchaseValue: 0,
+          }
+        : null;
+  const qty = Number(boxes) || 0;
   if (!rateInfo || !(Number(rateInfo.ratePerBox) > 0)) {
-    return { product, boxes, rate: 0, discountPercentage, cost: 0 };
+    return {
+      product: productKey || raw,
+      boxes: qty,
+      rate: 0,
+      discountPercentage,
+      cost: 0,
+      missingRate: qty > 0,
+      openingQty: 0,
+      openingValue: 0,
+      purchaseQty: 0,
+      purchaseValue: 0,
+    };
   }
   const { cost, netRate } = lineCostFromRate(
     rateInfo.ratePerBox,
-    boxes,
+    qty,
     discountPercentage,
   );
-  return { product, boxes, rate: netRate, discountPercentage, cost };
+  return {
+    product: productKey || raw,
+    boxes: qty,
+    rate: netRate,
+    discountPercentage,
+    cost,
+    missingRate: false,
+    openingQty: Number(rateInfo.openingQty) || 0,
+    openingValue: Number(rateInfo.openingValue) || 0,
+    purchaseQty: Number(rateInfo.purchaseQty) || 0,
+    purchaseValue: Number(rateInfo.purchaseValue) || 0,
+  };
+};
+
+/** DC boxes: DeliveredBox ?? totalBox ?? box. 0 is a real delivered qty. */
+export const dcLineBoxes = (item) => {
+  const raw = item?.DeliveredBox ?? item?.totalBox ?? item?.box ?? 0;
+  return Number(raw) || 0;
+};
+
+export const salesLineBoxes = (item) =>
+  Number(item?.totalBox) || Number(item?.box) || 0;
+
+/**
+ * Classify a sales return as distributor vs normal.
+ * Identifying fields: isDistributor, then ClientModel, then Client in distrbutors.
+ */
+export const isDistributorReturnDoc = (doc, distributorIds = new Set()) => {
+  if (doc?.isDistributor === true || doc?.isDistributor === "true") return true;
+  if (doc?.isDistributor === false || doc?.isDistributor === "false") {
+    return false;
+  }
+  const model = String(doc?.ClientModel || "").trim();
+  if (model === "Distrbutor") return true;
+  if (model === "customers") return false;
+  return distributorIds.has(String(doc?.Client ?? ""));
 };
 
 export const replaceVouchers = async (Voucher, voucherNumbers, doc) => {
-  // sanitizeFilter strips bare $in — must trust (same as other voucher modules)
   const deleted = await Voucher.deleteMany({
     VoucherNumber: mongoose.trusted({ $in: voucherNumbers }),
   });
@@ -103,7 +230,47 @@ export const replaceVouchers = async (Voucher, voucherNumbers, doc) => {
   return { deletedCount: deleted?.deletedCount || 0, created };
 };
 
+/**
+ * All deletes + ordered insertMany in one session.withTransaction.
+ * Errors throw so the transaction aborts and old vouchers remain.
+ */
+export const applyVoucherWrites = async (
+  Voucher,
+  { deleteNumbers = [], docs = [] } = {},
+  chunkSize = 400,
+) => {
+  const uniqueDeletes = [
+    ...new Set((deleteNumbers || []).filter(Boolean).map(String)),
+  ];
+  const insertDocs = Array.isArray(docs) ? docs : [];
+  const session = await mongoose.startSession();
+  let insertedCount = 0;
+  try {
+    await session.withTransaction(async () => {
+      insertedCount = 0;
+      for (let i = 0; i < uniqueDeletes.length; i += chunkSize) {
+        const chunk = uniqueDeletes.slice(i, i + chunkSize);
+        await Voucher.deleteMany(
+          { VoucherNumber: mongoose.trusted({ $in: chunk }) },
+          { session },
+        );
+      }
+      for (let i = 0; i < insertDocs.length; i += chunkSize) {
+        const chunk = insertDocs.slice(i, i + chunkSize);
+        const inserted = await Voucher.insertMany(chunk, {
+          session,
+          ordered: true,
+        });
+        insertedCount += inserted.length;
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+  return { insertedCount };
+};
 
+/** @deprecated Use applyVoucherWrites — kept so older imports still resolve. */
 export const bulkReplaceVouchers = async (Voucher, items, chunkSize = 400) => {
   const deleteNumbers = [];
   const docs = [];
@@ -113,29 +280,7 @@ export const bulkReplaceVouchers = async (Voucher, items, chunkSize = 400) => {
     }
     if (item.doc) docs.push(item.doc);
   }
-  const uniqueDeletes = [...new Set(deleteNumbers)];
-  let deletedCount = 0;
-  for (let i = 0; i < uniqueDeletes.length; i += chunkSize) {
-    const chunk = uniqueDeletes.slice(i, i + chunkSize);
-    const deleted = await Voucher.deleteMany({
-      VoucherNumber: mongoose.trusted({ $in: chunk }),
-    });
-    deletedCount += deleted?.deletedCount || 0;
-  }
-  let insertedCount = 0;
-  for (let i = 0; i < docs.length; i += chunkSize) {
-    const chunk = docs.slice(i, i + chunkSize);
-    try {
-      const inserted = await Voucher.insertMany(chunk, { ordered: false });
-      insertedCount += inserted?.length || chunk.length;
-    } catch (err) {
-      // ordered:false still throws AggregateError but inserts valid docs
-      const n = err?.insertedDocs?.length ?? err?.results?.length;
-      if (Number.isFinite(n)) insertedCount += n;
-      else throw err;
-    }
-  }
-  return { deletedCount, insertedCount };
+  return applyVoucherWrites(Voucher, { deleteNumbers, docs }, chunkSize);
 };
 
 export const buildProductMaps = async (Sku) => {
@@ -152,6 +297,7 @@ export const buildProductMaps = async (Sku) => {
   const nameToId = {};
   /** productId → TP for opening value (TPPurchase → OpeningRate). */
   const tpMap = {};
+  const productNameMap = {};
   for (const product of products) {
     const id = String(product._id);
     const disc = Number(product.PurchaseDiscountPer) || 0;
@@ -159,6 +305,7 @@ export const buildProductMaps = async (Sku) => {
       Number(product.TPPurchase) || Number(product.OpeningRate) || 0;
     discountMap[id] = disc;
     tpMap[id] = tp;
+    productNameMap[id] = product.ProductName || id;
     if (product.ProductName) {
       const name = String(product.ProductName);
       discountMap[name] = disc;
@@ -166,19 +313,25 @@ export const buildProductMaps = async (Sku) => {
       nameToId[name] = id;
     }
   }
-  return { discountMap, nameToId, tpMap };
+  return { discountMap, nameToId, tpMap, productNameMap };
 };
 
 /**
  * Merge opening + purchase rows into rateMap.
  * purchaseRows: { product, Store, totalGrossAmount, totalBox, invoiceCount? }
  */
-export const mergeOpeningAndPurchases = (openingMap, purchaseRows = []) => {
+export const mergeOpeningAndPurchases = (
+  openingMap,
+  purchaseRows = [],
+  nameToId = {},
+) => {
   const mergedMap = {};
   for (const item of purchaseRows) {
-    const key = buildRateKey(item.product, item.Store);
+    const product = resolveProductId(item.product, nameToId);
+    if (!product) continue;
+    const key = buildRateKey(product, item.Store);
     const existing = mergedMap[key] || {
-      product: item.product,
+      product,
       Store: item.Store,
       totalGrossAmount: 0,
       totalBox: 0,
@@ -213,7 +366,8 @@ export const mergeOpeningAndPurchases = (openingMap, purchaseRows = []) => {
   for (const [key, opening] of Object.entries(openingMap || {})) {
     if (rateMap[key]) continue;
     if (!(opening.openingQty > 0)) continue;
-    const [product, Store] = key.split("_");
+    const product = opening.product || key.split("_")[0];
+    const Store = opening.Store ?? key.slice(String(product).length + 1);
     const ratePerBox =
       opening.openingQty > 0 ? opening.openingValue / opening.openingQty : 0;
     rateMap[key] = {
@@ -240,6 +394,8 @@ export const rateMapFromAvgRateData = (rateData = []) => {
     const key = buildRateKey(item.product, item.Store);
     const ratePerBox = Number(item.avgRate ?? item.ratePerBox) || 0;
     rateMap[key] = {
+      product: item.product,
+      Store: item.Store,
       ratePerBox,
       openingQty: Number(item.openingQty) || 0,
       openingValue: Number(item.openingValue) || 0,

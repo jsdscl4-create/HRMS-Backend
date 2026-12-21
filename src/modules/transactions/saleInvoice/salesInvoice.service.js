@@ -94,10 +94,13 @@ const loadSalesCostRateMap = async (invoiceDate, rateCache) => {
   const endDate = asDay(invoiceDate);
   if (rateCache?.has(endDate)) return rateCache.get(endDate);
 
-  let rateMap = {};
+  let rates = { rateMap: {}, tpMap: {} };
   try {
     const built = await buildServerRateMap({ endDate });
-    rateMap = built?.rateMap || {};
+    rates = {
+      rateMap: built?.rateMap || {},
+      tpMap: built?.tpMap || {},
+    };
   } catch (error) {
     const missingOpening =
       error instanceof AppError &&
@@ -105,8 +108,8 @@ const loadSalesCostRateMap = async (invoiceDate, rateCache) => {
     if (!missingOpening) throw error;
   }
 
-  rateCache?.set(endDate, rateMap);
-  return rateMap;
+  rateCache?.set(endDate, rates);
+  return rates;
 };
 
 const deleteSalesInvoiceCostVouchers = async (salesInvoice, session) => {
@@ -208,12 +211,15 @@ export const bulkCreateSalesInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
   }
 
+  const missingOrderBooker = salesInvoices.some(
+    (row) => !String(row.OrderBooker || "").trim(),
+  );
+  if (missingOrderBooker) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.orderBookerRequired);
+  }
+
   const orderBookerIds = [
-    ...new Set(
-      salesInvoices
-        .map((r) => String(r.OrderBooker || "").trim())
-        .filter(Boolean),
-    ),
+    ...new Set(salesInvoices.map((r) => String(r.OrderBooker || "").trim())),
   ];
   for (const orderBookerId of orderBookerIds) {
     const orderBooker =
@@ -523,11 +529,17 @@ const postOneSalesInvoice = async ({
     session,
   );
 
-  const rateMap = await loadSalesCostRateMap(
+  const { rateMap, tpMap } = await loadSalesCostRateMap(
     invoice.SalesInvoiceDate,
     rateCache,
   );
-  const costVoucher = buildSalesInvoiceCostVoucher(invoice, adminDoc, rateMap);
+  const costVoucher = buildSalesInvoiceCostVoucher(
+    invoice,
+    adminDoc,
+    rateMap,
+    {},
+    tpMap,
+  );
   await salesInvoiceRepository.createVoucher(
     {
       ...costVoucher,

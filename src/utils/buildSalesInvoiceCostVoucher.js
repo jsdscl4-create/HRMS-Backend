@@ -19,6 +19,7 @@ export const buildSalesInvoiceCostVoucher = (
   admin,
   rateMap = {},
   nameToId = {},
+  tpMap = {},
 ) => {
   const finishedGoods = requireAdminAccount(
     admin,
@@ -47,6 +48,7 @@ export const buildSalesInvoiceCostVoucher = (
       invoice?.Store,
       {},
       nameToId,
+      tpMap,
     );
     totalCost += line.cost;
   }

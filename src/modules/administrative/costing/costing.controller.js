@@ -7,6 +7,7 @@ import {
   getRatesPreviewService,
   recalculateService,
   recalculateWithRatesService,
+  verifyCostingService,
 } from "./costing.service.js";
 
 export const costingAvgRateReportController = catchAsync(async (req, res) => {
@@ -55,3 +56,12 @@ export const costingRecalculateWithRatesController = catchAsync(
     });
   },
 );
+
+export const costingVerifyController = catchAsync(async (req, res) => {
+  const data = await verifyCostingService(req.filters || req.query);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: "Costing verification fetched successfully",
+    data,
+  });
+});

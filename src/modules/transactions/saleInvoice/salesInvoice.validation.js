@@ -72,9 +72,17 @@ export const createSalesInvoiceSchema = z.object(salesInvoiceBody).strict();
 export const bulkCreateSalesInvoiceSchema = z
   .object({
     salesInvoices: z
-      .array(z.object(salesInvoiceBody).strict(), {
-        message: "salesInvoices is required!",
-      })
+      .array(
+        z
+          .object({
+            ...salesInvoiceBody,
+            OrderBooker: objectId("Order booker"),
+          })
+          .strict(),
+        {
+          message: "salesInvoices is required!",
+        },
+      )
       .min(1, "salesInvoices is required!"),
   })
   .strict();

@@ -10,6 +10,7 @@ import {
   costingRecalculateController,
   costingRecalculateWithRatesController,
   costingReportController,
+  costingVerifyController,
 } from "./costing.controller.js";
 import {
   costingAvgRateQuerySchema,
@@ -17,6 +18,7 @@ import {
   costingRecalculateBodySchema,
   costingRecalculateWithRatesBodySchema,
   costingReportQuerySchema,
+  costingVerifyQuerySchema,
 } from "./costing.validation.js";
 
 const costingRoutes = Router();
@@ -40,6 +42,13 @@ costingRoutes.get(
   authMiddleware,
   queryValidationPipe(costingReportQuerySchema),
   costingReportController,
+);
+
+costingRoutes.get(
+  "/verify",
+  authMiddleware,
+  queryValidationPipe(costingVerifyQuerySchema),
+  costingVerifyController,
 );
 
 costingRoutes.post(

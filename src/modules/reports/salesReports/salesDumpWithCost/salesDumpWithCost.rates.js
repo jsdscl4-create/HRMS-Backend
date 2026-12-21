@@ -100,6 +100,7 @@ const buildTable = async (endDate, storeIds) => {
     },
     byKey,
     byProduct,
+    tpMap,
   };
 };
 
@@ -132,7 +133,9 @@ export const getAverageRates = async ({ endDate, storeIds }) => {
         if (!built.available) return 0;
         const own = rateOf(built.byKey.get(keyOf(product, store)));
         if (own > 0) return own;
-        return rateOf(built.byProduct.get(text(product)));
+        const productRate = rateOf(built.byProduct.get(text(product)));
+        if (productRate > 0) return productRate;
+        return Number(built.tpMap?.[text(product)]) || 0;
       },
     }))
     .catch((error) => {

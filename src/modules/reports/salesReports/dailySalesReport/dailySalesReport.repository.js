@@ -99,6 +99,7 @@ export class DailySalesReportRepository {
                   CutomerName: 1,
                   SalesFlowRef: 1,
                   code: 1,
+                  OrderBooker: 1,
                 },
               },
             )

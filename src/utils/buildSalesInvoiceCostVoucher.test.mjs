@@ -77,4 +77,19 @@ const zeroRate = buildSalesInvoiceCostVoucher(
 assert.equal(zeroRate.TotalDebit, 0);
 assert.equal(zeroRate.VoucherNumber, "Co2");
 
+const tpFallback = buildSalesInvoiceCostVoucher(
+  {
+    SalesInvoice: "3",
+    SalesInvoiceDate: "2026-12-16",
+    Store: store,
+    SalesData: [{ product, totalBox: 4 }],
+  },
+  admin,
+  {},
+  {},
+  { [product]: 404.12 },
+);
+assert.equal(tpFallback.TotalDebit, 1616.48);
+assert.equal(tpFallback.VoucherNumber, "Co3");
+
 console.log("buildSalesInvoiceCostVoucher tests passed");

@@ -1,26 +1,32 @@
-import mongoose from "mongoose";
 import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { Voucher } from "../../../model/voucher.model.js";
 import { resolveAdminAccountId } from "../../../utils/administrativeAccounts.js";
+import { addDays } from "../../../utils/date.js";
 import { toObjectId } from "../../../utils/objectId.js";
 import { buildSalesCostVoucherNumber } from "../../../utils/voucherCode.js";
 import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
 import { OpeningInventory } from "../../setups/openings/openingInventory/openingInventory.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
+import { Store as StoreModel } from "../../setups/userSetups/store/store.model.js";
 import { OrderDc } from "../../distributor/deliveryChallan/deliveryChallan.model.js";
 import { DistrbutorInvoice } from "../../distributor/saleInvoice/saleInvoice.model.js";
 import { PurchaseInvoice } from "../../transactions/purchaseInovice/purchaseInvoice.model.js";
 import { SalesInvoice } from "../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
 import {
+  applyVoucherWrites,
+  asDay,
   buildOpeningMap,
   buildProductMaps,
   buildVoucherLine,
-  bulkReplaceVouchers,
+  dayRange,
+  dcLineBoxes,
   isDistributorFlag,
+  isDistributorReturnDoc,
   mergeOpeningAndPurchases,
-  rateMapFromAvgRateData,
+  salesLineBoxes,
 } from "./costing.helpers.js";
 
 /** Plain operators — Model.find uses app-wide trusted patch; native counts use plain too. */
@@ -34,8 +40,9 @@ const dcCostingStatuses = {
 };
 
 const RESULT_CAP = 100;
+const AMOUNT_TOLERANCE = 0.01;
 
-const asDay = (value) => String(value || "").trim().slice(0, 10);
+let costingRunInProgress = false;
 
 const toObjectIdOrString = (value) => {
   const text = String(value ?? "").trim();
@@ -51,12 +58,10 @@ const storeFilter = (store) => {
   };
 };
 
-const dayRange = (field, startDate, endDate) => ({
-  [field]: {
-    $gte: asDay(startDate),
-    $lte: asDay(endDate),
-  },
-});
+const storeMatches = (rowStore, reqStore) => {
+  if (!reqStore) return true;
+  return String(rowStore ?? "") === String(reqStore);
+};
 
 /** Native collection — avoids Boolean PostStatus cast on legacy "True"/"Post". */
 const findDocs = async (Model, match, projection) => {
@@ -90,14 +95,46 @@ const findOpeningInventoryForEndDate = async (endDate) => {
   return openingInventory;
 };
 
+const assertCostingDates = (startDate, endDate, fyStart) => {
+  const start = asDay(startDate);
+  const end = asDay(endDate);
+  if (start && end && start > end) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      "endDate must be on or after startDate",
+    );
+  }
+  if (start && fyStart && start < fyStart) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `startDate ${start} is before the financial year start ${fyStart}.`,
+    );
+  }
+};
+
+const withCostingRunLock = async (fn) => {
+  if (costingRunInProgress) {
+    throw new AppError(
+      HTTP_STATUS.CONFLICT,
+      "Costing recalculation is already running. Wait for it to finish.",
+    );
+  }
+  costingRunInProgress = true;
+  try {
+    return await fn();
+  } finally {
+    costingRunInProgress = false;
+  }
+};
+
 const aggregatePurchases = async ({ fyStart, endDate, store }) => {
   const match = {
     ...dayRange("PurchaseInvoiceDate", fyStart, endDate),
-    PostStatus: true,
+    PostStatus: postedStatusMatch,
     ...storeFilter(store),
   };
 
-  return PurchaseInvoice.aggregate([
+  return PurchaseInvoice.collection.aggregate([
     { $match: match },
     { $unwind: "$PurchaseData" },
     {
@@ -139,30 +176,41 @@ const aggregatePurchases = async ({ fyStart, endDate, store }) => {
         invoiceCount: 1,
       },
     },
-  ]);
+  ]).toArray();
 };
 
-export const buildServerRateMap = async ({ endDate, store }) => {
+export const buildServerRateMap = async ({ endDate, store, startDate } = {}) => {
   const openingInventory = await findOpeningInventoryForEndDate(endDate);
   const fyStart = asDay(openingInventory.DateStart);
   const fyEnd = asDay(openingInventory.DateEnd);
+  assertCostingDates(startDate || fyStart, endDate, fyStart);
   const inventoryData = Array.isArray(openingInventory.InvoetoryData)
     ? openingInventory.InvoetoryData
     : [];
-  // Option A: openingValue = boxes × TPPurchase (fallback OpeningRate / legacy).
-  const { tpMap } = await buildProductMaps(Sku);
+  // Rates always use every store. Store filter only limits documents/rows.
+  const { tpMap, nameToId, productNameMap } = await buildProductMaps(Sku);
   const openingMap = buildOpeningMap(
     inventoryData,
-    store || undefined,
+    undefined,
     tpMap,
+    nameToId,
   );
   const purchaseRows = await aggregatePurchases({
     fyStart,
     endDate,
-    store: store || undefined,
   });
-  const rateMap = mergeOpeningAndPurchases(openingMap, purchaseRows);
-  return { openingInventory, fyStart, fyEnd, openingMap, rateMap };
+  const rateMap = mergeOpeningAndPurchases(openingMap, purchaseRows, nameToId);
+  return {
+    openingInventory,
+    fyStart,
+    fyEnd,
+    openingMap,
+    rateMap,
+    nameToId,
+    tpMap,
+    productNameMap,
+    store: toObjectIdOrString(store),
+  };
 };
 
 const resolveCostingAccounts = async () => {
@@ -184,27 +232,29 @@ const resolveCostingAccounts = async () => {
   return { finishedGoodsAccount, costOfSalesAccount };
 };
 
-const rateRowsFromMap = (rateMap) =>
-  Object.values(rateMap || {}).map((row) => {
-    const avgRate = Number(row.ratePerBox) || 0;
-    const combinedQty = Number(row.combinedQty) || 0;
-    const combinedValue = Number(row.combinedValue) || 0;
-    return {
-      product: row.product,
-      Store: row.Store,
-      openingQty: Number(row.openingQty) || 0,
-      openingValue: Number(row.openingValue) || 0,
-      purchaseQty: Number(row.purchaseQty) || 0,
-      purchaseValue: Number(row.purchaseValue) || 0,
-      totalGrossAmount: combinedValue,
-      totalBox: combinedQty,
-      avgRate,
-      invoiceCount: Number(row.invoiceCount) || 0,
-      combinedQty,
-      combinedValue,
-      ratePerBox: avgRate,
-    };
-  });
+const rateRowsFromMap = (rateMap, store) =>
+  Object.values(rateMap || {})
+    .filter((row) => row && typeof row === "object" && storeMatches(row.Store, store))
+    .map((row) => {
+      const avgRate = Number(row.ratePerBox) || 0;
+      const combinedQty = Number(row.combinedQty) || 0;
+      const combinedValue = Number(row.combinedValue) || 0;
+      return {
+        product: row.product,
+        Store: row.Store,
+        openingQty: Number(row.openingQty) || 0,
+        openingValue: Number(row.openingValue) || 0,
+        purchaseQty: Number(row.purchaseQty) || 0,
+        purchaseValue: Number(row.purchaseValue) || 0,
+        totalGrossAmount: combinedValue,
+        totalBox: combinedQty,
+        avgRate,
+        invoiceCount: Number(row.invoiceCount) || 0,
+        combinedQty,
+        combinedValue,
+        ratePerBox: avgRate,
+      };
+    });
 
 export const getAvgRateReportService = async ({
   startDate,
@@ -217,10 +267,11 @@ export const getAvgRateReportService = async ({
 
   const { fyStart, fyEnd, rateMap } = await buildServerRateMap({
     endDate: reportEndDate,
+    startDate: reportStartDate,
     store,
   });
 
-  const data = rateRowsFromMap(rateMap).sort((a, b) =>
+  const data = rateRowsFromMap(rateMap, store).sort((a, b) =>
     String(a.product).localeCompare(String(b.product)),
   );
 
@@ -260,6 +311,7 @@ export const getPurchaseReportService = async ({ endDate, Store } = {}) => {
   const openingInventory = await findOpeningInventoryForEndDate(reportEndDate);
   const fyStart = asDay(openingInventory.DateStart);
   const fyEnd = asDay(openingInventory.DateEnd);
+  const { nameToId } = await buildProductMaps(Sku);
 
   const purchases = await aggregatePurchases({
     fyStart,
@@ -271,8 +323,9 @@ export const getPurchaseReportService = async ({ endDate, Store } = {}) => {
     const totalBox = Number(row.totalBox) || 0;
     const totalGrossAmount = Number(row.totalGrossAmount) || 0;
     const avgRate = totalBox > 0 ? totalGrossAmount / totalBox : 0;
+    const product = nameToId[String(row.product)] || row.product;
     return {
-      product: row.product,
+      product,
       Store: row.Store,
       totalBox,
       totalGrossAmount,
@@ -302,326 +355,509 @@ export const getPurchaseReportService = async ({ endDate, Store } = {}) => {
   };
 };
 
-const processCoVouchers = async ({
+const missingRateMessage = (docNo, products) =>
+  `Document ${docNo} has boxes but no average rate or TPPurchase for ${products.join(", ")}. Old voucher was kept. Set TPPurchase on the SKU, or post opening inventory / purchases, then recalculate costing.`;
+
+const costDocumentLines = ({
+  items,
+  boxesOf,
+  rateMap,
+  store,
+  discountMap,
+  nameToId,
+  tpMap,
+}) => {
+  const lines = [];
+  const missingProducts = [];
+  let totalCost = 0;
+  for (const item of items || []) {
+    const boxes = boxesOf(item);
+    const line = buildVoucherLine(
+      item.product,
+      boxes,
+      rateMap,
+      store,
+      discountMap,
+      nameToId,
+      tpMap,
+    );
+    lines.push(line);
+    if (line.missingRate) missingProducts.push(String(line.product));
+    totalCost += line.cost;
+  }
+  totalCost = Number(Number(totalCost).toFixed(4));
+  return {
+    lines,
+    totalCost,
+    missingRate: missingProducts.length > 0,
+    missingProducts: [...new Set(missingProducts)],
+  };
+};
+
+const coVoucherDoc = ({
+  invoice,
+  totalCost,
+  finishedGoodsAccount,
+  costOfSalesAccount,
+}) => ({
+  VoucherType: "Co",
+  VoucherNumber: buildSalesCostVoucherNumber(invoice.SalesInvoice),
+  VoucherDate: new Date(invoice.SalesInvoiceDate),
+  status: true,
+  TotalDebit: totalCost,
+  TotalCredit: totalCost,
+  VoucharData: [
+    {
+      Account: finishedGoodsAccount,
+      Credit: totalCost,
+      Debit: 0,
+      store: invoice.Store,
+    },
+    {
+      Account: costOfSalesAccount,
+      Debit: totalCost,
+      Credit: 0,
+      store: invoice.Store,
+    },
+  ],
+});
+
+const rsoVoucherDoc = ({
+  returnNumber,
+  salesReturn,
+  totalCost,
+  finishedGoodsAccount,
+  costOfSalesAccount,
+}) => ({
+  VoucherType: "RSO",
+  VoucherNumber: `RSO${returnNumber}`,
+  VoucherDate: new Date(salesReturn.SalesInvoiceReturnDate),
+  Ref: returnNumber,
+  status: true,
+  TotalDebit: totalCost,
+  TotalCredit: totalCost,
+  VoucharData: [
+    {
+      Account: finishedGoodsAccount,
+      Debit: totalCost,
+      Credit: 0,
+      store: salesReturn.Store,
+    },
+    {
+      Account: costOfSalesAccount,
+      Credit: totalCost,
+      Debit: 0,
+      store: salesReturn.Store,
+    },
+  ],
+});
+
+const dcvVoucherDoc = ({
+  dc,
+  totalCost,
+  finishedGoodsAccount,
+  costOfSalesAccount,
+}) => ({
+  VoucherType: "DCV",
+  VoucherNumber: `Dcv${dc.DCCode}`,
+  VoucherDate: new Date(dc.DCDate),
+  status: true,
+  TotalDebit: totalCost,
+  TotalCredit: totalCost,
+  VoucharData: [
+    {
+      Account: finishedGoodsAccount,
+      Credit: totalCost,
+      Debit: 0,
+      store: dc.Store,
+    },
+    {
+      Account: costOfSalesAccount,
+      Debit: totalCost,
+      Credit: 0,
+      store: dc.Store,
+    },
+  ],
+});
+
+const loadDistributorIds = async () => {
+  const rows = await Distributor.collection
+    .find({}, { projection: { _id: 1 } })
+    .toArray();
+  return new Set(rows.map((row) => String(row._id)));
+};
+
+/** Posted return voucher numbers for orphan checks — ignore Distributor flag and classification. */
+const postedReturnVoucherNumbers = async ({ startDate, endDate, reqStore }) => {
+  const returns = await findDocs(
+    SalesInvoiceReturn,
+    {
+      ...dayRange("SalesInvoiceReturnDate", startDate, endDate),
+      PostStatus: postedStatusMatch,
+      ...storeFilter(reqStore),
+    },
+    { SalesReturnNumber: 1 },
+  );
+  const numbers = [];
+  for (const row of returns) {
+    const returnNumber = String(row.SalesReturnNumber || "").trim();
+    if (!returnNumber) continue;
+    numbers.push(
+      `RSO${returnNumber}`,
+      `CoR${returnNumber}`,
+      `COR${returnNumber}`,
+    );
+  }
+  return numbers;
+};
+
+const buildCoBatch = async ({
   startDate,
   endDate,
   reqStore,
   rateMap,
   discountMap,
   nameToId,
+  tpMap,
   finishedGoodsAccount,
   costOfSalesAccount,
 }) => {
-  const salesMatch = {
-    ...dayRange("SalesInvoiceDate", startDate, endDate),
-    PostStatus: postedStatusMatch,
-    ...storeFilter(reqStore),
-  };
+  const salesInvoices = await findDocs(
+    SalesInvoice,
+    {
+      ...dayRange("SalesInvoiceDate", startDate, endDate),
+      PostStatus: postedStatusMatch,
+      ...storeFilter(reqStore),
+    },
+    {
+      SalesInvoice: 1,
+      SalesInvoiceDate: 1,
+      Store: 1,
+      SalesData: 1,
+    },
+  );
 
-  const salesInvoices = await findDocs(SalesInvoice, salesMatch, {
-    SalesInvoice: 1,
-    SalesInvoiceDate: 1,
-    Store: 1,
-    SalesData: 1,
-  });
-
-  const bulkItems = [];
+  const docs = [];
+  const deleteNumbers = [];
   const results = [];
+  const expected = [];
   let errorCount = 0;
 
   for (const invoice of salesInvoices) {
-    try {
-      let totalCost = 0;
-      for (const item of invoice.SalesData || []) {
-        const boxes = Number(item.totalBox) || Number(item.box) || 0;
-        const line = buildVoucherLine(
-          item.product,
-          boxes,
-          rateMap,
-          invoice.Store,
-          discountMap,
-          nameToId,
-        );
-        totalCost += line.cost;
-      }
-      totalCost = Number(Number(totalCost).toFixed(4));
-
-      const voucherNumber = buildSalesCostVoucherNumber(invoice.SalesInvoice);
-      bulkItems.push({
-        deleteNumbers: [voucherNumber, `CO${invoice.SalesInvoice}`],
-        doc: {
-          VoucherType: "Co",
-          VoucherNumber: voucherNumber,
-          VoucherDate: new Date(invoice.SalesInvoiceDate),
-          status: true,
-          TotalDebit: totalCost,
-          TotalCredit: totalCost,
-          VoucharData: [
-            {
-              Account: finishedGoodsAccount,
-              Credit: totalCost,
-              Debit: 0,
-              store: invoice.Store,
-            },
-            {
-              Account: costOfSalesAccount,
-              Debit: totalCost,
-              Credit: 0,
-              store: invoice.Store,
-            },
-          ],
-        },
-      });
+    const costed = costDocumentLines({
+      items: invoice.SalesData || [],
+      boxesOf: salesLineBoxes,
+      rateMap,
+      store: invoice.Store,
+      discountMap,
+      nameToId,
+      tpMap,
+    });
+    if (costed.missingRate) {
+      errorCount += 1;
       results.push({
         invoice: invoice.SalesInvoice,
         date: invoice.SalesInvoiceDate,
         store: invoice.Store,
-        newTotalCost: totalCost,
+        error: missingRateMessage(invoice.SalesInvoice, costed.missingProducts),
       });
-    } catch (err) {
-      errorCount += 1;
-      results.push({
-        invoice: invoice.SalesInvoice,
-        error: err?.message || String(err),
+      expected.push({
+        kind: "Co",
+        docNo: invoice.SalesInvoice,
+        date: invoice.SalesInvoiceDate,
+        Store: invoice.Store,
+        missingRate: true,
+        missingProducts: costed.missingProducts,
+        lines: costed.lines,
+        totalCost: costed.totalCost,
+        voucherNumbers: [
+          buildSalesCostVoucherNumber(invoice.SalesInvoice),
+          `CO${invoice.SalesInvoice}`,
+        ],
       });
+      continue;
     }
-  }
 
-  if (bulkItems.length) {
-    await bulkReplaceVouchers(Voucher, bulkItems);
+    const voucherNumber = buildSalesCostVoucherNumber(invoice.SalesInvoice);
+    const doc = coVoucherDoc({
+      invoice,
+      totalCost: costed.totalCost,
+      finishedGoodsAccount,
+      costOfSalesAccount,
+    });
+    docs.push(doc);
+    deleteNumbers.push(voucherNumber, `CO${invoice.SalesInvoice}`);
+    results.push({
+      invoice: invoice.SalesInvoice,
+      date: invoice.SalesInvoiceDate,
+      store: invoice.Store,
+      newTotalCost: costed.totalCost,
+    });
+    expected.push({
+      kind: "Co",
+      docNo: invoice.SalesInvoice,
+      date: invoice.SalesInvoiceDate,
+      Store: invoice.Store,
+      missingRate: false,
+      lines: costed.lines,
+      totalCost: costed.totalCost,
+      voucherNumbers: [voucherNumber, `CO${invoice.SalesInvoice}`],
+      expectedDoc: doc,
+    });
   }
 
   return {
     salesInvoices,
-    successCount: bulkItems.length,
+    docs,
+    deleteNumbers,
+    results,
+    expected,
     errorCount,
-    results: capResults(results),
   };
 };
 
-const processReturnCostVouchers = async ({
+const buildReturnBatch = async ({
   startDate,
   endDate,
   reqStore,
   rateMap,
   discountMap,
   nameToId,
+  tpMap,
   finishedGoodsAccount,
   costOfSalesAccount,
+  distributor,
+  distributorIds,
 }) => {
-  const returnMatch = {
-    ...dayRange("SalesInvoiceReturnDate", startDate, endDate),
-    PostStatus: postedStatusMatch,
-    ...storeFilter(reqStore),
-  };
+  const salesReturns = await findDocs(
+    SalesInvoiceReturn,
+    {
+      ...dayRange("SalesInvoiceReturnDate", startDate, endDate),
+      PostStatus: postedStatusMatch,
+      ...storeFilter(reqStore),
+    },
+    {
+      SalesReturnNumber: 1,
+      SalesInvoiceReturnDate: 1,
+      Store: 1,
+      SalesData: 1,
+      SalesReturnData: 1,
+      isDistributor: 1,
+      ClientModel: 1,
+      Client: 1,
+    },
+  );
 
-  const salesReturns = await findDocs(SalesInvoiceReturn, returnMatch, {
-    SalesReturnNumber: 1,
-    SalesInvoiceReturnDate: 1,
-    Store: 1,
-    SalesData: 1,
-    SalesReturnData: 1,
-  });
-
-  const bulkItems = [];
+  const docs = [];
+  const deleteNumbers = [];
   const results = [];
+  const expected = [];
   let errorCount = 0;
+  const scopedReturns = [];
 
   for (const salesReturn of salesReturns) {
-    const returnNumber = salesReturn.SalesReturnNumber;
-    try {
-      let totalCost = 0;
-      const lines = salesReturn.SalesData || salesReturn.SalesReturnData || [];
-      for (const item of lines) {
-        const boxes = Number(item.totalBox) || Number(item.box) || 0;
-        const line = buildVoucherLine(
-          item.product,
-          boxes,
-          rateMap,
-          salesReturn.Store,
-          discountMap,
-          nameToId,
-        );
-        totalCost += line.cost;
-      }
-      totalCost = Number(Number(totalCost).toFixed(4));
+    const distReturn = isDistributorReturnDoc(salesReturn, distributorIds);
+    if (distributor ? !distReturn : distReturn) continue;
+    scopedReturns.push(salesReturn);
 
-      // Post creates RSO stub; costing sets amounts. Also clear legacy CoR/COR.
-      bulkItems.push({
-        deleteNumbers: [
-          `RSO${returnNumber}`,
-          `CoR${returnNumber}`,
-          `COR${returnNumber}`,
-        ],
-        doc: {
-          VoucherType: "RSO",
-          VoucherNumber: `RSO${returnNumber}`,
-          VoucherDate: new Date(salesReturn.SalesInvoiceReturnDate),
-          Ref: returnNumber,
-          status: true,
-          TotalDebit: totalCost,
-          TotalCredit: totalCost,
-          VoucharData: [
-            {
-              Account: finishedGoodsAccount,
-              Debit: totalCost,
-              Credit: 0,
-              store: salesReturn.Store,
-            },
-            {
-              Account: costOfSalesAccount,
-              Credit: totalCost,
-              Debit: 0,
-              store: salesReturn.Store,
-            },
-          ],
-        },
-      });
+    const returnNumber = salesReturn.SalesReturnNumber;
+    const lines = salesReturn.SalesData || salesReturn.SalesReturnData || [];
+    const costed = costDocumentLines({
+      items: lines,
+      boxesOf: salesLineBoxes,
+      rateMap,
+      store: salesReturn.Store,
+      discountMap,
+      nameToId,
+      tpMap,
+    });
+    const voucherNumbers = [
+      `RSO${returnNumber}`,
+      `CoR${returnNumber}`,
+      `COR${returnNumber}`,
+    ];
+    if (costed.missingRate) {
+      errorCount += 1;
       results.push({
         invoice: returnNumber,
         date: salesReturn.SalesInvoiceReturnDate,
         store: salesReturn.Store,
-        newTotalCost: totalCost,
+        error: missingRateMessage(returnNumber, costed.missingProducts),
       });
-    } catch (err) {
-      errorCount += 1;
-      results.push({
-        invoice: returnNumber,
-        error: err?.message || String(err),
+      expected.push({
+        kind: "RSO",
+        docNo: returnNumber,
+        date: salesReturn.SalesInvoiceReturnDate,
+        Store: salesReturn.Store,
+        missingRate: true,
+        missingProducts: costed.missingProducts,
+        lines: costed.lines,
+        totalCost: costed.totalCost,
+        voucherNumbers,
       });
+      continue;
     }
-  }
 
-  if (bulkItems.length) {
-    await bulkReplaceVouchers(Voucher, bulkItems);
+    const doc = rsoVoucherDoc({
+      returnNumber,
+      salesReturn,
+      totalCost: costed.totalCost,
+      finishedGoodsAccount,
+      costOfSalesAccount,
+    });
+    docs.push(doc);
+    deleteNumbers.push(...voucherNumbers);
+    results.push({
+      invoice: returnNumber,
+      date: salesReturn.SalesInvoiceReturnDate,
+      store: salesReturn.Store,
+      newTotalCost: costed.totalCost,
+    });
+    expected.push({
+      kind: "RSO",
+      docNo: returnNumber,
+      date: salesReturn.SalesInvoiceReturnDate,
+      Store: salesReturn.Store,
+      missingRate: false,
+      lines: costed.lines,
+      totalCost: costed.totalCost,
+      voucherNumbers,
+      expectedDoc: doc,
+    });
   }
 
   return {
-    salesReturns,
-    successCount: bulkItems.length,
+    salesReturns: scopedReturns,
+    docs,
+    deleteNumbers,
+    results,
+    expected,
     errorCount,
-    results: capResults(results),
   };
 };
 
-const processDcVouchers = async ({
+const buildDcBatch = async ({
   startDate,
   endDate,
   reqStore,
   rateMap,
   discountMap,
   nameToId,
+  tpMap,
   finishedGoodsAccount,
   costOfSalesAccount,
 }) => {
-  // Remove stale DCV for DCs in range that are no longer Invoiced
-  // (e.g. old Deliverd-run vouchers) so GL does not double-count.
   const rangeMatch = {
     ...dayRange("DCDate", startDate, endDate),
     ...storeFilter(reqStore),
   };
-  const allRangeDcs = await findDocs(OrderDc, rangeMatch, { DCCode: 1 });
-  const staleNumbers = allRangeDcs
-    .map((dc) => (dc.DCCode ? `Dcv${dc.DCCode}` : ""))
-    .filter(Boolean);
-  if (staleNumbers.length) {
-    const chunkSize = 400;
-    for (let i = 0; i < staleNumbers.length; i += chunkSize) {
-      const chunk = staleNumbers.slice(i, i + chunkSize);
-      await Voucher.deleteMany({
-        VoucherNumber: mongoose.trusted({ $in: chunk }),
-      });
-    }
-  }
-
-  const dcMatch = {
-    ...dayRange("DCDate", startDate, endDate),
-    PostStatus: dcCostingStatuses,
-    ...storeFilter(reqStore),
-  };
-
-  const dcInvoices = await findDocs(OrderDc, dcMatch, {
+  const allRangeDcs = await findDocs(OrderDc, rangeMatch, {
     DCCode: 1,
-    DCDate: 1,
-    Store: 1,
-    DCData: 1,
+    PostStatus: 1,
   });
 
-  const bulkItems = [];
+  const dcInvoices = await findDocs(
+    OrderDc,
+    {
+      ...rangeMatch,
+      PostStatus: dcCostingStatuses,
+    },
+    {
+      DCCode: 1,
+      DCDate: 1,
+      Store: 1,
+      DCData: 1,
+      PostStatus: 1,
+    },
+  );
+
+  const docs = [];
+  const deleteNumbers = [];
   const results = [];
+  const expected = [];
+  const rebuiltCodes = new Set();
   let errorCount = 0;
 
   for (const dc of dcInvoices) {
-    try {
-      let totalCost = 0;
-      for (const item of dc.DCData || []) {
-        const boxes =
-          Number(item.DeliveredBox) ||
-          Number(item.totalBox) ||
-          Number(item.box) ||
-          0;
-        const line = buildVoucherLine(
-          item.product,
-          boxes,
-          rateMap,
-          dc.Store,
-          discountMap,
-          nameToId,
-        );
-        totalCost += line.cost;
-      }
-      totalCost = Number(Number(totalCost).toFixed(4));
-
-      const voucherNumber = `Dcv${dc.DCCode}`;
-      bulkItems.push({
-        deleteNumbers: [voucherNumber],
-        doc: {
-          VoucherType: "DCV",
-          VoucherNumber: voucherNumber,
-          VoucherDate: new Date(dc.DCDate),
-          status: true,
-          TotalDebit: totalCost,
-          TotalCredit: totalCost,
-          VoucharData: [
-            {
-              Account: finishedGoodsAccount,
-              Credit: totalCost,
-              Debit: 0,
-              store: dc.Store,
-            },
-            {
-              Account: costOfSalesAccount,
-              Debit: totalCost,
-              Credit: 0,
-              store: dc.Store,
-            },
-          ],
-        },
-      });
+    const costed = costDocumentLines({
+      items: dc.DCData || [],
+      boxesOf: dcLineBoxes,
+      rateMap,
+      store: dc.Store,
+      discountMap,
+      nameToId,
+      tpMap,
+    });
+    const voucherNumber = `Dcv${dc.DCCode}`;
+    if (costed.missingRate) {
+      errorCount += 1;
       results.push({
         dcCode: dc.DCCode,
         date: dc.DCDate,
         store: dc.Store,
-        newTotalCost: totalCost,
+        error: missingRateMessage(dc.DCCode, costed.missingProducts),
       });
-    } catch (err) {
-      errorCount += 1;
-      results.push({
-        dcCode: dc.DCCode,
-        error: err?.message || String(err),
+      expected.push({
+        kind: "DCV",
+        docNo: dc.DCCode,
+        date: dc.DCDate,
+        Store: dc.Store,
+        missingRate: true,
+        missingProducts: costed.missingProducts,
+        lines: costed.lines,
+        totalCost: costed.totalCost,
+        voucherNumbers: [voucherNumber],
       });
+      continue;
     }
+
+    rebuiltCodes.add(String(dc.DCCode));
+    const doc = dcvVoucherDoc({
+      dc,
+      totalCost: costed.totalCost,
+      finishedGoodsAccount,
+      costOfSalesAccount,
+    });
+    docs.push(doc);
+    deleteNumbers.push(voucherNumber);
+    results.push({
+      dcCode: dc.DCCode,
+      date: dc.DCDate,
+      store: dc.Store,
+      newTotalCost: costed.totalCost,
+    });
+    expected.push({
+      kind: "DCV",
+      docNo: dc.DCCode,
+      date: dc.DCDate,
+      Store: dc.Store,
+      missingRate: false,
+      lines: costed.lines,
+      totalCost: costed.totalCost,
+      voucherNumbers: [voucherNumber],
+      expectedDoc: doc,
+    });
   }
 
-  if (bulkItems.length) {
-    await bulkReplaceVouchers(Voucher, bulkItems);
+  // Stale DCV: DCs in range that are not being rebuilt (not Invoiced, or skipped).
+  // Skipped missing-rate Invoiced DCs keep their old voucher, so they are not stale.
+  const skippedKeep = new Set(
+    expected.filter((row) => row.missingRate).map((row) => String(row.docNo)),
+  );
+  for (const dc of allRangeDcs) {
+    const code = String(dc.DCCode || "");
+    if (!code) continue;
+    if (rebuiltCodes.has(code) || skippedKeep.has(code)) continue;
+    deleteNumbers.push(`Dcv${code}`);
   }
 
   return {
     dcInvoices,
-    successCount: bulkItems.length,
+    docs,
+    deleteNumbers,
+    results,
+    expected,
     errorCount,
-    results: capResults(results),
   };
 };
 
@@ -670,6 +906,83 @@ const buildEmptyHint = (diagnostics, distributor) => {
   return " No posted Sales Invoices in this date/store range.";
 };
 
+const buildRebuildPlan = async ({
+  startDate,
+  endDate,
+  Store,
+  Distributor,
+  rateMap,
+}) => {
+  const reqStore = toObjectIdOrString(Store);
+  const distributor = isDistributorFlag(Distributor);
+  const { finishedGoodsAccount, costOfSalesAccount } =
+    await resolveCostingAccounts();
+  const { discountMap, nameToId, tpMap, productNameMap } =
+    await buildProductMaps(Sku);
+  const effectiveDiscountMap = distributor ? discountMap : {};
+  const distributorIds = await loadDistributorIds();
+
+  const voucherOpts = {
+    startDate: asDay(startDate),
+    endDate: asDay(endDate),
+    reqStore,
+    rateMap,
+    discountMap: effectiveDiscountMap,
+    nameToId,
+    tpMap,
+    finishedGoodsAccount,
+    costOfSalesAccount,
+  };
+
+  let coBatch = {
+    salesInvoices: [],
+    docs: [],
+    deleteNumbers: [],
+    results: [],
+    expected: [],
+    errorCount: 0,
+  };
+  let dcBatch = {
+    dcInvoices: [],
+    docs: [],
+    deleteNumbers: [],
+    results: [],
+    expected: [],
+    errorCount: 0,
+  };
+
+  if (!distributor) {
+    coBatch = await buildCoBatch(voucherOpts);
+  } else {
+    dcBatch = await buildDcBatch(voucherOpts);
+  }
+
+  const corBatch = await buildReturnBatch({
+    ...voucherOpts,
+    distributor,
+    distributorIds,
+  });
+
+  return {
+    distributor,
+    reqStore,
+    finishedGoodsAccount,
+    costOfSalesAccount,
+    tpMap,
+    productNameMap,
+    nameToId,
+    coBatch,
+    corBatch,
+    dcBatch,
+    docs: [...coBatch.docs, ...corBatch.docs, ...dcBatch.docs],
+    deleteNumbers: [
+      ...coBatch.deleteNumbers,
+      ...corBatch.deleteNumbers,
+      ...dcBatch.deleteNumbers,
+    ],
+  };
+};
+
 const runVoucherRebuild = async ({
   startDate,
   endDate,
@@ -681,63 +994,33 @@ const runVoucherRebuild = async ({
   fyEnd = "",
   rateDataUsed,
 }) => {
-  const reqStore = toObjectIdOrString(Store);
-  const distributor = isDistributorFlag(Distributor);
-  const { finishedGoodsAccount, costOfSalesAccount } =
-    await resolveCostingAccounts();
-  const { discountMap, nameToId } = await buildProductMaps(Sku);
-  // PurchaseDiscountPer only when For Distributor is ticked (DCV / distributor RSO).
-  const effectiveDiscountMap = distributor ? discountMap : {};
-
-  const voucherOpts = {
-    startDate: asDay(startDate),
-    endDate: asDay(endDate),
-    reqStore,
+  const plan = await buildRebuildPlan({
+    startDate,
+    endDate,
+    Store,
+    Distributor,
     rateMap,
-    discountMap: effectiveDiscountMap,
-    nameToId,
-    finishedGoodsAccount,
-    costOfSalesAccount,
-  };
+  });
 
-  let coSuccessCount = 0;
-  let coErrorCount = 0;
-  let coResults = [];
-  let salesInvoices = [];
-  let corSuccessCount = 0;
-  let corErrorCount = 0;
-  let corResults = [];
-  let dcSuccessCount = 0;
-  let dcErrorCount = 0;
-  let dcResults = [];
-  let dcInvoices = [];
+  const { insertedCount } = await applyVoucherWrites(Voucher, {
+    deleteNumbers: plan.deleteNumbers,
+    docs: plan.docs,
+  });
 
-  if (!distributor) {
-    const coProcessed = await processCoVouchers(voucherOpts);
-    coSuccessCount = coProcessed.successCount;
-    coErrorCount = coProcessed.errorCount;
-    coResults = coProcessed.results;
-    salesInvoices = coProcessed.salesInvoices;
-
-    const corProcessed = await processReturnCostVouchers(voucherOpts);
-    corSuccessCount = corProcessed.successCount;
-    corErrorCount = corProcessed.errorCount;
-    corResults = corProcessed.results;
-  } else {
-    // Invoiced DCs → DCV; also rebuild RSO so GL net matches dump (dump nets returns).
-    const dcProcessed = await processDcVouchers(voucherOpts);
-    dcSuccessCount = dcProcessed.successCount;
-    dcErrorCount = dcProcessed.errorCount;
-    dcResults = dcProcessed.results;
-    dcInvoices = dcProcessed.dcInvoices;
-
-    const corProcessed = await processReturnCostVouchers(voucherOpts);
-    corSuccessCount = corProcessed.successCount;
-    corErrorCount = corProcessed.errorCount;
-    corResults = corProcessed.results;
+  const plannedInserts =
+    plan.coBatch.docs.length + plan.corBatch.docs.length + plan.dcBatch.docs.length;
+  if (insertedCount !== plannedInserts) {
+    throw new AppError(
+      HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      `Costing insert count ${insertedCount} did not match planned vouchers ${plannedInserts}.`,
+    );
   }
 
-  const empty = distributor
+  const coSuccessCount = plan.distributor ? 0 : plan.coBatch.docs.length;
+  const dcSuccessCount = plan.distributor ? plan.dcBatch.docs.length : 0;
+  const corSuccessCount = plan.corBatch.docs.length;
+
+  const empty = plan.distributor
     ? dcSuccessCount === 0 && corSuccessCount === 0
     : coSuccessCount === 0 && corSuccessCount === 0;
 
@@ -746,15 +1029,15 @@ const runVoucherRebuild = async ({
     diagnostics = await collectMatchDiagnostics({
       startDate,
       endDate,
-      reqStore,
+      reqStore: plan.reqStore,
     });
   }
 
-  let message = distributor
+  let message = plan.distributor
     ? `Costing recalculation completed. DC Vouchers: ${dcSuccessCount}, RSO Vouchers: ${corSuccessCount} updated.`
     : `Costing recalculation completed. Co Vouchers: ${coSuccessCount}, RSO Vouchers: ${corSuccessCount} updated.`;
 
-  if (empty) message += buildEmptyHint(diagnostics, distributor);
+  if (empty) message += buildEmptyHint(diagnostics, plan.distributor);
 
   return {
     message,
@@ -767,77 +1050,442 @@ const runVoucherRebuild = async ({
         fyStart || fyEnd ? { start: fyStart, end: fyEnd } : undefined,
       openingInventoryProducts: openingMapSize,
       productsProcessed: Object.keys(rateMap || {}).length,
-      totalSalesInvoices: salesInvoices.length,
-      totalDCs: dcInvoices.length,
+      totalSalesInvoices: plan.coBatch.salesInvoices.length,
+      totalDCs: plan.dcBatch.dcInvoices.length,
       successCount: coSuccessCount,
-      errorCount: coErrorCount,
+      errorCount: plan.coBatch.errorCount,
       corSuccessCount,
-      corErrorCount,
+      corErrorCount: plan.corBatch.errorCount,
       dcSuccessCount,
-      dcErrorCount,
+      dcErrorCount: plan.dcBatch.errorCount,
       ...(diagnostics ? { matchDiagnostics: diagnostics } : {}),
       ...(rateDataUsed != null ? { rateDataUsed } : {}),
-      results: coResults,
-      corResults,
-      dcResults,
+      results: capResults(plan.coBatch.results),
+      corResults: capResults(plan.corBatch.results),
+      dcResults: capResults(plan.dcBatch.results),
     },
   };
 };
 
-export const recalculateService = async (body = {}) => {
-  const startDate = asDay(body.startDate);
-  const endDate = asDay(body.endDate);
-  const Store = toObjectIdOrString(body.Store);
-  const { fyStart, fyEnd, openingMap, rateMap } = await buildServerRateMap({
-    endDate,
-    store: Store,
+export const recalculateService = async (body = {}) =>
+  withCostingRunLock(async () => {
+    const startDate = asDay(body.startDate);
+    const endDate = asDay(body.endDate);
+    const Store = toObjectIdOrString(body.Store);
+    const { fyStart, fyEnd, openingMap, rateMap } = await buildServerRateMap({
+      endDate,
+      startDate,
+      store: Store,
+    });
+
+    return runVoucherRebuild({
+      startDate,
+      endDate,
+      Store,
+      Distributor: body.Distributor,
+      rateMap,
+      openingMapSize: Object.keys(openingMap).length,
+      fyStart,
+      fyEnd,
+    });
   });
 
-  return runVoucherRebuild({
-    startDate,
-    endDate,
-    Store,
-    Distributor: body.Distributor,
-    rateMap,
-    openingMapSize: Object.keys(openingMap).length,
-    fyStart,
-    fyEnd,
+export const recalculateWithRatesService = async (body = {}) =>
+  withCostingRunLock(async () => {
+    const rateData = Array.isArray(body.rateData) ? body.rateData : [];
+    if (!rateData.length) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        "No rate data provided. Please load Avg Rate Report first.",
+      );
+    }
+
+    const startDate = asDay(body.startDate);
+    const endDate = asDay(body.endDate);
+    const Store = toObjectIdOrString(body.Store);
+    const { fyStart, fyEnd, openingMap, rateMap } = await buildServerRateMap({
+      endDate,
+      startDate,
+      store: Store,
+    });
+
+    const result = await runVoucherRebuild({
+      startDate,
+      endDate,
+      Store,
+      Distributor: body.Distributor,
+      rateMap,
+      openingMapSize: Object.keys(openingMap).length,
+      fyStart,
+      fyEnd,
+      rateDataUsed: rateData.length,
+    });
+
+    const prefix = isDistributorFlag(body.Distributor)
+      ? `Costing recalculation completed (from Avg Rates). DC Vouchers: ${result.data.dcSuccessCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`
+      : `Costing recalculation completed (from Avg Rates). Co Vouchers: ${result.data.successCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`;
+
+    const hintIdx = result.message.indexOf(" Found ");
+    const noIdx = result.message.indexOf(" No ");
+    let hint = "";
+    if (hintIdx >= 0) hint = result.message.slice(hintIdx);
+    else if (noIdx >= 0) hint = result.message.slice(noIdx);
+    result.message = prefix + hint;
+
+    return result;
   });
+
+const amountsClose = (a, b) =>
+  Math.abs((Number(a) || 0) - (Number(b) || 0)) <= AMOUNT_TOLERANCE;
+
+const voucherAmount = (voucher) =>
+  Number(voucher?.TotalDebit) || Number(voucher?.TotalCredit) || 0;
+
+const issueLines = (lines, productNameMap) =>
+  (lines || []).map((line) => ({
+    product: line.product,
+    productName: productNameMap[String(line.product)] || String(line.product),
+    boxes: line.boxes,
+    openingQty: line.openingQty,
+    openingValue: line.openingValue,
+    purchaseQty: line.purchaseQty,
+    purchaseValue: line.purchaseValue,
+    rate: line.rate,
+    discount: line.discountPercentage,
+    cost: line.cost,
+  }));
+
+const loadStoreNameMap = async () => {
+  const rows = await StoreModel.collection
+    .find({}, { projection: { StoreName: 1 } })
+    .toArray();
+  const map = {};
+  for (const row of rows) map[String(row._id)] = row.StoreName || "";
+  return map;
 };
 
-export const recalculateWithRatesService = async (body = {}) => {
-  const rateData = Array.isArray(body.rateData) ? body.rateData : [];
-  if (!rateData.length) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      "No rate data provided. Please load Avg Rate Report first.",
-    );
+const expectedSides = (kind) => {
+  if (kind === "RSO") {
+    return {
+      fg: { debit: true, credit: false },
+      cos: { debit: false, credit: true },
+    };
   }
+  return {
+    fg: { debit: false, credit: true },
+    cos: { debit: true, credit: false },
+  };
+};
 
-  const startDate = asDay(body.startDate);
-  const endDate = asDay(body.endDate);
-  const Store = toObjectIdOrString(body.Store);
-  const rateMap = rateMapFromAvgRateData(rateData);
+const entriesMatch = (voucher, expectedDoc, kind, accounts) => {
+  const rows = Array.isArray(voucher?.VoucharData) ? voucher.VoucharData : [];
+  if (rows.length !== 2) return false;
+  const sides = expectedSides(kind);
+  const fg = rows.find(
+    (row) => String(row.Account) === String(accounts.finishedGoodsAccount),
+  );
+  const cos = rows.find(
+    (row) => String(row.Account) === String(accounts.costOfSalesAccount),
+  );
+  if (!fg || !cos) return false;
+  const fgOk = sides.fg.debit
+    ? amountsClose(fg.Debit, expectedDoc.TotalDebit) && amountsClose(fg.Credit, 0)
+    : amountsClose(fg.Credit, expectedDoc.TotalCredit) && amountsClose(fg.Debit, 0);
+  const cosOk = sides.cos.debit
+    ? amountsClose(cos.Debit, expectedDoc.TotalDebit) && amountsClose(cos.Credit, 0)
+    : amountsClose(cos.Credit, expectedDoc.TotalCredit) && amountsClose(cos.Debit, 0);
+  return fgOk && cosOk;
+};
 
-  const result = await runVoucherRebuild({
+export const verifyCostingService = async (query = {}) => {
+  const startDate = asDay(query.startDate);
+  const endDate = asDay(query.endDate);
+  const Store = toObjectIdOrString(query.Store);
+  const built = await buildServerRateMap({
+    endDate,
+    startDate,
+    store: Store,
+  });
+  const { rateMap, tpMap } = built;
+  const productNameMap = built.productNameMap || {};
+
+  const plan = await buildRebuildPlan({
     startDate,
     endDate,
     Store,
-    Distributor: body.Distributor,
+    Distributor: query.Distributor,
     rateMap,
-    rateDataUsed: rateData.length,
   });
 
-  const prefix = isDistributorFlag(body.Distributor)
-    ? `Costing recalculation completed (from Avg Rates). DC Vouchers: ${result.data.dcSuccessCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`
-    : `Costing recalculation completed (from Avg Rates). Co Vouchers: ${result.data.successCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`;
+  const expected = [
+    ...plan.coBatch.expected,
+    ...plan.corBatch.expected,
+    ...plan.dcBatch.expected,
+  ];
+  const storeNameMap = await loadStoreNameMap();
+  const issues = [];
 
-  const hintIdx = result.message.indexOf(" Found ");
-  const noIdx = result.message.indexOf(" No ");
-  let hint = "";
-  if (hintIdx >= 0) hint = result.message.slice(hintIdx);
-  else if (noIdx >= 0) hint = result.message.slice(noIdx);
-  result.message = prefix + hint;
+  const allNumbers = [
+    ...new Set(expected.flatMap((row) => row.voucherNumbers || [])),
+  ];
+  const existing = allNumbers.length
+    ? await Voucher.collection
+        .find({ VoucherNumber: { $in: allNumbers } })
+        .toArray()
+    : [];
+  const byNumber = new Map();
+  for (const voucher of existing) {
+    const key = String(voucher.VoucherNumber);
+    const list = byNumber.get(key) || [];
+    list.push(voucher);
+    byNumber.set(key, list);
+  }
 
-  return result;
+  let expectedTotal = 0;
+  let actualTotal = 0;
+  let ok = 0;
+
+  const pushIssue = (issue) => {
+    issues.push({
+      severity: issue.severity,
+      type: issue.type,
+      docNo: issue.docNo,
+      date: issue.date,
+      Store: issue.Store,
+      storeName: storeNameMap[String(issue.Store)] || "",
+      product: issue.product || "",
+      productName: issue.productName || "",
+      expected: issue.expected,
+      actual: issue.actual,
+      message: issue.message,
+      lines: issue.lines || [],
+    });
+  };
+
+  for (const row of expected) {
+    const lines = issueLines(row.lines, productNameMap);
+    const storeName = storeNameMap[String(row.Store)] || "";
+    const found = (row.voucherNumbers || []).flatMap(
+      (number) => byNumber.get(String(number)) || [],
+    );
+
+    if (row.missingRate) {
+      pushIssue({
+        severity: "error",
+        type: "MISSING_RATE",
+        docNo: row.docNo,
+        date: row.date,
+        Store: row.Store,
+        product: row.missingProducts?.[0] || "",
+        productName:
+          productNameMap[String(row.missingProducts?.[0] || "")] || "",
+        expected: null,
+        actual: found[0] ? voucherAmount(found[0]) : null,
+        message: `Document ${row.docNo} has boxes with no average rate or TPPurchase for ${ (row.missingProducts || []).join(", ") }. Set TPPurchase on the SKU, or post opening inventory / purchases, then recalculate costing.`,
+        lines,
+      });
+      continue;
+    }
+
+    expectedTotal += Number(row.totalCost) || 0;
+    const primaryNumber = row.voucherNumbers[0];
+    const primary = (byNumber.get(String(primaryNumber)) || [])[0];
+    const extras = found.filter(
+      (voucher) => String(voucher.VoucherNumber) !== String(primaryNumber),
+    );
+    const duplicates = found.length > 1 || extras.length > 0;
+
+    let docOk = true;
+    if (!primary) {
+      docOk = false;
+      pushIssue({
+        severity: "error",
+        type: "MISSING_VOUCHER",
+        docNo: row.docNo,
+        date: row.date,
+        Store: row.Store,
+        expected: row.totalCost,
+        actual: null,
+        message: `No ${row.kind} voucher ${primaryNumber} for posted document ${row.docNo}. Run costing recalculate for this date range.`,
+        lines,
+      });
+    } else {
+      actualTotal += voucherAmount(primary);
+      if (!amountsClose(voucherAmount(primary), row.totalCost)) {
+        docOk = false;
+        pushIssue({
+          severity: "error",
+          type: "AMOUNT_MISMATCH",
+          docNo: row.docNo,
+          date: row.date,
+          Store: row.Store,
+          expected: row.totalCost,
+          actual: voucherAmount(primary),
+          message: `Voucher ${primaryNumber} amount ${voucherAmount(primary)} does not match expected cost ${row.totalCost}. Recalculate costing.`,
+          lines,
+        });
+      }
+      if (
+        !entriesMatch(primary, row.expectedDoc, row.kind, {
+          finishedGoodsAccount: plan.finishedGoodsAccount,
+          costOfSalesAccount: plan.costOfSalesAccount,
+        })
+      ) {
+        docOk = false;
+        pushIssue({
+          severity: "error",
+          type: "WRONG_ENTRIES",
+          docNo: row.docNo,
+          date: row.date,
+          Store: row.Store,
+          expected: row.totalCost,
+          actual: voucherAmount(primary),
+          message: `Voucher ${primaryNumber} debit/credit accounts or sides are wrong. Recalculate costing so Finished Goods and Cost of Goods Sold match ${row.kind} rules.`,
+          lines,
+        });
+      }
+    }
+
+    if (duplicates) {
+      docOk = false;
+      pushIssue({
+        severity: "error",
+        type: "DUPLICATE_VOUCHER",
+        docNo: row.docNo,
+        date: row.date,
+        Store: row.Store,
+        expected: 1,
+        actual: found.length,
+        message: `Document ${row.docNo} has more than one costing voucher (${found.map((v) => v.VoucherNumber).join(", ")}). Recalculate costing to keep only ${primaryNumber}.`,
+        lines,
+      });
+    }
+
+    for (const line of row.lines || []) {
+      const tp = Number(tpMap[String(line.product)]) || 0;
+      if (!(tp > 0) && Number(line.boxes) > 0) {
+        pushIssue({
+          severity: "warning",
+          type: "MISSING_TP",
+          docNo: row.docNo,
+          date: row.date,
+          Store: row.Store,
+          product: line.product,
+          productName: productNameMap[String(line.product)] || "",
+          expected: null,
+          actual: line.rate,
+          message: `Product ${productNameMap[String(line.product)] || line.product} has no TP. Set TPPurchase on the SKU.`,
+          lines,
+        });
+      } else if (tp > 0 && Number(line.rate) > 0) {
+        const drift = Math.abs(Number(line.rate) - tp) / tp;
+        if (drift > 0.25) {
+          pushIssue({
+            severity: "warning",
+            type: "RATE_OUTLIER",
+            docNo: row.docNo,
+            date: row.date,
+            Store: row.Store,
+            product: line.product,
+            productName: productNameMap[String(line.product)] || "",
+            expected: tp,
+            actual: line.rate,
+            message: `Average rate ${line.rate} is more than 25% away from TP ${tp} for ${productNameMap[String(line.product)] || line.product}. Check opening qty/value and purchase gross amounts.`,
+            lines,
+          });
+        }
+      }
+    }
+
+    if (docOk) ok += 1;
+    void storeName;
+  }
+
+  const costingTypes = plan.distributor
+    ? ["DCV", "RSO", "CoR"]
+    : ["Co", "RSO", "CoR"];
+  const voucherDateRange = {
+    VoucherDate: {
+      $gte: new Date(`${startDate}T00:00:00.000Z`),
+      $lt: new Date(`${addDays(endDate, 1)}T00:00:00.000Z`),
+    },
+  };
+  const rangeVouchers = await Voucher.collection
+    .find({
+      VoucherType: { $in: costingTypes },
+      ...voucherDateRange,
+      ...(Store
+        ? {
+            "VoucharData.store": {
+              $in: [Store, toObjectId(Store)].filter(Boolean),
+            },
+          }
+        : {}),
+    })
+    .toArray();
+
+  // Also catch legacy CO / COR numbers whose type may still be Co/CoR.
+  const legacy = await Voucher.collection
+    .find({
+      VoucherNumber: {
+        $regex: plan.distributor ? /^(Dcv|RSO|CoR|COR)/ : /^(Co|CO|RSO|CoR|COR)/,
+      },
+      ...voucherDateRange,
+    })
+    .toArray();
+
+  const expectedNumbers = new Set(
+    expected.flatMap((row) => (row.voucherNumbers || []).map(String)),
+  );
+  for (const number of await postedReturnVoucherNumbers({
+    startDate,
+    endDate,
+    reqStore: plan.reqStore,
+  })) {
+    expectedNumbers.add(number);
+  }
+  const seenOrphans = new Set();
+  for (const voucher of [...rangeVouchers, ...legacy]) {
+    const number = String(voucher.VoucherNumber || "");
+    if (!number || expectedNumbers.has(number) || seenOrphans.has(number)) {
+      continue;
+    }
+    if (Store) {
+      const stores = (voucher.VoucharData || []).map((line) =>
+        String(line.store || ""),
+      );
+      if (stores.length && !stores.includes(String(Store))) continue;
+    }
+    seenOrphans.add(number);
+    actualTotal += voucherAmount(voucher);
+    pushIssue({
+      severity: "warning",
+      type: "ORPHAN_VOUCHER",
+      docNo: number,
+      date: voucher.VoucherDate,
+      Store: voucher.VoucharData?.[0]?.store || "",
+      expected: null,
+      actual: voucherAmount(voucher),
+      message: `Voucher ${number} has no posted source document in this range. Delete it or post/restore the source document, then recalculate costing.`,
+      lines: [],
+    });
+  }
+
+  const errorCount = issues.filter((issue) => issue.severity === "error").length;
+  const warningCount = issues.filter(
+    (issue) => issue.severity === "warning",
+  ).length;
+
+  return {
+    summary: {
+      documents: expected.length,
+      ok,
+      errors: errorCount,
+      warnings: warningCount,
+      expectedTotal: Number(expectedTotal.toFixed(4)),
+      actualTotal: Number(actualTotal.toFixed(4)),
+      difference: Number((actualTotal - expectedTotal).toFixed(4)),
+    },
+    issues,
+  };
 };
