@@ -3,408 +3,225 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
-import {
-  applyInvoiceKnockoff,
-  buildKnockoffFromCustomerCheque,
-} from "../../../utils/knockoff.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
+import {
+  addChequeReceivedAmount,
+  applyResolvedRemainingCuts,
+  chequeBankNameOf,
+  chequeUsedKnockoffOnAdd,
+  isAdvanceOrUnrealized,
+  isClearedStatus,
+  isRollbackStatus,
+  itemStatusOf,
+  lineTypeOf,
+  normalizeChequeWorkflowStatus,
+  rawInvoiceKeyOf,
+  reloadChequeTarget,
+  resolveChequeInvoiceTarget,
+  restoreRowsRemaining,
+  unusedChequeLines,
+  validateChequeInvoiceAmounts,
+} from "../../../utils/customerChequeLifecycle.js";
+import { money } from "../../../utils/number.js";
 import { CustomerChequeRepository } from "./customerCheque.repository.js";
 
 const customerChequeRepository = new CustomerChequeRepository();
 
-const ROLLBACK_STATUSES = new Set([
-  "Rejected",
-  "Return To Customer",
-  "Bounce",
-]);
-
-const normalizeStatus = (value) => {
-  const raw = String(value || "").trim();
-  if (!raw) return "";
-  if (raw.toLowerCase() === "bonce") return "Bounce";
-  return raw;
-};
-
-const isAdvanceOrUnrealize = (value) => {
-  const ref = String(value || "")
-    .trim()
-    .toLowerCase();
-  return ref === "advance" || ref === "unrealize";
-};
-
-const lineTypeOf = (row) =>
-  String(row?.Type || row?.type || "")
-    .trim();
-
-/** Raw key from FE: Invoice | invoice | SalesFlowRef | SalesInvoice */
-const rawInvoiceKeyOf = (row) =>
-  String(
-    row?.Invoice ??
-      row?.invoice ??
-      row?.SalesFlowRef ??
-      row?.SalesInvoice ??
-      "",
-  ).trim();
-
-/**
- * SalesFlowRef (or SalesInvoice) aaye → DB me SalesInvoice number save.
- * Target field: grouped.items.Invoice / table.Invoice (never leave SalesFlowRef).
- */
-const resolveSalesInvoiceNo = async (rawKey, type, cache, session) => {
-  const key = String(rawKey ?? "").trim();
-  if (!key) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      labels.customerChequeSalesInvoiceUnresolved,
-    );
-  }
-  if (isAdvanceOrUnrealize(key)) return key;
-
-  const kind = String(type || "")
-    .trim()
-    .toLowerCase();
-  // Opening: Invoice number as-is (not SalesFlowRef).
-  if (kind === "opening") return key;
-
-  if (cache.has(key)) return cache.get(key);
-
-  // Prefer SalesFlowRef match, else SalesInvoice number match.
-  const invoice =
-    await customerChequeRepository.findSalesInvoiceByRefOrNo(key, session);
-  const salesInvoiceNo = String(invoice?.SalesInvoice || "").trim();
-  if (!salesInvoiceNo) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      labels.customerChequeSalesInvoiceUnresolved,
-    );
-  }
-  cache.set(key, salesInvoiceNo);
-  cache.set(salesInvoiceNo, salesInvoiceNo);
-  return salesInvoiceNo;
-};
+const todayIsoDate = () => new Date().toLocaleDateString("en-CA");
 
 const buildGroupedFromTable = (table = [], fallbackStatus = "Pending") => {
   const map = new Map();
-
   for (const row of table) {
     const chq = String(row?.chq || "").trim();
     if (!chq) continue;
-
     if (!map.has(chq)) {
       map.set(chq, {
         chq,
-        status: String(row?.staus || fallbackStatus).trim() || "Pending",
+        status: String(row?.status || row?.staus || fallbackStatus).trim() || "Pending",
         items: [],
         knockoffReversed: false,
       });
     }
     map.get(chq).items.push(row);
   }
-
   return [...map.values()];
 };
 
-const docBaseRef = (doc) => doc.Code1 || `CCR-${doc._id}`;
-
-const chqKnockoffMeta = (doc, chq) => ({
-  VoucherNumber: `${docBaseRef(doc)}-${chq}`,
-  VoucherType: "CHQ",
-  VoucherDate: doc.ChqDate,
-  Ref: chq,
-});
+const stampRow = (row, invoice, type) => {
+  const bank = chequeBankNameOf(row);
+  const status = normalizeChequeWorkflowStatus(row?.status || row?.staus) || "Pending";
+  return {
+    ...row,
+    Invoice: invoice,
+    Type: type || lineTypeOf(row),
+    BankName: bank,
+    Bank: bank,
+    Amount: money(row?.Amount),
+    chq: String(row?.chq || "").trim(),
+    RealizeDate: String(row?.RealizeDate || "").trim(),
+    status,
+    staus: status,
+  };
+};
 
 const normalizeDoc = async (data, userId, session) => {
   const cache = new Map();
-  const status = normalizeStatus(data.status) || "Pending";
-
-  const invoiceArray = [];
-  for (const row of data.invoiceArray || []) {
+  const resolve = async (row) => {
+    const key = rawInvoiceKeyOf(row) || String(row?.invoice || "").trim();
     const type = lineTypeOf(row);
-    const salesInvoiceNo = await resolveSalesInvoiceNo(
-      rawInvoiceKeyOf(row) || row?.invoice,
-      type,
-      cache,
-      session,
-    );
-    invoiceArray.push({
-      ...row,
-      invoice: salesInvoiceNo,
-      Type: type,
-    });
-  }
+    const cacheKey = `${type}|${key}`;
+    if (cache.has(cacheKey)) return cache.get(cacheKey);
+    const target = await resolveChequeInvoiceTarget(key, type, session);
+    const invoice =
+      target.kind === "skip"
+        ? target.invoice
+        : target.kind === "missing"
+          ? key
+          : target.invoice;
+    const resolvedType =
+      target.kind === "opening" ? "Opening" : type || (target.kind === "sales" ? "Current" : type);
+    const value = { invoice, type: resolvedType, target };
+    cache.set(cacheKey, value);
+    return value;
+  };
 
   const table = [];
   for (const row of data.table || []) {
-    const type = lineTypeOf(row);
-    const salesInvoiceNo = await resolveSalesInvoiceNo(
-      rawInvoiceKeyOf(row),
-      type,
-      cache,
-      session,
-    );
-    table.push({
-      ...row,
-      Invoice: salesInvoiceNo,
-      Type: type,
+    const resolved = await resolve(row);
+    table.push(stampRow(row, resolved.invoice, resolved.type));
+  }
+
+  const invoiceArray = [];
+  const invoiceSource =
+    Array.isArray(data.invoiceArray) && data.invoiceArray.length
+      ? data.invoiceArray
+      : table;
+  for (const row of invoiceSource) {
+    const resolved = await resolve(row);
+    if (isAdvanceOrUnrealized(resolved.invoice)) continue;
+    invoiceArray.push({
+      invoice: resolved.invoice,
+      Amount: money(row.Amount ?? row.amount),
+      Type: resolved.type,
     });
   }
 
-  let grouped;
-  if (Array.isArray(data.grouped) && data.grouped.length) {
-    grouped = [];
-    for (const group of data.grouped) {
-      const items = [];
-      for (const item of group.items || []) {
-        const type = lineTypeOf(item);
-        // SalesFlowRef in → SalesInvoice number out on grouped.items.Invoice
-        const salesInvoiceNo = await resolveSalesInvoiceNo(
-          rawInvoiceKeyOf(item),
-          type,
-          cache,
-          session,
-        );
-        items.push({
-          ...item,
-          Invoice: salesInvoiceNo,
-          Type: type,
-        });
-      }
-      grouped.push({
-        ...group,
-        status: normalizeStatus(group.status) || status,
-        knockoffReversed: false,
-        items,
-      });
+  const groupedSource =
+    Array.isArray(data.grouped) && data.grouped.length
+      ? data.grouped
+      : buildGroupedFromTable(table, "Pending");
+  const grouped = [];
+  for (const group of groupedSource) {
+    const items = [];
+    for (const item of group.items?.length ? group.items : table.filter((row) => String(row.chq) === String(group.chq))) {
+      const resolved = await resolve(item);
+      items.push(stampRow(item, resolved.invoice, resolved.type));
     }
-  } else {
-    grouped = buildGroupedFromTable(table, status);
+    grouped.push({
+      ...group,
+      chq: String(group.chq || "").trim(),
+      status: "Pending",
+      knockoffReversed: false,
+      items,
+    });
   }
 
+  const code = String(data.Code1 || data.code || "").trim();
   return {
-    Code1: String(data.Code1 || "").trim(),
+    code,
+    Code1: code,
     ChqDate: data.ChqDate,
     Customer: data.Customer,
-    Store: data.Store,
-    status,
+    Store: data.Store || table.find((row) => row.Store)?.Store,
+    status: "false",
     invoiceArray,
     table,
     grouped,
     knockoffReversed: false,
+    remainingCutApplied: true,
+    knockoffOnAdd: false,
     createdBy: userId,
   };
 };
 
-const applyChequeKnockoff = async (doc, session) => {
-  const groups =
-    Array.isArray(doc.grouped) && doc.grouped.length
-      ? doc.grouped
-      : buildGroupedFromTable(doc.table, doc.status);
-
-  for (const group of groups) {
-    const items = group.items?.length
-      ? group.items
-      : (doc.table || []).filter(
-          (row) => String(row.chq || "").trim() === String(group.chq).trim(),
-        );
-    const invoiceData = buildKnockoffFromCustomerCheque(items, []);
-    if (!invoiceData.length) continue;
-
-    await applyInvoiceKnockoff({
-      invoiceData,
-      meta: chqKnockoffMeta(doc, group.chq),
-      reverse: false,
-      session,
-    });
-  }
-};
-
-const reverseChequeKnockoff = async (doc, chq, session) => {
-  const items = (doc.table || []).filter(
-    (row) => String(row.chq || "").trim() === String(chq).trim(),
-  );
-  const invoiceData = buildKnockoffFromCustomerCheque(items, []);
-  if (!invoiceData.length) return;
-
-  await applyInvoiceKnockoff({
-    invoiceData,
-    meta: chqKnockoffMeta(doc, chq),
-    reverse: true,
-    session,
-  });
-};
-
 const assertMonthOpen = async (date, userId) => {
-  const closeMonths =
-    await customerChequeRepository.findUserCloseMonths(userId);
+  const closeMonths = await customerChequeRepository.findUserCloseMonths(userId);
   if (isMonthClosed(date, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
 };
 
-/**
- * Received / Deposit / Clear (and any status update): force SalesInvoice number
- * on table + grouped.items + invoiceArray. Fixes old docs that still store SalesFlowRef.
- */
-const ensureDocInvoiceNos = async (doc, session, chqFilter = null) => {
-  const cache = new Map();
-  const targetChq = chqFilter ? String(chqFilter).trim() : null;
-
-  const nextInvoiceArray = [];
-  for (const row of doc.invoiceArray || []) {
-    const plain = row.toObject?.() || row;
-    const type = lineTypeOf(plain);
-    const salesInvoiceNo = await resolveSalesInvoiceNo(
-      rawInvoiceKeyOf(plain) || plain.invoice,
-      type,
-      cache,
-      session,
-    );
-    nextInvoiceArray.push({
-      ...plain,
-      invoice: salesInvoiceNo,
-      Type: type || plain.Type || "",
-    });
-  }
-  doc.invoiceArray = nextInvoiceArray;
-
-  const nextTable = [];
-  for (const row of doc.table || []) {
-    const plain = row.toObject?.() || row;
-    if (targetChq && String(plain.chq || "").trim() !== targetChq) {
-      nextTable.push(plain);
-      continue;
-    }
-    const type = lineTypeOf(plain);
-    const salesInvoiceNo = await resolveSalesInvoiceNo(
-      rawInvoiceKeyOf(plain),
-      type,
-      cache,
-      session,
-    );
-    nextTable.push({
-      ...plain,
-      Invoice: salesInvoiceNo,
-      Type: type || plain.Type || "",
-    });
-  }
-  doc.table = nextTable;
-
-  const nextGrouped = [];
-  for (const group of doc.grouped || []) {
-    const plain = group.toObject?.() || group;
-    if (targetChq && String(plain.chq || "").trim() !== targetChq) {
-      nextGrouped.push(plain);
-      continue;
-    }
-    const items = [];
-    for (const item of plain.items || []) {
-      const itemPlain = item.toObject?.() || item;
-      const type = lineTypeOf(itemPlain);
-      const salesInvoiceNo = await resolveSalesInvoiceNo(
-        rawInvoiceKeyOf(itemPlain),
-        type,
-        cache,
-        session,
-      );
-      items.push({
-        ...itemPlain,
-        Invoice: salesInvoiceNo,
-        Type: type || itemPlain.Type || "",
-      });
-    }
-    nextGrouped.push({ ...plain, items });
-  }
-  doc.grouped = nextGrouped;
-};
-
-const todayIsoDate = () => new Date().toLocaleDateString("en-CA");
-
 const setStatusOnDoc = (doc, status, chqFilter, extra = {}) => {
   const targetChq = chqFilter ? String(chqFilter).trim() : null;
+  const nextStatus = normalizeChequeWorkflowStatus(status);
 
   doc.table = (doc.table || []).map((row) => {
-    const plain = row.toObject?.() || row;
-    if (targetChq && String(plain.chq || "").trim() !== targetChq) return plain;
+    if (targetChq && String(row.chq || "").trim() !== targetChq) return row;
     return {
-      ...plain,
-      staus: status,
+      ...row,
+      status: nextStatus,
+      staus: nextStatus,
       RealizeDate:
-        extra.RealizeDate !== undefined
-          ? extra.RealizeDate
-          : plain.RealizeDate || "",
+        extra.RealizeDate !== undefined ? extra.RealizeDate : row.RealizeDate || "",
     };
   });
 
   doc.grouped = (doc.grouped || []).map((group) => {
-    const plain = group.toObject?.() || group;
-    if (targetChq && String(plain.chq || "").trim() !== targetChq) {
-      return plain;
-    }
+    if (targetChq && String(group.chq || "").trim() !== targetChq) return group;
     const next = {
-      ...plain,
-      status,
-      knockoffReversed:
-        extra.knockoffReversed !== undefined
-          ? extra.knockoffReversed
-          : plain.knockoffReversed,
-      Bank: extra.Bank !== undefined ? extra.Bank : plain.Bank,
-      Voucher:
-        extra.Voucher !== undefined ? extra.Voucher : plain.Voucher,
-      items: (plain.items || []).map((item) => {
-        const itemPlain = item.toObject?.() || item;
-        return {
-          ...itemPlain,
-          staus: status,
-          RealizeDate:
-            extra.RealizeDate !== undefined
-              ? extra.RealizeDate
-              : itemPlain.RealizeDate || "",
-        };
-      }),
+      ...group,
+      status: nextStatus,
+      Bank: extra.Bank !== undefined ? extra.Bank : group.Bank,
+      Voucher: extra.Voucher !== undefined ? extra.Voucher : group.Voucher,
+      items: (group.items || []).map((item) => ({
+        ...item,
+        status: nextStatus,
+        staus: nextStatus,
+        RealizeDate:
+          extra.RealizeDate !== undefined
+            ? extra.RealizeDate
+            : item.RealizeDate || "",
+      })),
     };
-    if (extra.RecOrRejectDate !== undefined) {
-      next.RecOrRejectDate = extra.RecOrRejectDate;
-    }
-    if (extra.DepositOrReturn !== undefined) {
-      next.DepositOrReturn = extra.DepositOrReturn;
-    }
+    if (extra.RecOrRejectDate !== undefined) next.RecOrRejectDate = extra.RecOrRejectDate;
+    if (extra.DepositOrReturn !== undefined) next.DepositOrReturn = extra.DepositOrReturn;
     return next;
   });
 
-  if (!targetChq) {
-    doc.status = status;
-    if (extra.knockoffReversed !== undefined) {
-      doc.knockoffReversed = extra.knockoffReversed;
-    }
-    if (extra.Voucher !== undefined) doc.Voucher = extra.Voucher;
-  } else {
-    const statuses = (doc.grouped || []).map((g) => g.status);
-    const unique = [...new Set(statuses)];
-    if (unique.length === 1) doc.status = unique[0];
-  }
+  const statuses = (doc.grouped || []).map((group) => group.status);
+  const unique = [...new Set(statuses)];
+  if (!targetChq || unique.length === 1) doc.status = unique[0] || nextStatus;
 };
 
 const getTargetGroups = (doc, chqFilter) => {
   const groups =
     Array.isArray(doc.grouped) && doc.grouped.length
-      ? doc.grouped.map((g) => g.toObject?.() || g)
+      ? doc.grouped
       : buildGroupedFromTable(doc.table, doc.status);
-
   if (!chqFilter) return groups;
   const chq = String(chqFilter).trim();
-  const matched = groups.filter((g) => String(g.chq).trim() === chq);
+  const matched = groups.filter((group) => String(group.chq).trim() === chq);
   if (!matched.length) {
-    throw new AppError(
-      HTTP_STATUS.NOT_FOUND,
-      labels.customerChequeChqNotFound,
-    );
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerChequeChqNotFound);
   }
   return matched;
+};
+
+const rowsForGroups = (doc, groups) => {
+  const chqs = new Set(groups.map((group) => String(group.chq || "").trim()));
+  const fromGroups = groups.flatMap((group) =>
+    group.items?.length
+      ? group.items
+      : (doc.table || []).filter((row) => chqs.has(String(row.chq || "").trim())),
+  );
+  return fromGroups.length
+    ? fromGroups
+    : (doc.table || []).filter((row) => chqs.has(String(row.chq || "").trim()));
 };
 
 const createClearBrVoucher = async ({
@@ -416,39 +233,31 @@ const createClearBrVoucher = async ({
   userId,
   session,
 }) => {
-  const items = groups.flatMap((g) => {
-    if (g.items?.length) return g.items;
-    return (doc.table || []).filter(
-      (row) => String(row.chq || "").trim() === String(g.chq).trim(),
-    );
-  });
-
-  const total = items.reduce((sum, row) => sum + (Number(row.Amount) || 0), 0);
+  const items = rowsForGroups(doc, groups);
+  const total = items.reduce((sum, row) => sum + money(row.Amount), 0);
   if (total <= 0) {
-    throw new AppError(
-      HTTP_STATUS.BAD_REQUEST,
-      labels.customerChequeClearAmountInvalid,
-    );
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.customerChequeClearAmountInvalid);
   }
 
-  const chequeNos = [...new Set(groups.map((g) => g.chq))].join(", ");
+  const chequeNos = [...new Set(groups.map((group) => group.chq))].join(", ");
   const date = VoucherDate || doc.ChqDate;
-
   await assertMonthOpen(date, userId);
 
   const prefix = getReceiptMonthPrefix("BR", date);
-  const lastNumber =
-    await customerChequeRepository.findLastBrNumberForMonth(prefix, session);
+  const lastNumber = await customerChequeRepository.findLastBrNumberForMonth(
+    prefix,
+    session,
+  );
   const VoucherNumber = getNextReceiptVoucherNumber("BR", date, lastNumber);
 
-  return await customerChequeRepository.createVoucher(
+  return customerChequeRepository.createVoucher(
     {
       VoucherType: "BR",
       VoucherNumber,
       VoucherDate: date,
       PaidTo: chequeNos,
       Cheque: chequeNos,
-      Ref: doc.Code1 || String(doc._id),
+      Ref: doc.Code1 || doc.code || String(doc._id),
       Type: "Cheque",
       Remarks: `Customer cheque clear - ${chequeNos}`,
       VoucherMainAccount,
@@ -482,154 +291,131 @@ const createClearBrVoucher = async ({
   );
 };
 
+const applyClearReceived = async (rows, session) => {
+  for (const row of rows) {
+    if (isClearedStatus(itemStatusOf(row))) continue;
+    const invoice = rawInvoiceKeyOf(row);
+    if (!invoice || isAdvanceOrUnrealized(invoice)) continue;
+    const target = await resolveChequeInvoiceTarget(invoice, lineTypeOf(row), session);
+    if (target.kind === "missing" || target.kind === "skip") continue;
+    await addChequeReceivedAmount(target, money(row.Amount), session);
+  }
+};
+
+const createOne = async (data, userId, session, assignedCode) => {
+  const code = String(assignedCode || data.Code1 || data.code || "").trim();
+  const payload = await normalizeDoc({ ...data, Code1: code, code }, userId, session);
+  const resolved = await validateChequeInvoiceAmounts(payload.table, session);
+  const created = await customerChequeRepository.create(payload, session);
+  await applyResolvedRemainingCuts(
+    resolved,
+    {
+      VoucherNumber: `${created.Code1 || created._id}`,
+      VoucherType: "CHQ",
+      VoucherDate: created.ChqDate,
+      Ref: created.Code1 || "",
+    },
+    session,
+  );
+  await writeActivityLog(
+    {
+      userId,
+      action: "create",
+      page: "Customer Cheque Received",
+      refNumber: created.Code1 || "",
+      responseStatus: 200,
+    },
+    session,
+  );
+  return created;
+};
+
 export const createCustomerChequeService = async (data, userId) => {
   const session = await mongoose.startSession();
   try {
     let createdId;
     await session.withTransaction(async () => {
-      const lastCode =
-        await customerChequeRepository.findLastCode1(session);
-      const payload = await normalizeDoc(
-        {
-          ...data,
-          Code1: String(data.Code1 || "").trim() || getNextCode(lastCode),
-        },
+      const lastCode = await customerChequeRepository.findLastCode1();
+      const created = await createOne(
+        data,
         userId,
         session,
-      );
-      const created = await customerChequeRepository.create(payload, session);
-      await applyChequeKnockoff(created, session);
-      await writeActivityLog(
-        {
-          userId,
-          action: "create",
-          page: "Customer Cheque Received",
-          refNumber: created.Code1 || created.ChqNo || "",
-          responseStatus: 200,
-        },
-        session,
+        String(data.Code1 || data.code || "").trim() || getNextCode(lastCode),
       );
       createdId = created._id;
     });
-    return await customerChequeRepository.findDetailedById(createdId);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw error;
+    return customerChequeRepository.findDetailedById(createdId);
   } finally {
     session.endSession();
   }
 };
 
 export const bulkCreateCustomerChequeService = async (data, userId) => {
-  const { customerCheques } = data;
   const session = await mongoose.startSession();
   try {
-    let createdIds = [];
+    const createdIds = [];
     await session.withTransaction(async () => {
-      let lastCode = await customerChequeRepository.findLastCode1(session);
-      const docs = [];
-      for (const item of customerCheques) {
-        const provided = String(item.Code1 || "").trim();
-        if (!provided) lastCode = getNextCode(lastCode);
-        docs.push(
-          await normalizeDoc(
-            { ...item, Code1: provided || lastCode },
-            userId,
-            session,
-          ),
-        );
+      let lastCode = await customerChequeRepository.findLastCode1();
+      for (const item of data.customerCheques || []) {
+        const provided = String(item.Code1 || item.code || "").trim();
+        const code = provided || getNextCode(lastCode);
+        const created = await createOne(item, userId, session, code);
+        createdIds.push(created._id);
+        lastCode = created.Code1;
       }
-      const created = await customerChequeRepository.createMany(docs, session);
-      for (const doc of created) {
-        await applyChequeKnockoff(doc, session);
-        await writeActivityLog(
-          {
-            userId,
-            action: "create",
-            page: "Customer Cheque Received",
-            refNumber: doc.Code1 || doc.ChqNo || "",
-            responseStatus: 200,
-          },
-          session,
-        );
-      }
-      createdIds = created.map((d) => d._id);
     });
-    return await customerChequeRepository.findDetailedByIds(createdIds);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw error;
+    return customerChequeRepository.findDetailedByIds(createdIds);
   } finally {
     session.endSession();
   }
 };
 
 export const updateCustomerChequeStatusService = async (data, userId) => {
-  const status = normalizeStatus(data.status);
+  const status = normalizeChequeWorkflowStatus(data.status);
   const chqFilter = data.chq ? String(data.chq).trim() : null;
   const session = await mongoose.startSession();
 
   try {
     let updatedId;
     await session.withTransaction(async () => {
-      const doc = await customerChequeRepository.findById(
-        data.customerChequeId,
-        session,
+      const found = await customerChequeRepository.findRawById(
+        data.customerChequeId || data.id,
       );
-      if (!doc) {
-        throw new AppError(
-          HTTP_STATUS.NOT_FOUND,
-          labels.customerChequeNotFound,
-        );
+      if (!found) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerChequeNotFound);
       }
-
-      // Received / Deposit / Clear / rollback — always persist SalesInvoice no
-      await ensureDocInvoiceNos(doc, session, chqFilter);
-
+      const doc = { ...found.raw };
       const targets = getTargetGroups(doc, chqFilter);
+      const knockoffOnAdd = chequeUsedKnockoffOnAdd(doc, found.collection);
 
       for (const group of targets) {
-        if (String(group.status) === status) {
+        const current = normalizeChequeWorkflowStatus(group.status);
+        if (current === status) {
           throw new AppError(
             HTTP_STATUS.BAD_REQUEST,
             labels.customerChequeStatusAlreadySet,
           );
         }
-        if (group.status === "Clear" && group.Voucher) {
-          throw new AppError(
-            HTTP_STATUS.BAD_REQUEST,
-            labels.customerChequeAlreadyCleared,
-          );
-        }
       }
 
-      if (ROLLBACK_STATUSES.has(status)) {
-        for (const group of targets) {
-          if (group.knockoffReversed) continue;
-          if (group.status === "Clear") {
-            throw new AppError(
-              HTTP_STATUS.BAD_REQUEST,
-              labels.customerChequeAlreadyCleared,
-            );
-          }
-          await reverseChequeKnockoff(doc, group.chq, session);
-        }
-        const rollbackDate =
-          data.RealizeDate ||
-          data.RecOrRejectDate ||
-          doc.ChqDate ||
-          todayIsoDate();
+      const statusDate =
+        data.RealizeDate ||
+        data.RecOrRejectDate ||
+        data.DepositOrReturn ||
+        data.Date ||
+        data.VoucherDate ||
+        doc.ChqDate ||
+        todayIsoDate();
+
+      if (isRollbackStatus(status)) {
+        if (status === "Bounce") await assertMonthOpen(statusDate, userId);
+        const rows = rowsForGroups(doc, targets);
+        await restoreRowsRemaining({ rows, knockoffOnAdd, session });
         setStatusOnDoc(doc, status, chqFilter, {
-          knockoffReversed: true,
           RealizeDate: data.RealizeDate || "",
-          ...(status === "Rejected"
-            ? { RecOrRejectDate: rollbackDate }
-            : {}),
+          RecOrRejectDate: statusDate,
           ...(status === "Return To Customer"
-            ? {
-                RecOrRejectDate: rollbackDate,
-                DepositOrReturn: rollbackDate,
-              }
+            ? { DepositOrReturn: statusDate }
             : {}),
         });
       } else if (status === "Clear") {
@@ -639,78 +425,68 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
             labels.customerChequeClearAccountsRequired,
           );
         }
-
         for (const group of targets) {
-          if (group.knockoffReversed || ROLLBACK_STATUSES.has(group.status)) {
+          if (isRollbackStatus(group.status)) {
             throw new AppError(
               HTTP_STATUS.BAD_REQUEST,
               labels.customerChequeCannotClearAfterRollback,
             );
           }
         }
-
+        const rows = rowsForGroups(doc, targets);
+        if (!knockoffOnAdd) await applyClearReceived(rows, session);
         const voucher = await createClearBrVoucher({
           doc,
           groups: targets,
           VoucherMainAccount: data.VoucherMainAccount,
           Account: data.Account,
-          VoucherDate: data.VoucherDate,
+          VoucherDate: data.VoucherDate || statusDate,
           userId,
           session,
         });
-
         setStatusOnDoc(doc, status, chqFilter, {
           Voucher: voucher._id,
           RealizeDate: data.RealizeDate || data.VoucherDate || doc.ChqDate,
         });
       } else {
-        // Pending / Received / Deposit — status only
         for (const group of targets) {
-          if (ROLLBACK_STATUSES.has(group.status) || group.knockoffReversed) {
+          if (isRollbackStatus(group.status) || isClearedStatus(group.status)) {
             throw new AppError(
               HTTP_STATUS.BAD_REQUEST,
-              labels.customerChequeCannotChangeAfterRollback,
-            );
-          }
-          if (group.status === "Clear") {
-            throw new AppError(
-              HTTP_STATUS.BAD_REQUEST,
-              labels.customerChequeAlreadyCleared,
+              isClearedStatus(group.status)
+                ? labels.customerChequeAlreadyCleared
+                : labels.customerChequeCannotChangeAfterRollback,
             );
           }
         }
-        const statusDate =
-          data.RealizeDate ||
-          data.RecOrRejectDate ||
-          data.DepositOrReturn ||
-          doc.ChqDate ||
-          todayIsoDate();
         setStatusOnDoc(doc, status, chqFilter, {
           RealizeDate: data.RealizeDate,
-          ...(status === "Received" || status === "Rejected"
-            ? { RecOrRejectDate: statusDate }
-            : {}),
-          ...(status === "Deposit" || status === "Return To Customer"
+          ...(status === "Received" ? { RecOrRejectDate: statusDate } : {}),
+          ...(status === "Deposit"
             ? {
                 DepositOrReturn: statusDate,
-                ...(status === "Deposit"
-                  ? {
-                      Bank:
-                        data.Bank || data.VoucherMainAccount || undefined,
-                    }
-                  : {}),
+                Bank: data.Bank || data.VoucherMainAccount || undefined,
               }
             : {}),
         });
       }
 
-      await customerChequeRepository.save(doc, session);
+      await customerChequeRepository.updateRaw(
+        found.collection,
+        doc._id,
+        {
+          table: doc.table,
+          grouped: doc.grouped,
+          status: doc.status,
+        },
+        session,
+      );
       await writeActivityLog(
         {
           userId,
           action: "update",
           page: "Customer Cheque Received",
-          refNumber: doc.Code1 || doc.ChqNo || "",
+          refNumber: doc.Code1 || doc.code || "",
           responseStatus: 200,
           payload: { status },
         },
@@ -719,14 +495,10 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
       updatedId = doc._id;
     });
 
-    return await customerChequeRepository.findDetailedById(updatedId);
+    return customerChequeRepository.findDetailedById(updatedId);
   } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error.code === 11000) {
-      throw new AppError(
-        HTTP_STATUS.CONFLICT,
-        labels.customerChequeVoucherExists,
-      );
+    if (error?.code === 11000) {
+      throw new AppError(HTTP_STATUS.CONFLICT, labels.customerChequeVoucherExists);
     }
     throw error;
   } finally {
@@ -734,14 +506,137 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
   }
 };
 
+export const deleteCustomerChequeService = async (customerChequeId, userId) => {
+  const session = await mongoose.startSession();
+  try {
+    let deleted;
+    await session.withTransaction(async () => {
+      const found = await customerChequeRepository.findRawById(customerChequeId);
+      if (!found) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerChequeNotFound);
+      }
+      const doc = found.raw;
+      await restoreRowsRemaining({
+        rows: doc.table || [],
+        knockoffOnAdd: chequeUsedKnockoffOnAdd(doc, found.collection),
+        session,
+      });
+      await customerChequeRepository.deleteRaw(found.collection, doc._id, session);
+      await writeActivityLog(
+        {
+          userId,
+          action: "delete",
+          page: "Customer Cheque Received",
+          refNumber: doc.Code1 || doc.code || "",
+          responseStatus: 200,
+        },
+        session,
+      );
+      deleted = { _id: doc._id, Code1: doc.Code1 || doc.code || "" };
+    });
+    return deleted;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const updateCustomerChequeService = async (data, userId) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const found = await customerChequeRepository.findRawById(
+        data.customerChequeId || data.id,
+      );
+      if (!found) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerChequeNotFound);
+      }
+      const current = found.raw;
+      const locked = (current.grouped || []).some(
+        (group) =>
+          isClearedStatus(group.status) || isRollbackStatus(group.status),
+      );
+      if (locked) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.customerChequeCannotChangeAfterRollback,
+        );
+      }
+      await restoreRowsRemaining({
+        rows: current.table || [],
+        knockoffOnAdd: chequeUsedKnockoffOnAdd(current, found.collection),
+        session,
+      });
+      const payload = await normalizeDoc(
+        {
+          ...data,
+          Code1: current.Code1 || current.code,
+          Customer: data.Customer || current.Customer,
+          ChqDate: data.ChqDate || current.ChqDate,
+        },
+        userId,
+        session,
+      );
+      const resolved = await validateChequeInvoiceAmounts(payload.table, session);
+      await applyResolvedRemainingCuts(
+        resolved,
+        {
+          VoucherNumber: String(current.Code1 || current.code || current._id),
+          VoucherType: "CHQ",
+          VoucherDate: payload.ChqDate,
+        },
+        session,
+      );
+      await customerChequeRepository.updateRaw(
+        found.collection,
+        current._id,
+        {
+          ChqDate: payload.ChqDate,
+          Customer: payload.Customer,
+          Store: payload.Store,
+          table: payload.table,
+          grouped: payload.grouped,
+          invoiceArray: payload.invoiceArray,
+          remainingCutApplied: true,
+          knockoffOnAdd: false,
+        },
+        session,
+      );
+      updatedId = current._id;
+    });
+    return customerChequeRepository.findDetailedById(updatedId);
+  } finally {
+    session.endSession();
+  }
+};
+
+export const updateCustomerChequeDateService = async (data) => {
+  const found = await customerChequeRepository.findRawById(
+    data.customerChequeId || data.id,
+  );
+  if (!found) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerChequeNotFound);
+  }
+  await customerChequeRepository.updateRaw(found.collection, found.raw._id, {
+    ChqDate: data.ChqDate,
+  });
+  return customerChequeRepository.findDetailedById(found.raw._id);
+};
+
 export const customerChequeListService = async () =>
   customerChequeRepository.findAll();
 
+export const customerChequeUnusedService = async () => unusedChequeLines();
+
+export const customerChequeOpenInvoicesService = async (customerId) =>
+  customerChequeRepository.findOpenInvoicesForCustomer(customerId);
+
 export const customerChequeDetailService = async (customerChequeId) => {
-  const doc =
-    await customerChequeRepository.findDetailedById(customerChequeId);
+  const doc = await customerChequeRepository.findDetailedById(customerChequeId);
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerChequeNotFound);
   }
   return doc;
 };
+
+export { reloadChequeTarget };

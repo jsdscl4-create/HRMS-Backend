@@ -4,7 +4,7 @@ import StockModal from "../model/stock.model.js";
 import { Sku } from "../modules/setups/productSetup/sku/sku.model.js";
 import { Location } from "../modules/setups/userSetups/location/location.model.js";
 import { Store } from "../modules/setups/userSetups/store/store.model.js";
-import { idOf, toObjectId } from "./objectId.js";
+import { idMatchList, idOf, toObjectId } from "./objectId.js";
 
 const idOrString = (value) => {
   const text = idOf(value);
@@ -106,11 +106,11 @@ const findProductBalances = async (productId, session) => {
 const sessionOpts = (session) => (session ? { session } : {});
 
 const nameMapOf = async (Model, ids, pick, session) => {
-  const oids = [...ids].map((id) => toObjectId(id)).filter(Boolean);
-  if (!oids.length) return new Map();
+  const matchIds = idMatchList([...ids]);
+  if (!matchIds.length) return new Map();
   // native collection: no sanitizeFilter / populate needed for a plain lookup
   const docs = await Model.collection
-    .find({ _id: { $in: oids } }, sessionOpts(session))
+    .find({ _id: { $in: matchIds } }, sessionOpts(session))
     .toArray();
   return new Map(docs.map((doc) => [String(doc._id), pick(doc)]));
 };

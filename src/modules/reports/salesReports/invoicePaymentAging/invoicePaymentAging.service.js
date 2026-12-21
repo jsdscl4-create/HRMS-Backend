@@ -86,6 +86,9 @@ export const invoicePaymentAgingService = async (body = {}) => {
       const chqAmount = money(
         unusedCheques.reduce((sum, entry) => sum + entry.amount, 0),
       );
+      const invoiceRemaining = invoice.remainingMissing
+        ? money(invoice.totalAmount - (invoice.totalAmount - invoice.agingRemaining) - chqAmount)
+        : money(invoice.agingRemaining);
 
       return {
         type: invoice.type,
@@ -98,7 +101,7 @@ export const invoicePaymentAgingService = async (body = {}) => {
         voucherPayment,
         voucherNumbers: uniqueJoined(paid.map((entry) => entry.voucher)),
         // Uncleared cheques already reduced the invoice, so they are added back.
-        agingRemaining: money(invoice.agingRemaining + chqAmount),
+        agingRemaining: money(invoiceRemaining + chqAmount),
         chqNumbers: uniqueJoined([
           ...paid.map((entry) => entry.chequeNo),
           ...unusedCheques.map((entry) => entry.number),

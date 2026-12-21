@@ -754,6 +754,9 @@ export const labels = {
   customerChequeVoucherExists: "Bank receipt voucher already exists",
   customerChequeSalesInvoiceUnresolved:
     "SalesInvoice number could not be resolved from SalesFlowRef",
+  customerChequeInvalidInvoices: "Cheque amount exceeds invoice remaining",
+  customerChequeDeletedSuccessfully: "Customer cheque deleted successfully",
+  customerChequeUpdatedSuccessfully: "Customer cheque updated successfully",
 
   salesFlowRefRequired: "SalesFlowRef is required",
   salesFlowRefAlreadyExists: "SalesFlowRef already exists",

@@ -5,7 +5,7 @@ import { Customer } from "../../../setups/customerSetups/customer/customer.model
 import { OrderBooker } from "../../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
-import { toObjectId } from "../../../../utils/objectId.js";
+import { idMatchList, toObjectId } from "../../../../utils/objectId.js";
 
 const AGG_OPTS = { allowDiskUse: true };
 
@@ -187,7 +187,7 @@ const loadByIds = async (db, collectionName, ids, projection) => {
   try {
     docs = await db
       .collection(collectionName)
-      .find({ _id: { $in: [...ids.values()] } }, { projection })
+      .find({ _id: { $in: idMatchList([...ids.keys()]) } }, { projection })
       .toArray();
   } catch {
     docs = [];
@@ -661,7 +661,7 @@ const loadCostRates = async (qtyMaps) => {
   const docs = await mongoose.connection.db
     .collection("products")
     .find(
-      { _id: { $in: [...ids.values()] } },
+      { _id: { $in: idMatchList([...ids.keys()]) } },
       { projection: { TPPurchase: 1, OpeningRate: 1, PurchaseDiscountPer: 1 } },
     )
     .toArray();

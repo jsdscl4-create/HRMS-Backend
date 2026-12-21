@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import {
   idOf,
   objectIdIn,
+  refIdMatch,
   toObjectId,
   toObjectIds,
 } from "../../../utils/objectId.js";
@@ -95,10 +96,10 @@ export class DeliveryChallanRepository {
 
   /** Delivered DCs for one distributor (invoice form DC picker). */
   async findDeliveredByDistributor(distributorId) {
-    const oid = toObjectId(distributorId);
-    if (!oid) return [];
+    const distributor = refIdMatch(distributorId);
+    if (!distributor) return [];
     return await OrderDc.find({
-      Distrbutor: oid,
+      Distrbutor: distributor,
       PostStatus: "Delivered",
     })
       .select(
@@ -174,7 +175,7 @@ export class DeliveryChallanRepository {
 
   async findOpenSaleOrdersByDistributor(distributorId) {
     return await DistributorSaleOrder.find({
-      Distrbutor: distributorId,
+      Distrbutor: refIdMatch(distributorId) ?? distributorId,
       PostStatus: mongoose.trusted({ $in: ["Accepted", "Process"] }),
     })
       .populate(

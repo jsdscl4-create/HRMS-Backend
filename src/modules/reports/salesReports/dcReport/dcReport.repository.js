@@ -4,6 +4,7 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { City } from "../../../setups/distributorSetups/city/city.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 import { nextDay } from "./dcReport.algorithm.js";
 
 const toObjectIds = (ids) =>
@@ -17,8 +18,8 @@ const toObjectIds = (ids) =>
 
 /** Native collection lookup — avoids schema cast issues with legacy string ids. */
 const byId = async (model, ids, fieldList) => {
-  const oids = toObjectIds(ids);
-  if (!oids.length) return new Map();
+  const matchIds = idMatchList(ids);
+  if (!matchIds.length) return new Map();
   const projection = { _id: 1 };
   for (const field of String(fieldList || "")
     .split(/\s+/)
@@ -26,7 +27,7 @@ const byId = async (model, ids, fieldList) => {
     projection[field] = 1;
   }
   const rows = await model.collection
-    .find({ _id: { $in: oids } }, { projection })
+    .find({ _id: { $in: matchIds } }, { projection })
     .toArray();
   return new Map(rows.map((row) => [String(row._id), row]));
 };

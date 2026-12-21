@@ -8,6 +8,7 @@ import { notDeleted } from "../../../utils/notDeleted.js";
 import { AdministrativeRepository } from "../../setups/accountSetups/administrative/administrative.repository.js";
 import { AccountOpening } from "../../setups/openings/accountOpening/accountOpening.model.js";
 import { voucherDateRange } from "../../reports/accountReports/clientLedger/clientLedger.repository.js";
+import { idMatchList } from "../../../utils/objectId.js";
 import EbfProfitDistribute from "./ebfProfitDistribute.model.js";
 
 const administrativeRepository = new AdministrativeRepository();
@@ -152,7 +153,7 @@ export class EbfProfitDistributeRepository {
    */
   async listEmployeesForEbf(empIds = []) {
     const db = mongoose.connection.db;
-    const ids = (empIds || []).map(toObjectId).filter(Boolean);
+    const ids = idMatchList(empIds);
     const filter = ids.length
       ? { _id: { $in: ids } }
       : { status: { $ne: "inactive" } };
@@ -170,15 +171,9 @@ export class EbfProfitDistributeRepository {
       })
       .toArray();
 
-    const designationIds = [
-      ...new Set(
-        employees
-          .map((row) => String(row.designationId || "").trim())
-          .filter(Boolean),
-      ),
-    ]
-      .map(toObjectId)
-      .filter(Boolean);
+    const designationIds = idMatchList(
+      employees.map((row) => String(row.designationId || "").trim()),
+    );
 
     const designations = designationIds.length
       ? await db

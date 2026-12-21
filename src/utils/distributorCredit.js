@@ -1,5 +1,6 @@
 import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoice.model.js";
 import { loadClientLedger, loadPartyAdvanceBalance } from "./knockoff.js";
+import { refIdMatch } from "./objectId.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -16,9 +17,10 @@ const round2 = (n) => Number((Number(n) || 0).toFixed(2));
  * In-memory Remaining filter avoids mongoose CastError on `$gt`.
  */
 const findUnpaidInvoices = async (distributorId) => {
-  if (!distributorId) return [];
+  const distributor = refIdMatch(distributorId);
+  if (!distributor) return [];
   const docs = await DistrbutorInvoice.find({
-    Distrbutor: distributorId,
+    Distrbutor: distributor,
     PostStatus: "Posted",
   })
     .select("InvoiceDate Remaining DitributorInvoiceCode")

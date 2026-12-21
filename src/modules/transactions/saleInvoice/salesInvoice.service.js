@@ -436,8 +436,17 @@ export const salesInvoiceDetailService = async (salesInvoiceId) => {
 
 export const addSalesInvoiceRemarksService = async (data) => {
   const invoiceNumber = String(data.SalesInvoice ?? "").trim();
+  const salesFlowRef = String(data.SalesFlowRef ?? "").trim();
   const invoice =
-    await salesInvoiceRepository.findBySalesInvoiceNumber(invoiceNumber);
+    (invoiceNumber
+      ? await salesInvoiceRepository.findBySalesInvoiceNumber(invoiceNumber)
+      : null) ||
+    (salesFlowRef
+      ? await salesInvoiceRepository.findBySalesFlowRef(salesFlowRef)
+      : null) ||
+    (invoiceNumber
+      ? await salesInvoiceRepository.findBySalesFlowRef(invoiceNumber)
+      : null);
   if (!invoice) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
   }

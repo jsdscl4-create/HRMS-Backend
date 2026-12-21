@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
-import { toObjectId } from "../../../../utils/objectId.js";
+import { idMatchList, toObjectId } from "../../../../utils/objectId.js";
 
 /**
  * Legacy purchase invoices store Vendor/Store/Location as id strings.
@@ -156,7 +156,7 @@ const attachDimensions = async (lines) => {
 
       const docs = await db
         .collection(collection)
-        .find({ _id: { $in: [...unique.values()] } }, { projection })
+        .find({ _id: { $in: idMatchList([...unique.keys()]) } }, { projection })
         .toArray();
       const byId = new Map(docs.map((d) => [String(d._id), d]));
 

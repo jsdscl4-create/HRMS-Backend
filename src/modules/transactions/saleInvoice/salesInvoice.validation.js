@@ -186,16 +186,25 @@ export const deleteSalesInvoiceSchema = z
 
 export const addSalesInvoiceRemarksSchema = z
   .object({
-    SalesInvoice: z
-      .string({ message: "SalesInvoice is required!" })
-      .trim()
-      .min(1, "SalesInvoice is required!"),
+    SalesInvoice: z.string().trim().optional(),
+    SalesFlowRef: z.string().trim().optional(),
     Remarks: z
       .string({ message: "Remarks is required!" })
       .trim()
       .min(1, "Remarks is required!"),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    const invoiceNumber = String(value.SalesInvoice || "").trim();
+    const salesFlowRef = String(value.SalesFlowRef || "").trim();
+    if (!invoiceNumber && !salesFlowRef) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "SalesInvoice is required!",
+        path: ["SalesInvoice"],
+      });
+    }
+  });
 
 export const salesInvoiceByIdsSchema = z
   .object({

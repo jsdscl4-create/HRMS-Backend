@@ -2,7 +2,7 @@ import StockModal from "../../../../model/stock.model.js";
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
-import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
+import { objectIdIn, refIdMatch, toObjectId } from "../../../../utils/objectId.js";
 import { callGetDataByDate } from "../shared/jsErpGetDataByDate.js";
 
 export class InventoryValuationSummaryRepository {
@@ -40,8 +40,8 @@ export class InventoryValuationSummaryRepository {
   }
 
   async findTotalProduct(productId, storeId) {
-    const product = toObjectId(productId);
-    const store = toObjectId(storeId);
+    const product = refIdMatch(productId);
+    const store = refIdMatch(storeId);
     if (!product || !store) return null;
     return StockModal.findOne({
       Product: product,

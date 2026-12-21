@@ -6,7 +6,7 @@ import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoic
 import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
 import { money } from "./number.js";
-import { idOf } from "./objectId.js";
+import { idMatchList, idOf } from "./objectId.js";
 import { ClientOpening } from "../modules/setups/openings/clientOpening/clientOpening.model.js";
 import Voucher from "../model/voucher.model.js";
 
@@ -672,11 +672,9 @@ const vouchersNet = async (start, asOf, ids) => {
     ]),
   );
 
-  const uniqueIds = [
-    ...new Set(idLists.flat().map((value) => String(value))),
-  ]
-    .filter((value) => mongoose.Types.ObjectId.isValid(value))
-    .map((value) => new mongoose.Types.ObjectId(value));
+  const uniqueIds = idMatchList(
+    idLists.flat().map((value) => String(value)),
+  );
 
   if (!uniqueIds.length) return 0;
 

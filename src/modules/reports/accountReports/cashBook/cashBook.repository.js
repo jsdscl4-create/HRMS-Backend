@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
-import { toObjectIds } from "../../../../utils/objectId.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { Administrative } from "../../../setups/accountSetups/administrative/administrative.model.js";
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
@@ -204,7 +204,7 @@ export class CashBookRepository {
   }
 
   async findAccountsByIds(ids = []) {
-    const oids = toObjectIds(ids);
+    const oids = idMatchList(ids);
     if (!oids.length) return [];
     return ChartOfAccount.find({ _id: { $in: oids }, ...notDeleted })
       .select({ AccountCode: 1, AccountName: 1 })
@@ -213,7 +213,7 @@ export class CashBookRepository {
 
   async findStoresByIds(storeIds = []) {
     const realIds = storeIds.filter((id) => id && id !== "0");
-    const oids = toObjectIds(realIds);
+    const oids = idMatchList(realIds);
     if (!oids.length) return [];
     return Store.find({ _id: { $in: oids }, ...notDeleted })
       .select({ StoreName: 1 })
@@ -313,7 +313,7 @@ export class CashBookRepository {
       clientIds.size
         ? Distributor.collection
             .find(
-              { _id: { $in: toObjectIds([...clientIds]) } },
+              { _id: { $in: idMatchList([...clientIds]) } },
               { projection: { DistrbutorName: 1 } },
             )
             .toArray()
@@ -321,21 +321,21 @@ export class CashBookRepository {
       clientIds.size
         ? Customer.collection
             .find(
-              { _id: { $in: toObjectIds([...clientIds]) } },
+              { _id: { $in: idMatchList([...clientIds]) } },
               { projection: { CutomerName: 1 } },
             )
             .toArray()
         : [],
       accountIds.size
         ? ChartOfAccount.find({
-            _id: { $in: toObjectIds([...accountIds]) },
+            _id: { $in: idMatchList([...accountIds]) },
             ...notDeleted,
           })
             .select({ AccountCode: 1, AccountName: 1 })
             .lean()
         : [],
       storeIds.size
-        ? Store.find({ _id: { $in: toObjectIds([...storeIds]) }, ...notDeleted })
+        ? Store.find({ _id: { $in: idMatchList([...storeIds]) }, ...notDeleted })
             .select({ StoreName: 1 })
             .lean()
         : [],

@@ -9,10 +9,13 @@ import { Distributor } from "../setups/distributorSetups/distributor/distributor
 import { PurchaseInvoice } from "../transactions/purchaseInovice/purchaseInvoice.model.js";
 import { SalesInvoice } from "../transactions/saleInvoice/salesInvoice.model.js";
 import { DistrbutorInvoice } from "../distributor/saleInvoice/saleInvoice.model.js";
-import { CustomerChqReceived } from "../transactions/customerCheque/customerCheque.model.js";
+import {
+  unusedChequeAmountByInvoice,
+  unusedChequeLines,
+} from "../../utils/customerChequeLifecycle.js";
 import { Customer } from "../setups/customerSetups/customer/customer.model.js";
 import { notDeleted } from "../../utils/notDeleted.js";
-import { toObjectId, toObjectIds } from "../../utils/objectId.js";
+import { idMatchList, toObjectId, toObjectIds } from "../../utils/objectId.js";
 import { voucherDateRange } from "../reports/accountReports/clientLedger/clientLedger.repository.js";
 import { SavedInvestmentReport } from "./savedInvestmentReport.model.js";
 const numExpr = (path) => ({
@@ -411,6 +414,7 @@ export class DashboardRepository {
     partyIds = null,
   }) {
     const ids = (storeIds || []).map(String).filter(Boolean);
+    const storeValues = idMatchList(ids);
     const result = new Map(ids.map((id) => [id, 0]));
     if (!ids.length || !startDate || !endDate) return result;
 
@@ -424,14 +428,13 @@ export class DashboardRepository {
     const start = new Date(String(startDate));
     const end = new Date(String(endDate));
 
-    // Store ids as strings only — legacy invoices store Store as string.
-    // Mixing ObjectIds changes the match set and inflates totals.
+    // Store refs may be legacy strings or ObjectIds — match both.
     const [salesDocs, openingDocs, dslDocs] = await Promise.all([
       SalesInvoice.collection
         .find({
           SalesInvoiceDate: { $gte: String(startDate), $lte: String(endDate) },
           PostStatus: true,
-          Store: { $in: ids },
+          Store: { $in: storeValues },
         })
         .project({
           SalesInvoice: 1,
@@ -452,7 +455,7 @@ export class DashboardRepository {
       DistrbutorInvoice.collection
         .find({
           InvoiceDate: { $gte: String(startDate), $lte: String(endDate) },
-          Store: { $in: ids },
+          Store: { $in: storeValues },
           $expr: {
             $ne: [
               { $toDouble: { $ifNull: ["$TotalAmount", 0] } },
@@ -493,19 +496,20 @@ export class DashboardRepository {
     const totalData = openSales.concat(dslDocs);
 
     const invoiceAgingAmount = (row) => {
-      const remaining =
-        Number(
-          row?.RemainingAmount ??
-            row?.RemaingAmount ??
-            row?.Remaining ??
-            Number(row?.Amount || 0) - Number(row?.RecivedAmount || 0),
-        ) || 0;
       const inv =
         row?.SalesInvoice || row?.Invoice || row?.DitributorInvoiceCode;
       const chq =
         inv != null && inv !== ""
           ? Number(chqByInvoice[String(inv)]) || 0
           : 0;
+      const rawRemaining =
+        row?.RemainingAmount ?? row?.RemaingAmount ?? row?.Remaining;
+      const remaining =
+        rawRemaining != null && rawRemaining !== ""
+          ? Number(rawRemaining) || 0
+          : Number(row?.Amount || row?.TotalAmount || 0) -
+            Number(row?.RecivedAmount || 0) -
+            chq;
       return remaining + chq;
     };
 
@@ -618,57 +622,10 @@ export class DashboardRepository {
     return map;
   }
 
-  /**
-   * Exact JS-ERP getOnlyUnused → invoice amount map.
-   * Reads legacy `customerchqreciveds` (4354 docs). New spelling collection
-   * is almost empty and must not be the only source.
-   */
+  /** Pending cheque amounts keyed by stored Invoice (SalesInvoice / opening Invoice). */
   async unusedChequeAmountByInvoice() {
-    const db = CustomerChqReceived.db;
-    const docs = await db
-      .collection("customerchqreciveds")
-      .find({})
-      .project({ grouped: 1 })
-      .toArray();
-
-    const allItems = docs.flatMap((doc) =>
-      (doc.grouped || []).flatMap((group) =>
-        (group.items || []).map((item) => ({
-          ...item,
-          status: item.status,
-          staus: item.staus,
-        })),
-      ),
-    );
-
-    const onlyPending = allItems
-      .filter((item) => {
-        const status = item.status || item.staus;
-        return (
-          status !== "Bounce" &&
-          status !== "Realize" &&
-          status !== "Reject" &&
-          status !== "Clear" &&
-          status !== "ReturntoCustomer" &&
-          status !== "Return to customer"
-        );
-      })
-      .filter((val) => val.staus !== "Return to customer")
-      .filter((chq) => chq.staus !== "Bounce")
-      .filter((re) => re.staus !== "Realize")
-      .filter((ret) => ret.staus !== "ReturntoCustomer")
-      .filter((val) => val.staus !== "Clear")
-      .filter((val) => val.staus !== "Reject");
-
-    const map = {};
-    for (const item of onlyPending) {
-      if (item.Invoice === undefined || item.Invoice === null || item.Invoice === "") {
-        continue;
-      }
-      const inv = String(item.Invoice);
-      map[inv] = (map[inv] || 0) + (Number(item.Amount) || 0);
-    }
-    return map;
+    const lines = await unusedChequeLines();
+    return unusedChequeAmountByInvoice(lines);
   }
 
   async findLatestSavedReport(reportDate) {

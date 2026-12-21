@@ -4,6 +4,7 @@ import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 
 const toObjectIds = (ids) =>
   [
@@ -135,9 +136,9 @@ export class TaxReportRepository {
       }
     }
 
-    const productOids = toObjectIds(productIds);
-    const customerOids = toObjectIds(customerIds);
-    const distributorOids = toObjectIds(distributorIds);
+    const productOids = idMatchList(productIds);
+    const customerOids = idMatchList(customerIds);
+    const distributorOids = idMatchList(distributorIds);
 
     const [products, customers, distributors] = await Promise.all([
       productOids.length

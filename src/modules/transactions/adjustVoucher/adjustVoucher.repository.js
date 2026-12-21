@@ -5,7 +5,7 @@ import { DistrbutorInvoice } from "../../distributor/saleInvoice/saleInvoice.mod
 import { InvoiceOpening } from "../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { loadPartyAdvanceLines } from "../../../utils/knockoff.js";
-import { toObjectId } from "../../../utils/objectId.js";
+import { refIdMatch } from "../../../utils/objectId.js";
 import { populateLean } from "../../../utils/safeRef.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
 import { PaymentReceived } from "../paymentReceived/paymentReceived.model.js";
@@ -103,11 +103,10 @@ export class AdjustVoucherRepository {
   }
 
   async findOpenSalesInvoicesByClient(clientId) {
-    const oid = toObjectId(clientId);
-    if (!oid) return [];
-    // Client must be ObjectId only — $in:[oid, string] / operators cast poorly on mongoose 9.
+    const client = refIdMatch(clientId);
+    if (!client) return [];
     return SalesInvoice.find({
-      Client: oid,
+      Client: client,
       PostStatus: true,
     })
       .select(
@@ -118,11 +117,11 @@ export class AdjustVoucherRepository {
   }
 
   async findOpenDistributorInvoicesByClient(clientId) {
-    const oid = toObjectId(clientId);
-    if (!oid) return [];
+    const distributor = refIdMatch(clientId);
+    if (!distributor) return [];
     // Remaining $gt cast-breaks on mongoose 9 — filter remaining in memory.
     const docs = await DistrbutorInvoice.find({
-      Distrbutor: oid,
+      Distrbutor: distributor,
       PostStatus: "Posted",
     })
       .select(
@@ -134,11 +133,11 @@ export class AdjustVoucherRepository {
   }
 
   async findOpenOpeningInvoicesByClient(clientId) {
-    const oid = toObjectId(clientId);
-    if (!oid) return [];
+    const client = refIdMatch(clientId);
+    if (!client) return [];
     return InvoiceOpening.find({
       softDelete: mongoose.trusted({ $ne: true }),
-      "InvoiceData.Client": oid,
+      "InvoiceData.Client": client,
     })
       .select("InvoiceData")
       .lean();

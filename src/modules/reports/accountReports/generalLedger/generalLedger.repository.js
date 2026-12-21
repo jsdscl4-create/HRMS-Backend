@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
-import { toObjectIds } from "../../../../utils/objectId.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
 import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
@@ -193,14 +193,14 @@ export class GeneralLedgerRepository {
     }
 
     if (accountIds.length) {
-      const oidIn = toObjectIds(accountIds);
+      const oidIn = idMatchList(accountIds);
       if (!oidIn.length) return [];
       // sanitizeFilter requires trusted() for $in
       filter._id = mongoose.trusted({ $in: oidIn });
     }
 
     if (Array.isArray(allowedAccountIds)) {
-      const allowed = toObjectIds(allowedAccountIds);
+      const allowed = idMatchList(allowedAccountIds);
       if (!allowed.length) return [];
       if (filter._id?.$in) {
         const allowedSet = new Set(allowed.map(String));
@@ -270,7 +270,7 @@ export class GeneralLedgerRepository {
 
   async findStoresByIds(storeIds = []) {
     const realIds = storeIds.filter((id) => id && id !== "0");
-    const oids = toObjectIds(realIds);
+    const oids = idMatchList(realIds);
     if (!oids.length) return [];
     return Store.find({ _id: { $in: oids }, ...notDeleted })
       .select({ StoreName: 1 })

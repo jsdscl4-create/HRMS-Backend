@@ -69,9 +69,7 @@ export class VisitReportRepository {
   }
 
   async findDistributorNames(ids = []) {
-    const oids = toMatchIds(ids).filter(
-      (id) => id instanceof mongoose.Types.ObjectId,
-    );
+    const oids = toMatchIds(ids);
     if (!oids.length) return new Map();
     const rows = await Distributor.collection
       .find(

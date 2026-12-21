@@ -102,7 +102,11 @@ export const clientAgingLedgerService = async (body = {}) => {
     if (hasClientFilter && !selectedClients.some((id) => text(id) === clientId)) {
       continue;
     }
-    const aging = invoice.remaining + sumRefs(invoice.refs, cheques);
+    const chqAmount = sumRefs(invoice.refs, cheques);
+    const remaining = invoice.remainingMissing
+      ? invoice.remaining - chqAmount
+      : invoice.remaining;
+    const aging = remaining + chqAmount;
     if (aging <= clientAgingLedgerMinInvoiceAging) continue;
     agingByClient.set(clientId, (agingByClient.get(clientId) || 0) + aging);
     if (!agingStores.has(clientId)) agingStores.set(clientId, new Set());
@@ -200,7 +204,11 @@ export const clientAgingLedgerService = async (body = {}) => {
   for (const invoice of invoices) {
     const clientId = text(invoice.clientId);
     if (!parties.has(clientId)) continue;
-    const aging = invoice.remaining + sumRefs(invoice.refs, cheques);
+    const chqAmount = sumRefs(invoice.refs, cheques);
+    const remaining = invoice.remainingMissing
+      ? invoice.remaining - chqAmount
+      : invoice.remaining;
+    const aging = remaining + chqAmount;
     if (aging <= clientAgingLedgerMinInvoiceAging) continue;
     scanFigure(clientId, normalizeStore(invoice.storeId), "aging", aging);
   }

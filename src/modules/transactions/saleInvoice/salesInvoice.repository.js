@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
-import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
+import {
+  idIn,
+  objectIdIn,
+  refIdMatch,
+  toObjectId,
+} from "../../../utils/objectId.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
@@ -47,6 +52,12 @@ export class SalesInvoiceRepository {
 
   async findBySalesInvoiceNumber(invoiceNumber) {
     return await SalesInvoice.findOne({ SalesInvoice: invoiceNumber }).lean();
+  }
+
+  async findBySalesFlowRef(salesFlowRef) {
+    const ref = String(salesFlowRef ?? "").trim();
+    if (!ref) return null;
+    return await SalesInvoice.findOne({ SalesFlowRef: ref }).lean();
   }
 
   async updateById(_id, data, session) {
@@ -188,10 +199,10 @@ export class SalesInvoiceRepository {
 
   /** Posted open invoices for one client (customer cheque invoice picker). */
   async findOpenByClient(clientId) {
-    const id = toObjectId(clientId);
-    if (!id) return [];
+    const client = refIdMatch(clientId);
+    if (!client) return [];
     return await SalesInvoice.find({
-      Client: id,
+      Client: client,
       PostStatus: true,
       RemainingAmount: mongoose.trusted({ $gt: 0.009 }),
     })
@@ -205,10 +216,10 @@ export class SalesInvoiceRepository {
 
   /** Posted open invoices for the clients on a receipt / JV picker. */
   async findOpenByClients(clientIds = []) {
-    const ids = toObjectIds(clientIds);
-    if (!ids.length) return [];
+    const clients = idIn(clientIds);
+    if (!clients) return [];
     return await SalesInvoice.find({
-      Client: mongoose.trusted({ $in: ids }),
+      Client: clients,
       PostStatus: true,
       RemainingAmount: mongoose.trusted({ $gt: 0.009 }),
     })
@@ -260,20 +271,21 @@ export class SalesInvoiceRepository {
     const max = Number(limit) || 0;
     if (!text && !max) {
       return await SalesInvoice.find(filter)
-        .select("SalesInvoice PostStatus Remarks")
+        .select("SalesInvoice SalesFlowRef PostStatus Remarks")
         .sort({ SalesInvoice: 1 })
         .lean();
     }
 
     if (text) {
       const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      filter.SalesInvoice = mongoose.trusted({
+      const regex = mongoose.trusted({
         $regex: escaped,
         $options: "i",
       });
+      filter.$or = [{ SalesInvoice: regex }, { SalesFlowRef: regex }];
     }
     const query = SalesInvoice.find(filter)
-      .select("SalesInvoice PostStatus Remarks")
+      .select("SalesInvoice SalesFlowRef PostStatus Remarks")
       .collation(numericCollation)
       .sort({ SalesInvoice: 1 });
     if (max) query.limit(max);

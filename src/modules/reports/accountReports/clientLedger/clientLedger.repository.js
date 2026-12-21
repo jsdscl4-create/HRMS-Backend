@@ -8,9 +8,9 @@ import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.mod
 import { ClientOpening } from "../../../setups/openings/clientOpening/clientOpening.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import {
+  idMatchList,
   objectIdIn,
   toObjectId,
-  toObjectIds,
 } from "../../../../utils/objectId.js";
 
 const dayStart = (day) => {
@@ -141,7 +141,7 @@ export class ClientLedgerRepository {
   }
 
   async findAccountsByIds(accountIds) {
-    const ids = toObjectIds(accountIds);
+    const ids = idMatchList(accountIds);
     if (!ids.length) return [];
     return ChartOfAccount.find({
       _id: mongoose.trusted({ $in: ids }),

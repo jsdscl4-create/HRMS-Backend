@@ -114,28 +114,64 @@ const chqStatusEnum = z.enum(
     "Pending",
     "Received",
     "Rejected",
+    "Reject",
     "Deposit",
     "Return To Customer",
+    "ReturntoCustomer",
+    "Return to customer",
     "Bounce",
     "Bonce",
     "Clear",
+    "Realize",
   ],
   { message: "status is invalid!" },
 );
 
+export const customerChequeIdSchema = z.object({
+  customerChequeId: objectId("Customer cheque id"),
+});
+
+export const updateCustomerChequeDateSchema = z
+  .object({
+    customerChequeId: objectId("Customer cheque id").optional(),
+    id: objectId("Customer cheque id").optional(),
+    ChqDate: z.string().trim().min(1, "ChqDate is required!"),
+  })
+  .passthrough();
+
+export const updateCustomerChequeSchema = z
+  .object({
+    ...customerChequeBody,
+    customerChequeId: objectId("Customer cheque id").optional(),
+    id: objectId("Customer cheque id").optional(),
+  })
+  .passthrough();
+
 export const updateCustomerChequeStatusSchema = z
   .object({
-    customerChequeId: objectId("Customer cheque id"),
+    customerChequeId: objectId("Customer cheque id").optional(),
+    id: objectId("Customer cheque id").optional(),
     status: chqStatusEnum,
     chq: optStr,
     RealizeDate: optStr,
+    RecOrRejectDate: optStr,
+    DepositOrReturn: optStr,
+    Date: optStr,
     VoucherDate: optStr,
     VoucherMainAccount: optObjectId,
     Account: optObjectId,
     Bank: optObjectId,
+    chqItems: z.array(z.any()).optional(),
   })
-  .strict()
+  .passthrough()
   .superRefine((data, ctx) => {
+    if (!data.customerChequeId && !data.id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["customerChequeId"],
+        message: "Customer cheque id is required!",
+      });
+    }
     const status =
       String(data.status || "").toLowerCase() === "bonce"
         ? "Bounce"
