@@ -12,6 +12,7 @@ import { StockAdjustment } from "../../../transactions/stockAdjustment/stockAdju
 import { StockReplacement } from "../../../transactions/stockReplacement/stockReplacement.model.js";
 import { InventoryTransferIn } from "../../../transactions/transferIn/transferIn.model.js";
 import { InventoryTransferOut } from "../../../transactions/transferOut/transferOut.model.js";
+import { rcReportPostedValues } from "../../../../constants/RcReport.constants.js";
 import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
 
 const AGG_OPTS = { allowDiskUse: true };
@@ -831,7 +832,9 @@ export const StockFlowRepository = {
     // TransferType value used by Internal Transfer documents in InventoryTransferOut.
     const INTERNAL_TRANSFER_TYPE = "Internal Transfer";
 
-    const rcPostedMatch = { PostStatus: { $ne: "false" } };
+    // Unpost stores boolean false. Legacy rows use string "false".
+    // $ne: "false" still matches boolean false, so only posted values count.
+    const rcPostedMatch = { PostStatus: { $in: rcReportPostedValues } };
     // New controller: Invoiced + Deliverd (legacy typo). Keep Delivered too.
     const dcDeliveredMatch = {
       PostStatus: { $in: ["Invoiced", "Deliverd", "Delivered"] },

@@ -5,6 +5,7 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   createRcService,
   rcListService,
+  postRcService,
   unpostRcService,
   updateRcService,
 } from "./rc.service.js";
@@ -23,6 +24,15 @@ export const updateRcController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.rcUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const postRcController = catchAsync(async (req, res) => {
+  const data = await postRcService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.rcPostedSuccessfully,
     data,
   });
 });

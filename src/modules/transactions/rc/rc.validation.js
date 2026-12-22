@@ -62,3 +62,5 @@ export const unpostRcSchema = z
     rcId: objectId("RC id"),
   })
   .strict();
+
+export const postRcSchema = unpostRcSchema;

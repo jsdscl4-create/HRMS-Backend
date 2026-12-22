@@ -297,6 +297,46 @@ export const rcListService = async (query = {}) => {
   });
 };
 
+export const postRcService = async (data) => {
+  const { rcId } = data;
+  const existing = await rcRepository.findById(rcId);
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
+  }
+  if (isRcPosted(existing.PostStatus)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.rcAlreadyPosted);
+  }
+
+  const rows = existing.RcData || [];
+  const productMap = await loadProductMap(rows);
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      // Unpost stock reverse karta hai; post usi qty ko wapas add karta hai.
+      await applyRcStock(
+        rows,
+        existing.Store,
+        existing.Location,
+        productMap,
+        session,
+      );
+      await rcRepository.updateById(
+        rcId,
+        { PostStatus: true },
+        session,
+      );
+    });
+
+    return await rcRepository.findDetailedById(rcId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
 export const unpostRcService = async (data) => {
   const { rcId } = data;
   const existing = await rcRepository.findById(rcId);

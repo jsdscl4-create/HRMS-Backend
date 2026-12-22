@@ -4,11 +4,13 @@ import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   createRcController,
   rcListController,
+  postRcController,
   unpostRcController,
   updateRcController,
 } from "./rc.controller.js";
 import {
   createRcSchema,
+  postRcSchema,
   unpostRcSchema,
   updateRcSchema,
 } from "./rc.validation.js";
@@ -27,6 +29,13 @@ rcRoutes.patch(
   authMiddleware,
   validationPipe(updateRcSchema),
   updateRcController,
+);
+
+rcRoutes.patch(
+  "/post",
+  authMiddleware,
+  validationPipe(postRcSchema),
+  postRcController,
 );
 
 rcRoutes.patch(

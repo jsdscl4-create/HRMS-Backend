@@ -415,11 +415,13 @@ export const labels = {
   rcCreatedSuccessfully: "RC created successfully",
   rcUpdatedSuccessfully: "RC updated successfully",
   rcUnpostedSuccessfully: "RC unposted successfully",
+  rcPostedSuccessfully: "RC posted successfully",
   rcFetchedSuccessfully: "RC fetched successfully",
   rcAlreadyExists: "RC already exists",
   rcNotFound: "RC not found",
   rcCannotUpdatePosted: "Posted RC cannot be updated",
   rcNotPosted: "RC is not posted",
+  rcAlreadyPosted: "RC is already posted",
   rcProductNotFound: "One or more products not found",
   rcProductPackingInvalid:
     "Product packing is invalid (BoxinCarton is required)",
