@@ -107,9 +107,11 @@ const applySalesInvoice = async ({
 }) => {
   const total = money(salesInvoice.TotalAmount);
   const received = money(salesInvoice.RecivedAmount);
-  const remaining = money(
-    Number(salesInvoice.RemainingAmount) || Math.max(total - received, 0),
-  );
+  const storedRemaining = salesInvoice.RemainingAmount;
+  const remaining =
+    storedRemaining != null && storedRemaining !== ""
+      ? money(storedRemaining)
+      : money(Math.max(total - received, 0));
   const amount = money(invoiceAmount);
 
   if (amount > remaining) {
@@ -120,7 +122,7 @@ const applySalesInvoice = async ({
   }
 
   const nextReceived = money(received + amount);
-  const nextRemaining = money(Math.max(total - nextReceived, 0));
+  const nextRemaining = money(Math.max(remaining - amount, 0));
   const paymentDetail = Array.isArray(salesInvoice.PaymentDetail)
     ? [...salesInvoice.PaymentDetail]
     : [];
@@ -223,9 +225,10 @@ export const knockoffDataService = async (clientId) => {
   for (const invoice of salesInvoices || []) {
     const total = Number(invoice.TotalAmount) || 0;
     const received = Number(invoice.RecivedAmount) || 0;
-    const remaining = money(
-      Number(invoice.RemainingAmount) || Math.max(total - received, 0),
-    );
+    const remaining =
+      invoice.RemainingAmount != null && invoice.RemainingAmount !== ""
+        ? money(invoice.RemainingAmount)
+        : money(Math.max(total - received, 0));
     if (remaining <= 0) continue;
     const number = String(
       invoice.SalesInvoice || invoice.SalesFlowRef || "",

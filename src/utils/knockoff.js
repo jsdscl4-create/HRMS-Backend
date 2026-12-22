@@ -278,8 +278,12 @@ const pickKnockoffTarget = (candidates, amount, reverse) => {
 const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
   const total = money(invoice.TotalAmount);
   const received = money(invoice.RecivedAmount);
-  const remaining = money(
-    Number(invoice.RemainingAmount) || Math.max(total - received, 0),
+  // Pending cheque already cuts RemainingAmount and does not raise RecivedAmount.
+  // Cash / knockoff must subtract from that remaining, not rebuild Total − Received.
+  const remaining = remainingStoredOrBalance(
+    total,
+    received,
+    invoice.RemainingAmount,
   );
   const payAmount = money(amount);
 
@@ -297,7 +301,7 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
         `${labels.knockoffReverseFailed}: ${invoice.SalesInvoice}`,
       );
     }
-    nextRemaining = money(Math.max(total - nextReceived, 0));
+    nextRemaining = money(Math.min(total, remaining + payAmount));
     nextPaymentDetail = nextPaymentDetail.filter((p) => {
       if (Array.isArray(p)) return true;
       const voucher = String(p?.VoucherNumber || p?.voucherNumber || "");
@@ -311,7 +315,7 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
       );
     }
     nextReceived = money(received + payAmount);
-    nextRemaining = money(Math.max(total - nextReceived, 0));
+    nextRemaining = money(Math.max(remaining - payAmount, 0));
     if (String(meta.VoucherType || "") === "CR") {
       nextPaymentDetail.push({
         type: "Cash",
@@ -347,8 +351,10 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
 const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
   const total = money(invoice.TotalAmount);
   const received = money(invoice.RecivedAmount);
-  const remaining = money(
-    Number(invoice.Remaining) || Math.max(total - received, 0),
+  const remaining = remainingStoredOrBalance(
+    total,
+    received,
+    invoice.Remaining,
   );
   const payAmount = money(amount);
   const code =
@@ -365,7 +371,7 @@ const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
         `${labels.knockoffReverseFailed}: ${code}`,
       );
     }
-    nextRemaining = money(Math.max(total - nextReceived, 0));
+    nextRemaining = money(Math.min(total, remaining + payAmount));
   } else {
     if (payAmount > remaining) {
       throw new AppError(
@@ -374,7 +380,7 @@ const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
       );
     }
     nextReceived = money(received + payAmount);
-    nextRemaining = money(Math.max(total - nextReceived, 0));
+    nextRemaining = money(Math.max(remaining - payAmount, 0));
   }
 
   await DistrbutorInvoice.findByIdAndUpdate(
