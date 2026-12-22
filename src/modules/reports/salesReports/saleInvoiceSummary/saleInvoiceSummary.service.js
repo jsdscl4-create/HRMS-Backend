@@ -59,12 +59,19 @@ const roundRupee = (value) => {
 };
 
 /**
- * Invoice bill total used by every Sales Invoice Summary type.
- * Posted sales TotalAmount is already nearest rupee and matches Daily Sales.
- * Paisa line nets stay on gross/discount/GST columns; the bill total is rounded
- * once per invoice so grouped reports do not drift by the rupee round-off.
+ * Old popup Total column.
+ * Gross − discount − GST − TTS + add freight − less freight.
+ * Invoice Wise Without Calculation keeps the stored header total.
  */
-const invoiceBillTotal = (row) => roundRupee(row.totalAmount);
+const columnTotal = (row) =>
+  money(
+    money(row.grossAmount) -
+      money(row.discount) -
+      money(row.gst) -
+      money(row.tts) +
+      money(row.addFreightAmount) -
+      money(row.lessFreightAmount),
+  );
 
 const geoName = (row) => ({
   city: row.cityDoc?.CityName || "",
@@ -72,10 +79,17 @@ const geoName = (row) => ({
   region: row.regionDoc?.RegionName || "",
 });
 
-const mapInvoiceRow = (row, index) => {
+const mapInvoiceRow = (row, index, summary) => {
   const clientName = clientNameOf(row);
   const { city, zone, region } = geoName(row);
-  const totalAmount = invoiceBillTotal(row);
+  // Distributor / return: keep stored total (return = negated net, old ProductAmount).
+  // Invoice-wise sales: Gross − discount − GST − TTS ± freight (old popup Total).
+  const totalAmount =
+    summary === "invoiceWiseWithGst" ||
+    row.source === "distributor" ||
+    row.source === "return"
+      ? money(row.totalAmount)
+      : columnTotal(row);
   return {
     index: index + 1,
     source: row.source || "sales",
@@ -424,7 +438,7 @@ const buildInvoiceSummary = async (filters, summary, meta) => {
         String(a.date).localeCompare(String(b.date)) ||
         String(a.invoice).localeCompare(String(b.invoice)),
     )
-    .map((row, index) => mapInvoiceRow(row, index));
+    .map((row, index) => mapInvoiceRow(row, index, summary));
 
   const rows = groupRows(mapped, summary);
 

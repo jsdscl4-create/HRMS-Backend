@@ -415,13 +415,11 @@ export const labels = {
   rcCreatedSuccessfully: "RC created successfully",
   rcUpdatedSuccessfully: "RC updated successfully",
   rcUnpostedSuccessfully: "RC unposted successfully",
-  rcPostedSuccessfully: "RC posted successfully",
   rcFetchedSuccessfully: "RC fetched successfully",
   rcAlreadyExists: "RC already exists",
   rcNotFound: "RC not found",
   rcCannotUpdatePosted: "Posted RC cannot be updated",
   rcNotPosted: "RC is not posted",
-  rcAlreadyPosted: "RC is already posted",
   rcProductNotFound: "One or more products not found",
   rcProductPackingInvalid:
     "Product packing is invalid (BoxinCarton is required)",
@@ -735,11 +733,10 @@ export const labels = {
   adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",
   adjustVoucherNotFound: "Voucher not found",
   adjustVoucherEntryNotFound: "Voucher entry not found",
-  adjustVoucherNotAdvance:
-    "Only advance or sales return voucher entries can be adjusted",
+  adjustVoucherNotAdvance: "Only advance voucher entries can be adjusted",
   adjustVoucherInvoiceNotFound: "Invoice not found",
   adjustVoucherAmountExceedsAdvance:
-    "Adjust amount exceeds remaining voucher amount",
+    "Adjust amount exceeds remaining advance on voucher entry",
   adjustVoucherAmountExceedsInvoice:
     "Adjust amount exceeds invoice remaining amount",
   adjustVoucherInvoiceDataRequired:
@@ -782,6 +779,7 @@ export const labels = {
   saleOrderStatusLocked: "Only Accepted sale orders can change status",
   saleOrderStatusInvalid: "Status must be Process or Cancelled",
   saleOrderCreditCheckedSuccessfully: "Sale order credit checked successfully",
+  saleOrderSndProductRequired: "Sale order products must be SND products",
   creditLimitExceeded: "Credit limit exceeded",
 
   deliveryChallanCreatedSuccessfully: "Delivery challan created successfully",

@@ -5,7 +5,6 @@ import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import {
   applyInvoiceKnockoff,
-  isSalesReturnKnockoffLine,
   resolveInvoiceAdjustKnockoff,
 } from "../../../utils/knockoff.js";
 import { money } from "../../../utils/number.js";
@@ -107,11 +106,9 @@ const applySalesInvoice = async ({
 }) => {
   const total = money(salesInvoice.TotalAmount);
   const received = money(salesInvoice.RecivedAmount);
-  const storedRemaining = salesInvoice.RemainingAmount;
-  const remaining =
-    storedRemaining != null && storedRemaining !== ""
-      ? money(storedRemaining)
-      : money(Math.max(total - received, 0));
+  const remaining = money(
+    Number(salesInvoice.RemainingAmount) || Math.max(total - received, 0),
+  );
   const amount = money(invoiceAmount);
 
   if (amount > remaining) {
@@ -122,7 +119,7 @@ const applySalesInvoice = async ({
   }
 
   const nextReceived = money(received + amount);
-  const nextRemaining = money(Math.max(remaining - amount, 0));
+  const nextRemaining = money(Math.max(total - nextReceived, 0));
   const paymentDetail = Array.isArray(salesInvoice.PaymentDetail)
     ? [...salesInvoice.PaymentDetail]
     : [];
@@ -183,52 +180,34 @@ export const knockoffDataService = async (clientId) => {
 
   const want = String(clientId);
 
-  const [
-    advanceLines,
-    salesReturnLines,
-    salesInvoices,
-    distributorInvoices,
-    openings,
-  ] = await Promise.all([
-    adjustVoucherRepository.findAdvanceVoucherLinesByClient(clientId),
-    adjustVoucherRepository.findSalesReturnVoucherLinesByClient(clientId),
-    adjustVoucherRepository.findOpenSalesInvoicesByClient(clientId),
-    adjustVoucherRepository.findOpenDistributorInvoicesByClient(clientId),
-    adjustVoucherRepository.findOpenOpeningInvoicesByClient(clientId),
-  ]);
+  const [advanceLines, salesInvoices, distributorInvoices, openings] =
+    await Promise.all([
+      adjustVoucherRepository.findAdvanceVoucherLinesByClient(clientId),
+      adjustVoucherRepository.findOpenSalesInvoicesByClient(clientId),
+      adjustVoucherRepository.findOpenDistributorInvoicesByClient(clientId),
+      adjustVoucherRepository.findOpenOpeningInvoicesByClient(clientId),
+    ]);
 
-  const seenVouchers = new Set();
-  const voucherOptions = [...(advanceLines || []), ...(salesReturnLines || [])]
-    .map((line) => {
-      const available = money(line.available);
-      const entryId = Number(line.entryId);
-      return {
-        voucherNumber: line.voucherNumber,
-        voucherType: line.voucherType,
-        entryId: Number.isFinite(entryId) ? entryId : 1,
-        available,
-        label: `${line.voucherNumber} (${available})`,
-      };
-    })
-    .filter((line) => {
-      const key = `${line.voucherNumber}:${line.entryId}`;
-      if (seenVouchers.has(key)) return false;
-      seenVouchers.add(key);
-      return true;
-    })
-    .sort((a, b) =>
-      String(b.voucherNumber).localeCompare(String(a.voucherNumber)),
-    );
+  const voucherOptions = (advanceLines || []).map((line) => {
+    const available = money(line.available);
+    const entryId = Number(line.entryId);
+    return {
+      voucherNumber: line.voucherNumber,
+      voucherType: line.voucherType,
+      entryId: Number.isFinite(entryId) ? entryId : 1,
+      available,
+      label: `${line.voucherNumber} (${available})`,
+    };
+  });
 
   const invoiceMap = new Map();
 
   for (const invoice of salesInvoices || []) {
     const total = Number(invoice.TotalAmount) || 0;
     const received = Number(invoice.RecivedAmount) || 0;
-    const remaining =
-      invoice.RemainingAmount != null && invoice.RemainingAmount !== ""
-        ? money(invoice.RemainingAmount)
-        : money(Math.max(total - received, 0));
+    const remaining = money(
+      Number(invoice.RemainingAmount) || Math.max(total - received, 0),
+    );
     if (remaining <= 0) continue;
     const number = String(
       invoice.SalesInvoice || invoice.SalesFlowRef || "",
@@ -321,8 +300,7 @@ export const adjustVoucherService = async (data, userId) => {
       }
 
       const line = lines[lineIndex];
-      const salesReturnLine = isSalesReturnKnockoffLine(voucher, line, lines);
-      if (!isAdvanceLine(line) && !salesReturnLine) {
+      if (!isAdvanceLine(line)) {
         throw new AppError(
           HTTP_STATUS.BAD_REQUEST,
           labels.adjustVoucherNotAdvance,

@@ -23,11 +23,37 @@ const resolveTotalAmount = (data) => {
   return sumOrderAmount(data.OrderData);
 };
 
+const isSndProduct = (product) => {
+  const flag = product?.isForSND;
+  return flag === true || flag === "true" || flag === 1 || flag === "1";
+};
+
+const assertSaleOrderSndProducts = async (orderData = []) => {
+  const productIds = [
+    ...new Set(
+      (orderData || [])
+        .map((row) => String(row?.product?._id ?? row?.product ?? "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  const products = await saleOrderRepository.findProductsByIds(productIds);
+  const byId = new Map(products.map((product) => [String(product._id), product]));
+  const blocked = productIds.some((id) => !isSndProduct(byId.get(id)));
+  if (!productIds.length || blocked) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.saleOrderSndProductRequired,
+    );
+  }
+};
+
 export const createSaleOrderService = async (data, userId) => {
   const dist = await saleOrderRepository.findDistributorById(data.Distrbutor);
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+
+  await assertSaleOrderSndProducts(data.OrderData);
 
   // Credit / aging is enforced on Process only — create stays open.
   const total = resolveTotalAmount(data);

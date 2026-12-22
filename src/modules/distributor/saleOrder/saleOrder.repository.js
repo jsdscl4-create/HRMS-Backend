@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { objectIdIn } from "../../../utils/objectId.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
+import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { DistributorSaleOrder } from "./saleOrder.model.js";
 
 const withDetails = (query) =>
@@ -18,6 +20,14 @@ const withDetails = (query) =>
 export class SaleOrderRepository {
   async findDistributorById(_id) {
     return await Distributor.findById(_id).lean();
+  }
+
+  async findProductsByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+    return await Sku.find({ _id: idFilter })
+      .select("isForSND ProductName")
+      .lean();
   }
 
   async findLastOrderCode(session) {

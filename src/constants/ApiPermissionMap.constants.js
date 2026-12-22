@@ -1079,11 +1079,6 @@ export const apiPermissionMap = [
     ["PATCH"],
   ),
   entry(
-    "/api/rc/post",
-    ["Post RC", "Post Distributor RC"],
-    ["PATCH"],
-  ),
-  entry(
     "/api/rc/unpost",
     ["UnPost RC", "UnPost Distributor RC"],
     ["PATCH"],
