@@ -4,6 +4,7 @@ import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   cancelDeliveryChallanController,
   createDeliveryChallanController,
+  deleteDeliveryChallanController,
   deliveryChallanDeliveredByDistributorController,
   deliveryChallanDetailController,
   deliveryChallanListController,
@@ -13,6 +14,7 @@ import {
 import {
   cancelDeliveryChallanSchema,
   createDeliveryChallanSchema,
+  deleteDeliveryChallanSchema,
   updateDeliveryChallanBiltySchema,
 } from "./deliveryChallan.validation.js";
 
@@ -37,6 +39,13 @@ deliveryChallanRoutes.patch(
   authMiddleware,
   validationPipe(cancelDeliveryChallanSchema),
   cancelDeliveryChallanController,
+);
+
+deliveryChallanRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteDeliveryChallanSchema),
+  deleteDeliveryChallanController,
 );
 
 deliveryChallanRoutes.get(

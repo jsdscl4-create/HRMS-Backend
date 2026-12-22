@@ -3,6 +3,7 @@ import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { objectIdIn } from "../../../utils/objectId.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
 import { DistributorSaleOrder } from "./saleOrder.model.js";
 
 const withDetails = (query) =>
@@ -100,5 +101,29 @@ export class SaleOrderRepository {
       { $set: { PostStatus } },
       { returnDocument: 'after' },
     ).lean();
+  }
+
+  async findById(_id, session) {
+    return await DistributorSaleOrder.findById(_id)
+      .session(session ?? null)
+      .lean();
+  }
+
+  async findActiveDcByOrderCode(orderCode, session) {
+    const code = String(orderCode || "").trim();
+    if (!code) return null;
+    return await OrderDc.findOne({
+      "DCData.Order": code,
+      PostStatus: mongoose.trusted({ $ne: "Cancelled" }),
+    })
+      .select("_id DCCode PostStatus")
+      .session(session ?? null)
+      .lean();
+  }
+
+  async deleteById(_id, session) {
+    return await DistributorSaleOrder.findByIdAndDelete(_id)
+      .session(session ?? null)
+      .lean();
   }
 }

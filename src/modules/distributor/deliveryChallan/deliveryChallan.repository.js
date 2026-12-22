@@ -234,6 +234,12 @@ export class DeliveryChallanRepository {
     ).lean();
   }
 
+  async deleteById(_id, session) {
+    return await OrderDc.findByIdAndDelete(_id)
+      .session(session ?? null)
+      .lean();
+  }
+
   buildDeliveredMap(dcDocs = []) {
     const map = new Map();
     for (const dc of dcDocs) {

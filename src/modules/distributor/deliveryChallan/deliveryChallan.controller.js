@@ -5,6 +5,7 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   cancelDeliveryChallanService,
   createDeliveryChallanService,
+  deleteDeliveryChallanService,
   deliveryChallanDeliveredByDistributorService,
   deliveryChallanDetailService,
   deliveryChallanListService,
@@ -84,6 +85,15 @@ export const updateDeliveryChallanBiltyController = catchAsync(
     });
   },
 );
+
+export const deleteDeliveryChallanController = catchAsync(async (req, res) => {
+  const data = await deleteDeliveryChallanService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanDeletedSuccessfully,
+    data,
+  });
+});
 
 export const cancelDeliveryChallanController = catchAsync(async (req, res) => {
   const data = await cancelDeliveryChallanService(req.body);

@@ -513,3 +513,84 @@ export const cancelDeliveryChallanService = async (data) => {
     session.endSession();
   }
 };
+
+/** Delete DC. Pending/Delivered restore stock; Invoiced stays until the invoice is removed. */
+export const deleteDeliveryChallanService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const existing = await deliveryChallanRepository.findById(
+        data.deliveryChallanId,
+        session,
+      );
+      if (!existing) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.deliveryChallanNotFound,
+        );
+      }
+
+      if (existing.PostStatus === "Invoiced") {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.deliveryChallanCannotDeleteInvoiced,
+        );
+      }
+
+      const orderCodes = [
+        ...new Set(
+          (existing.DCData || [])
+            .map((row) => String(row?.Order || "").trim())
+            .filter(Boolean),
+        ),
+      ];
+
+      if (existing.PostStatus !== "Cancelled") {
+        const productMap = await loadProductMap(existing.DCData || []);
+        await restoreDcStock(
+          existing.DCData || [],
+          existing.Store?._id || existing.Store,
+          existing.Location?._id || existing.Location,
+          productMap,
+          session,
+        );
+      }
+
+      await deliveryChallanRepository.deleteById(existing._id, session);
+      deletedId = existing._id;
+
+      if (!orderCodes.length) return;
+
+      const orders = await deliveryChallanRepository.findSaleOrdersByCodes(
+        orderCodes,
+        session,
+      );
+      const dcDocs = await deliveryChallanRepository.findDcLinesByOrderCodes(
+        orderCodes,
+        session,
+        existing._id,
+      );
+      const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
+
+      for (const order of orders) {
+        if (order.PostStatus === "Cancelled") continue;
+        const nextStatus = resolveSaleOrderStatusFromRemaining(
+          order,
+          deliveredMap,
+        );
+        await deliveryChallanRepository.updateSaleOrderStatusByCode(
+          order.OrderCode,
+          nextStatus,
+          session,
+        );
+      }
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};

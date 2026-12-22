@@ -780,6 +780,9 @@ export const labels = {
   saleOrderStatusInvalid: "Status must be Process or Cancelled",
   saleOrderCreditCheckedSuccessfully: "Sale order credit checked successfully",
   saleOrderSndProductRequired: "Sale order products must be SND products",
+  saleOrderDeletedSuccessfully: "Sale order deleted successfully",
+  saleOrderCannotDeleteLinkedDc:
+    "Sale order cannot be deleted while a delivery challan is linked",
   creditLimitExceeded: "Credit limit exceeded",
 
   deliveryChallanCreatedSuccessfully: "Delivery challan created successfully",
@@ -804,6 +807,9 @@ export const labels = {
     "Delivery challan cancelled successfully",
   deliveryChallanCancelOnlyDelivered:
     "Only Pending delivery challans can be marked pending / cancelled",
+  deliveryChallanDeletedSuccessfully: "Delivery challan deleted successfully",
+  deliveryChallanCannotDeleteInvoiced:
+    "Invoiced delivery challan cannot be deleted",
   deliveryChallanStockNotAvailable:
     "Stock not available for delivery challan",
   deliveryChallanProductNotFound: "One or more products not found",

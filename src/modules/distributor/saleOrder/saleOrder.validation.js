@@ -71,6 +71,12 @@ export const updateSaleOrderStatusSchema = z
   })
   .strict();
 
+export const deleteSaleOrderSchema = z
+  .object({
+    saleOrderId: objectId("saleOrderId"),
+  })
+  .strict();
+
 export const saleOrderCreditCheckSchema = z
   .object({
     Distrbutor: objectId("Distrbutor"),

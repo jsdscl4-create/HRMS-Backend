@@ -971,6 +971,10 @@ export const permissionLeaves = [
     "label": "Distributor Sale Order Edit"
   },
   {
+    "id": "DistributorSaleOrderDelete",
+    "label": "Delete Distributor SaleOrder"
+  },
+  {
     "id": "DitributorRcAdd",
     "label": "Add Distributor RC"
   },
@@ -1049,6 +1053,10 @@ export const permissionLeaves = [
   {
     "id": "OrderDCView",
     "label": "View Order DC"
+  },
+  {
+    "id": "DCDelete",
+    "label": "Delete Order DC"
   },
   {
     "id": "DistrbutorInvoiceAdd",

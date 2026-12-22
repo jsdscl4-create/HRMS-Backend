@@ -191,6 +191,39 @@ export const updateSaleOrderStatusService = async (data) => {
   return saleOrderRepository.findDetailedById(data.saleOrderId);
 };
 
+export const deleteSaleOrderService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const order = await saleOrderRepository.findById(data.saleOrderId, session);
+      if (!order) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
+      }
+
+      const linkedDc = await saleOrderRepository.findActiveDcByOrderCode(
+        order.OrderCode,
+        session,
+      );
+      if (linkedDc) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.saleOrderCannotDeleteLinkedDc,
+        );
+      }
+
+      await saleOrderRepository.deleteById(order._id, session);
+      deletedId = order._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
 export const saleOrderCreditCheckService = async (data) => {
   const dist = await saleOrderRepository.findDistributorById(data.Distrbutor);
   if (!dist) {

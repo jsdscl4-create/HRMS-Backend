@@ -1106,6 +1106,11 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry(
+    "/api/distributor-sale-order/delete",
+    ["Delete Distributor SaleOrder"],
+    ["PATCH"],
+  ),
+  entry(
     "/api/distributor-sale-order",
     [
       "Distributor SaleOrder List",
@@ -1113,12 +1118,24 @@ export const apiPermissionMap = [
       "Distributor SaleOrder Bulk Add",
       "Distributor SaleOrder View",
       "Distributor Sale Order Edit",
+      "Delete Distributor SaleOrder",
     ],
     null,
   ),
   entry(
+    "/api/distributor-delivery-challan/delete",
+    ["Delete Order DC"],
+    ["PATCH"],
+  ),
+  entry(
     "/api/distributor-delivery-challan",
-    ["Order DC List", "Add Order DC", "Edit Order DC", "View Order DC"],
+    [
+      "Order DC List",
+      "Add Order DC",
+      "Edit Order DC",
+      "View Order DC",
+      "Delete Order DC",
+    ],
     null,
   ),
   // Sale Order / Invoice forms both load TPSale from this GET.
