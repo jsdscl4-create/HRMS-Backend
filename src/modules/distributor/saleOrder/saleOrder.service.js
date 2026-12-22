@@ -201,6 +201,13 @@ export const deleteSaleOrderService = async (data) => {
         throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
       }
 
+      if (String(order.PostStatus || "").trim() !== "Accepted") {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.saleOrderCannotDeleteNotAccepted,
+        );
+      }
+
       const linkedDc = await saleOrderRepository.findActiveDcByOrderCode(
         order.OrderCode,
         session,

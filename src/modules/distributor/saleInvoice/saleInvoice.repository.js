@@ -144,7 +144,23 @@ export class DistributorSaleInvoiceRepository {
   }
 
   async findDetailedById(_id) {
-    return await withDetails(DistrbutorInvoice.findById(_id)).lean();
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await withDetails(DistrbutorInvoice.findById(objectId)).lean();
+  }
+
+  async findByInvoiceCode(invoiceCode) {
+    const code = String(invoiceCode ?? "").trim();
+    if (!code) return null;
+    return await DistrbutorInvoice.findOne({
+      $or: mongoose.trusted([
+        { DitributorInvoiceCode: code },
+        { VoucherRef: code },
+        { VoucherRef: `DSL${code}` },
+      ]),
+    })
+      .select("_id")
+      .lean();
   }
 
   async findAll() {

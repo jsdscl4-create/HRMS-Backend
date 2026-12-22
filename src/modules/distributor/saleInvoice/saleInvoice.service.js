@@ -395,7 +395,16 @@ export const distributorSaleInvoiceByDistributorsService = async (body = {}) => 
 };
 
 export const distributorSaleInvoiceDetailService = async (invoiceId) => {
-  const doc = await repository.findDetailedById(invoiceId);
+  const raw = String(invoiceId ?? "").trim();
+  let doc = await repository.findDetailedById(raw);
+  // GL / voucher links open /DistrbutorInvoiceView/{DitributorInvoiceCode}.
+  if (!doc && raw) {
+    const code = raw.replace(/^DSL/i, "");
+    const byCode = await repository.findByInvoiceCode(code);
+    if (byCode?._id) {
+      doc = await repository.findDetailedById(byCode._id);
+    }
+  }
   if (!doc) {
     throw new AppError(
       HTTP_STATUS.NOT_FOUND,

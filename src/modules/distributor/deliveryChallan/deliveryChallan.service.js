@@ -514,7 +514,7 @@ export const cancelDeliveryChallanService = async (data) => {
   }
 };
 
-/** Delete DC. Pending/Delivered restore stock; Invoiced stays until the invoice is removed. */
+/** Delete DC only while Pending. Stock taken at create is restored. */
 export const deleteDeliveryChallanService = async (data) => {
   const session = await mongoose.startSession();
   try {
@@ -531,10 +531,10 @@ export const deleteDeliveryChallanService = async (data) => {
         );
       }
 
-      if (existing.PostStatus === "Invoiced") {
+      if (existing.PostStatus !== "Pending") {
         throw new AppError(
           HTTP_STATUS.BAD_REQUEST,
-          labels.deliveryChallanCannotDeleteInvoiced,
+          labels.deliveryChallanCannotDeleteNotPending,
         );
       }
 
@@ -546,16 +546,14 @@ export const deleteDeliveryChallanService = async (data) => {
         ),
       ];
 
-      if (existing.PostStatus !== "Cancelled") {
-        const productMap = await loadProductMap(existing.DCData || []);
-        await restoreDcStock(
-          existing.DCData || [],
-          existing.Store?._id || existing.Store,
-          existing.Location?._id || existing.Location,
-          productMap,
-          session,
-        );
-      }
+      const productMap = await loadProductMap(existing.DCData || []);
+      await restoreDcStock(
+        existing.DCData || [],
+        existing.Store?._id || existing.Store,
+        existing.Location?._id || existing.Location,
+        productMap,
+        session,
+      );
 
       await deliveryChallanRepository.deleteById(existing._id, session);
       deletedId = existing._id;
