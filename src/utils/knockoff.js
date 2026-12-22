@@ -5,6 +5,7 @@ import { labels } from "../labels/index.js";
 import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoice.model.js";
 import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
+import { SalesInvoiceReturn } from "../modules/transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
 import { money } from "./number.js";
 import { idMatchList, idOf } from "./objectId.js";
 import { ClientOpening } from "../modules/setups/openings/clientOpening/clientOpening.model.js";
@@ -297,9 +298,11 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
       );
     }
     nextRemaining = money(Math.max(total - nextReceived, 0));
-    nextPaymentDetail = nextPaymentDetail.filter(
-      (p) => String(p?.VoucherNumber || "") !== String(meta.VoucherNumber || ""),
-    );
+    nextPaymentDetail = nextPaymentDetail.filter((p) => {
+      if (Array.isArray(p)) return true;
+      const voucher = String(p?.VoucherNumber || p?.voucherNumber || "");
+      return voucher !== String(meta.VoucherNumber || "");
+    });
   } else {
     if (payAmount > remaining) {
       throw new AppError(
@@ -309,14 +312,25 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
     }
     nextReceived = money(received + payAmount);
     nextRemaining = money(Math.max(total - nextReceived, 0));
-    nextPaymentDetail.push({
-      VoucherNumber: meta.VoucherNumber,
-      VoucherType: meta.VoucherType,
-      VoucherDate: meta.VoucherDate,
-      Ref: meta.Ref || "",
-      amount: payAmount,
-      at: new Date(),
-    });
+    if (String(meta.VoucherType || "") === "CR") {
+      nextPaymentDetail.push({
+        type: "Cash",
+        Amount: payAmount,
+        voucherNumber: meta.VoucherNumber,
+        VoucherNumber: meta.VoucherNumber,
+        date: new Date(),
+        createdBy: meta.createdBy || "",
+      });
+    } else {
+      nextPaymentDetail.push({
+        VoucherNumber: meta.VoucherNumber,
+        VoucherType: meta.VoucherType,
+        VoucherDate: meta.VoucherDate,
+        Ref: meta.Ref || "",
+        amount: payAmount,
+        at: new Date(),
+      });
+    }
   }
 
   await SalesInvoice.findByIdAndUpdate(
@@ -461,9 +475,11 @@ export const applyInvoiceKnockoff = async ({
         exact:
           sameRef(salesInvoice.SalesInvoice, ref) ||
           sameRef(salesInvoice.SalesFlowRef, ref),
-        hasVoucher: (salesInvoice.PaymentDetail || []).some(
-          (p) => String(p?.VoucherNumber || "") === voucherNumber,
-        ),
+        hasVoucher: (salesInvoice.PaymentDetail || []).some((p) => {
+          if (Array.isArray(p)) return false;
+          const voucher = String(p?.VoucherNumber || p?.voucherNumber || "");
+          return voucher === voucherNumber;
+        }),
         apply: () =>
           applySalesOne(
         {
@@ -859,5 +875,129 @@ export const loadPartyAdvanceLines = async (partyId) => {
     },
     { $sort: { voucherNumber: -1 } },
   ]);
+};
+
+const postedVoucherStatus = { $in: [true, "Post", "true", "1", 1] };
+
+const linePartyId = (line) =>
+  String(
+    line?.Client?._id ??
+      line?.Client ??
+      line?.Distrbutor?._id ??
+      line?.Distrbutor ??
+      line?.distributor?._id ??
+      line?.distributor ??
+      "",
+  ).trim();
+
+const lineHasParty = (line) => Boolean(linePartyId(line));
+
+/**
+ * Sales-return customer credit can be knocked off.
+ * Prefer the party credit line. Older SR vouchers may omit Client — then
+ * the largest credit line is the customer net, not a discount credit.
+ */
+export const isSalesReturnKnockoffLine = (voucher, line, lines = []) => {
+  if (String(voucher?.VoucherType || "").trim().toUpperCase() !== "SR") {
+    return false;
+  }
+  const credit = Number(line?.Credit) || 0;
+  if (credit <= 0) return false;
+  if (lineHasParty(line)) return true;
+
+  const rows = Array.isArray(lines) ? lines : [];
+  if (
+    rows.some(
+      (row) => (Number(row?.Credit) || 0) > 0 && lineHasParty(row),
+    )
+  ) {
+    return false;
+  }
+  const maxCredit = rows.reduce(
+    (max, row) => Math.max(max, Number(row?.Credit) || 0),
+    0,
+  );
+  return credit === maxCredit;
+};
+
+/**
+ * Unused posted sales-return credit for a customer or distributor.
+ * SR party lines are not tagged Advance, so advance knockoff skips them.
+ */
+export const loadPartySalesReturnLines = async (partyId) => {
+  const ids = partyAdvanceIdVariants(partyId);
+  if (!ids.length) return [];
+  const want = new Set(ids.map((id) => String(id)));
+
+  const returns = await SalesInvoiceReturn.find({
+    Client: { $in: ids },
+    PostStatus: true,
+  })
+    .select("SalesReturnNumber")
+    .lean();
+
+  const returnNumbers = [
+    ...new Set(
+      returns
+        .map((row) => String(row.SalesReturnNumber || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  const voucherNumbers = returnNumbers.map((number) => `SR${number}`);
+
+  const or = [
+    { "VoucharData.Client": { $in: ids } },
+    { "VoucharData.Distrbutor": { $in: ids } },
+    { "VoucharData.distributor": { $in: ids } },
+  ];
+  if (voucherNumbers.length) or.push({ VoucherNumber: { $in: voucherNumbers } });
+  if (returnNumbers.length) or.push({ Ref: { $in: returnNumbers } });
+
+  const vouchers = await Voucher.find({
+    VoucherType: "SR",
+    status: postedVoucherStatus,
+    $or: or,
+  })
+    .select("VoucherNumber VoucherType Ref VoucharData")
+    .lean();
+
+  const ownedNumbers = new Set(voucherNumbers);
+  const ownedRefs = new Set(returnNumbers);
+  const out = [];
+
+  for (const voucher of vouchers) {
+    const lines = Array.isArray(voucher.VoucharData) ? voucher.VoucharData : [];
+    const returnOwned =
+      ownedNumbers.has(String(voucher.VoucherNumber || "")) ||
+      ownedRefs.has(String(voucher.Ref || "").trim());
+
+    lines.forEach((line, index) => {
+      if (!isSalesReturnKnockoffLine(voucher, line, lines)) return;
+      const party = linePartyId(line);
+      if (party) {
+        if (!want.has(party)) return;
+      } else if (!returnOwned) {
+        return;
+      }
+
+      const credit = Number(line.Credit) || 0;
+      const used = Number(line.Remain) || 0;
+      const available = money(Math.max(credit - used, 0));
+      if (available <= 0) return;
+
+      const entryId = Number(line.id);
+      out.push({
+        voucherNumber: voucher.VoucherNumber,
+        voucherType: voucher.VoucherType,
+        entryId: Number.isFinite(entryId) && entryId > 0 ? entryId : index + 1,
+        available,
+      });
+    });
+  }
+
+  out.sort((a, b) =>
+    String(b.voucherNumber).localeCompare(String(a.voucherNumber)),
+  );
+  return out;
 };
 

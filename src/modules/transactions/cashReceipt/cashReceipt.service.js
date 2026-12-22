@@ -14,9 +14,39 @@ import {
 } from "../../../utils/voucherCode.js";
 import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
+import UserModel from "../../../model/user.model.js";
+import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
+import { money } from "../../../utils/number.js";
 import { CashReceiptRepository } from "./cashReceipt.repository.js";
 
 const cashReceiptRepository = new CashReceiptRepository();
+
+const createdByName = async (userId) => {
+  const user = await UserModel.findById(userId).select("firstname").lean();
+  return String(user?.firstname || "").trim();
+};
+
+/** Realize cash lines carry Shortage. Daily Sales cash = PaymentDetail cash − invoice Shortage. */
+const applyInvoiceShortage = async (voucharData, direction, session) => {
+  for (const line of voucharData || []) {
+    const shortage = money(line?.Shortage);
+    if (shortage <= 0) continue;
+    const ref = String(line?.Ref || line?.ClientRef2 || line?.Slip || "").trim();
+    if (!ref) continue;
+    const invoice = await SalesInvoice.findOne({
+      $or: [{ SalesFlowRef: ref }, { SalesInvoice: ref }],
+    }).session(session ?? null);
+    if (!invoice) continue;
+    const current = money(invoice.Shortage);
+    const next =
+      direction === "add" ? money(current + shortage) : money(Math.max(current - shortage, 0));
+    await SalesInvoice.updateOne(
+      { _id: invoice._id },
+      { $set: { Shortage: next } },
+      { session },
+    );
+  }
+};
 
 const assertMonthOpen = async (voucherDate, userId) => {
   const closeMonths =
@@ -80,10 +110,11 @@ const normalizeStatus = (value) => {
 
 const isPosted = (status) => normalizeStatus(status) === true;
 
-const knockoffMeta = (voucher) => ({
+const knockoffMeta = (voucher, createdBy = "") => ({
   VoucherNumber: voucher.VoucherNumber,
   VoucherType: "CR",
   VoucherDate: voucher.VoucherDate,
+  createdBy,
 });
 
 export const createCashReceiptService = async (data, userId) => {
@@ -130,10 +161,11 @@ export const createCashReceiptService = async (data, userId) => {
 
       await applyInvoiceKnockoff({
         invoiceData,
-        meta: knockoffMeta(created),
+        meta: knockoffMeta(created, await createdByName(userId)),
         reverse: false,
         session,
       });
+      await applyInvoiceShortage(VoucharData, "add", session);
       await writeActivityLog(
         {
           userId,
@@ -190,6 +222,7 @@ export const updateCashReceiptService = async (data, userId) => {
         reverse: true,
         session,
       });
+      await applyInvoiceShortage(doc.VoucharData, "remove", session);
 
       const next = {
         VoucherMainAccount:
@@ -224,10 +257,11 @@ export const updateCashReceiptService = async (data, userId) => {
 
       await applyInvoiceKnockoff({
         invoiceData,
-        meta: knockoffMeta(doc),
+        meta: knockoffMeta(doc, await createdByName(userId)),
         reverse: false,
         session,
       });
+      await applyInvoiceShortage(doc.VoucharData, "add", session);
       await writeActivityLog(
         {
           userId,
@@ -282,6 +316,7 @@ export const deleteCashReceiptService = async (data, userId) => {
         reverse: true,
         session,
       });
+      await applyInvoiceShortage(existing.VoucharData, "remove", session);
 
       await writeActivityLog(
         {

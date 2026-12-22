@@ -5,6 +5,7 @@ import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
 import {
   applyInvoiceKnockoff,
+  isSalesReturnKnockoffLine,
   resolveInvoiceAdjustKnockoff,
 } from "../../../utils/knockoff.js";
 import { money } from "../../../utils/number.js";
@@ -180,25 +181,42 @@ export const knockoffDataService = async (clientId) => {
 
   const want = String(clientId);
 
-  const [advanceLines, salesInvoices, distributorInvoices, openings] =
-    await Promise.all([
-      adjustVoucherRepository.findAdvanceVoucherLinesByClient(clientId),
-      adjustVoucherRepository.findOpenSalesInvoicesByClient(clientId),
-      adjustVoucherRepository.findOpenDistributorInvoicesByClient(clientId),
-      adjustVoucherRepository.findOpenOpeningInvoicesByClient(clientId),
-    ]);
+  const [
+    advanceLines,
+    salesReturnLines,
+    salesInvoices,
+    distributorInvoices,
+    openings,
+  ] = await Promise.all([
+    adjustVoucherRepository.findAdvanceVoucherLinesByClient(clientId),
+    adjustVoucherRepository.findSalesReturnVoucherLinesByClient(clientId),
+    adjustVoucherRepository.findOpenSalesInvoicesByClient(clientId),
+    adjustVoucherRepository.findOpenDistributorInvoicesByClient(clientId),
+    adjustVoucherRepository.findOpenOpeningInvoicesByClient(clientId),
+  ]);
 
-  const voucherOptions = (advanceLines || []).map((line) => {
-    const available = money(line.available);
-    const entryId = Number(line.entryId);
-    return {
-      voucherNumber: line.voucherNumber,
-      voucherType: line.voucherType,
-      entryId: Number.isFinite(entryId) ? entryId : 1,
-      available,
-      label: `${line.voucherNumber} (${available})`,
-    };
-  });
+  const seenVouchers = new Set();
+  const voucherOptions = [...(advanceLines || []), ...(salesReturnLines || [])]
+    .map((line) => {
+      const available = money(line.available);
+      const entryId = Number(line.entryId);
+      return {
+        voucherNumber: line.voucherNumber,
+        voucherType: line.voucherType,
+        entryId: Number.isFinite(entryId) ? entryId : 1,
+        available,
+        label: `${line.voucherNumber} (${available})`,
+      };
+    })
+    .filter((line) => {
+      const key = `${line.voucherNumber}:${line.entryId}`;
+      if (seenVouchers.has(key)) return false;
+      seenVouchers.add(key);
+      return true;
+    })
+    .sort((a, b) =>
+      String(b.voucherNumber).localeCompare(String(a.voucherNumber)),
+    );
 
   const invoiceMap = new Map();
 
@@ -300,7 +318,8 @@ export const adjustVoucherService = async (data, userId) => {
       }
 
       const line = lines[lineIndex];
-      if (!isAdvanceLine(line)) {
+      const salesReturnLine = isSalesReturnKnockoffLine(voucher, line, lines);
+      if (!isAdvanceLine(line) && !salesReturnLine) {
         throw new AppError(
           HTTP_STATUS.BAD_REQUEST,
           labels.adjustVoucherNotAdvance,

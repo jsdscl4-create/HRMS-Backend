@@ -845,6 +845,9 @@ export const StockFlowRepository = {
     const salesPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
     };
+    const purchasePostedMatch = {
+      PostStatus: { $in: [true, "true", "True"] },
+    };
     const adjPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
     };
@@ -941,10 +944,11 @@ export const StockFlowRepository = {
         },
       ]),
 
-      // Purchase — opening before cutover + period display (no PostStatus filter)
+      // Purchase — only posted invoices (Stock Flow + Distributor Stock Flow)
       agg(PurchaseInvoice, [
         {
           $match: {
+            ...purchasePostedMatch,
             ...storeMatch(storeIds),
             ...locationMatch(locIds),
             ...earlyDateMatch("PurchaseInvoiceDate", preFrom, periodTo),

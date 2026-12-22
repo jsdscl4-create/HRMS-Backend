@@ -4,7 +4,10 @@ import Voucher from "../../../model/voucher.model.js";
 import { DistrbutorInvoice } from "../../distributor/saleInvoice/saleInvoice.model.js";
 import { InvoiceOpening } from "../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
-import { loadPartyAdvanceLines } from "../../../utils/knockoff.js";
+import {
+  loadPartyAdvanceLines,
+  loadPartySalesReturnLines,
+} from "../../../utils/knockoff.js";
 import { refIdMatch } from "../../../utils/objectId.js";
 import { populateLean } from "../../../utils/safeRef.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
@@ -100,6 +103,10 @@ export class AdjustVoucherRepository {
    */
   async findAdvanceVoucherLinesByClient(clientId) {
     return loadPartyAdvanceLines(clientId);
+  }
+
+  async findSalesReturnVoucherLinesByClient(clientId) {
+    return loadPartySalesReturnLines(clientId);
   }
 
   async findOpenSalesInvoicesByClient(clientId) {

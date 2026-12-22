@@ -410,6 +410,36 @@ const saveOpeningLine = async (opening, invoiceNo, patch, session) => {
   );
 };
 
+/** Daily Sales reads nested Chq rows: [[{ Type, Amount, ChqNumber }]]. */
+const chequePaymentDetailEntry = (amount, chqNumber) => [
+  {
+    Type: "Chq",
+    Amount: money(amount),
+    ChqNumber: text(chqNumber),
+  },
+];
+
+const chequePaymentDetailMatches = (entry, chqNumber) => {
+  const items = Array.isArray(entry) ? entry : [entry];
+  return items.some((item) => {
+    if (!item || typeof item !== "object") return false;
+    const type = text(item.Type ?? item.type);
+    if (type !== "Chq") return false;
+    if (!chqNumber) return true;
+    return text(item.ChqNumber) === chqNumber;
+  });
+};
+
+const removeChequePaymentDetail = (details, chqNumber) => {
+  const list = Array.isArray(details) ? [...details] : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (!chequePaymentDetailMatches(list[i], text(chqNumber))) continue;
+    list.splice(i, 1);
+    break;
+  }
+  return list;
+};
+
 export const cutChequeRemaining = async (target, amount, meta, session) => {
   const pay = money(amount);
   if (target.kind === "skip") return;
@@ -435,14 +465,7 @@ export const cutChequeRemaining = async (target, amount, meta, session) => {
   const paymentDetail = Array.isArray(sales.PaymentDetail)
     ? [...sales.PaymentDetail]
     : [];
-  paymentDetail.push({
-    VoucherNumber: meta?.VoucherNumber || "",
-    VoucherType: meta?.VoucherType || "CHQ",
-    VoucherDate: meta?.VoucherDate || "",
-    Ref: meta?.Ref || "",
-    amount: pay,
-    at: new Date(),
-  });
+  paymentDetail.push(chequePaymentDetailEntry(pay, meta?.ChqNumber));
   await SalesInvoice.updateOne(
     { _id: sales._id },
     { $set: { RemainingAmount: next, PaymentDetail: paymentDetail } },
@@ -450,7 +473,12 @@ export const cutChequeRemaining = async (target, amount, meta, session) => {
   );
 };
 
-export const restoreChequeRemaining = async (target, amount, session) => {
+export const restoreChequeRemaining = async (
+  target,
+  amount,
+  session,
+  chqNumber = "",
+) => {
   const pay = money(amount);
   if (target.kind === "skip") return;
   if (target.kind === "opening") {
@@ -473,7 +501,12 @@ export const restoreChequeRemaining = async (target, amount, session) => {
   const remaining = salesRemainingOf(sales);
   await SalesInvoice.updateOne(
     { _id: sales._id },
-    { $set: { RemainingAmount: money(remaining + pay) } },
+    {
+      $set: {
+        RemainingAmount: money(remaining + pay),
+        PaymentDetail: removeChequePaymentDetail(sales.PaymentDetail, chqNumber),
+      },
+    },
     { session },
   );
 };
@@ -583,7 +616,15 @@ export const validateChequeInvoiceAmounts = async (rows, session) => {
 export const applyResolvedRemainingCuts = async (resolved, meta, session) => {
   for (const entry of resolved) {
     const fresh = await reloadChequeTarget(entry.target, session);
-    await cutChequeRemaining(fresh, entry.amount, meta, session);
+    await cutChequeRemaining(
+      fresh,
+      entry.amount,
+      {
+        ...meta,
+        ChqNumber: text(entry.row?.chq || entry.row?.ChqNumber),
+      },
+      session,
+    );
   }
 };
 
@@ -602,7 +643,12 @@ export const restoreRowsRemaining = async ({
       session,
     );
     if (target.kind === "missing" || target.kind === "skip") continue;
-    await restoreChequeRemaining(target, amount, session);
+    await restoreChequeRemaining(
+      target,
+      amount,
+      session,
+      text(row?.chq || row?.ChqNumber),
+    );
     if (knockoffOnAdd || isClearedStatus(itemStatusOf(row))) {
       const fresh = await reloadChequeTarget(target, session);
       await subtractChequeReceivedAmount(fresh, amount, session);

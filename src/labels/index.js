@@ -735,10 +735,11 @@ export const labels = {
   adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",
   adjustVoucherNotFound: "Voucher not found",
   adjustVoucherEntryNotFound: "Voucher entry not found",
-  adjustVoucherNotAdvance: "Only advance voucher entries can be adjusted",
+  adjustVoucherNotAdvance:
+    "Only advance or sales return voucher entries can be adjusted",
   adjustVoucherInvoiceNotFound: "Invoice not found",
   adjustVoucherAmountExceedsAdvance:
-    "Adjust amount exceeds remaining advance on voucher entry",
+    "Adjust amount exceeds remaining voucher amount",
   adjustVoucherAmountExceedsInvoice:
     "Adjust amount exceeds invoice remaining amount",
   adjustVoucherInvoiceDataRequired:

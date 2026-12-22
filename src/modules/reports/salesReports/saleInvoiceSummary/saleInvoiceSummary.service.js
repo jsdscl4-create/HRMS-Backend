@@ -52,20 +52,19 @@ const clientCodeOf = (row) =>
 
 const clientSalesFlowOf = (row) => row.clientDoc?.SalesFlowRef || "";
 
+/** Nearest rupee, including negative return amounts. */
+const roundRupee = (value) => {
+  const amount = money(value);
+  return amount < 0 ? -Math.round(-amount) : Math.round(amount);
+};
+
 /**
- * Old popup Total column.
- * Gross − discount − GST − TTS + add freight − less freight.
- * Invoice Wise Without Calculation keeps the stored header total.
+ * Invoice bill total used by every Sales Invoice Summary type.
+ * Posted sales TotalAmount is already nearest rupee and matches Daily Sales.
+ * Paisa line nets stay on gross/discount/GST columns; the bill total is rounded
+ * once per invoice so grouped reports do not drift by the rupee round-off.
  */
-const columnTotal = (row) =>
-  money(
-    money(row.grossAmount) -
-      money(row.discount) -
-      money(row.gst) -
-      money(row.tts) +
-      money(row.addFreightAmount) -
-      money(row.lessFreightAmount),
-  );
+const invoiceBillTotal = (row) => roundRupee(row.totalAmount);
 
 const geoName = (row) => ({
   city: row.cityDoc?.CityName || "",
@@ -73,17 +72,10 @@ const geoName = (row) => ({
   region: row.regionDoc?.RegionName || "",
 });
 
-const mapInvoiceRow = (row, index, summary) => {
+const mapInvoiceRow = (row, index) => {
   const clientName = clientNameOf(row);
   const { city, zone, region } = geoName(row);
-  // Distributor / return: keep stored total (return = negated net, old ProductAmount).
-  // Invoice-wise sales: Gross − discount − GST − TTS ± freight (old popup Total).
-  const totalAmount =
-    summary === "invoiceWiseWithGst" ||
-    row.source === "distributor" ||
-    row.source === "return"
-      ? money(row.totalAmount)
-      : columnTotal(row);
+  const totalAmount = invoiceBillTotal(row);
   return {
     index: index + 1,
     source: row.source || "sales",
@@ -432,7 +424,7 @@ const buildInvoiceSummary = async (filters, summary, meta) => {
         String(a.date).localeCompare(String(b.date)) ||
         String(a.invoice).localeCompare(String(b.invoice)),
     )
-    .map((row, index) => mapInvoiceRow(row, index, summary));
+    .map((row, index) => mapInvoiceRow(row, index));
 
   const rows = groupRows(mapped, summary);
 
@@ -484,7 +476,11 @@ const buildProductSummary = async (filters, summary, meta) => {
   ]);
 
   const mapped = lineRows.map((row, index) => mapProductLineRow(row, index));
-  const rows = groupProductRows(mapped, summary);
+  const rows = groupProductRows(mapped, summary).map((row) => ({
+    ...row,
+    netAmount: roundRupee(row.netAmount),
+    totalAmount: roundRupee(row.netAmount),
+  }));
   const discountBreakup = emptyDiscountBreakup();
   for (const key of DISCOUNT_BREAKUP_KEYS) {
     discountBreakup[key] = sumMoney(rows, key);
@@ -499,7 +495,12 @@ const buildProductSummary = async (filters, summary, meta) => {
     ),
   );
   const grossAmount = sumMoney(rows, "grossAmount");
-  const netAmount = money(grossAmount - discount);
+  // Product & Client rows show Net Amount, so the footer follows those rupee rows.
+  // Product Wise card keeps Gross − Discount, rounded to the nearest rupee.
+  const netAmount =
+    summary === "productAndClientWise"
+      ? sumMoney(rows, "netAmount")
+      : roundRupee(grossAmount - discount);
 
   return {
     hasData: true,
