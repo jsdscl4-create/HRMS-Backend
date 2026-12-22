@@ -265,9 +265,10 @@ const createClearBrVoucher = async ({
     session,
   );
   const VoucherNumber = getNextReceiptVoucherNumber("BR", date, lastNumber);
-  const store =
-    (await storeIdFromCustomerCheque({ ...doc, table: items }, session)) ||
-    doc.Store;
+  const store = await storeIdFromCustomerCheque(
+    { ...doc, table: items },
+    session,
+  );
 
   return customerChequeRepository.createVoucher(
     {

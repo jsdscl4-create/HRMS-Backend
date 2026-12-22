@@ -122,6 +122,49 @@ const voucherSchema = new mongoose.Schema(
   { timestamps: true, collection: "vouchers" },
 );
 
+const stampInvoiceStoreOnDoc = async function stampInvoiceStoreOnDoc() {
+  const { stampVoucherStoresFromInvoice } = await import(
+    "../utils/salesInvoiceVoucherStore.js"
+  );
+  await stampVoucherStoresFromInvoice(this, this.$session?.() || null);
+};
+
+const stampInvoiceStoreOnUpdate = async function stampInvoiceStoreOnUpdate() {
+  const update = this.getUpdate?.() || {};
+  const set = update.$set && typeof update.$set === "object" ? update.$set : update;
+  if (!Array.isArray(set.VoucharData)) return;
+
+  const existing = await this.model
+    .findOne(this.getQuery())
+    .session(this.getOptions?.().session || null)
+    .lean();
+  if (!existing) return;
+
+  const next = {
+    ...existing,
+    ...set,
+    VoucharData: set.VoucharData,
+  };
+  const { stampVoucherStoresFromInvoice } = await import(
+    "../utils/salesInvoiceVoucherStore.js"
+  );
+  await stampVoucherStoresFromInvoice(
+    next,
+    this.getOptions?.().session || null,
+  );
+
+  if (update.$set && typeof update.$set === "object") {
+    update.$set.VoucharData = next.VoucharData;
+  } else {
+    update.VoucharData = next.VoucharData;
+  }
+  this.setUpdate(update);
+};
+
+voucherSchema.pre("validate", stampInvoiceStoreOnDoc);
+voucherSchema.pre("findOneAndUpdate", stampInvoiceStoreOnUpdate);
+voucherSchema.pre("updateOne", stampInvoiceStoreOnUpdate);
+
 voucherSchema.pre("validate", function balancedVoucharData() {
   const rows = Array.isArray(this.VoucharData) ? this.VoucharData : [];
   // Compare in integer cents — float sum of 2-dp amounts can be 0.0100000002.
