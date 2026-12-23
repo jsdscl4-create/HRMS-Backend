@@ -41,12 +41,8 @@ export class DistributorZsmRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await DistributorZsm.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await DistributorZsm.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

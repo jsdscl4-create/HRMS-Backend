@@ -37,12 +37,8 @@ export class ZoneRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await Zone.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await Zone.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

@@ -42,14 +42,7 @@ export class VendorOpeningRepository {
   }
 
   async deleteById(data) {
-    return await VendorOpening.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await VendorOpening.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

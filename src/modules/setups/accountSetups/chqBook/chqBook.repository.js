@@ -45,14 +45,7 @@ export class ChqBookRepository {
   }
 
   async deleteById(data) {
-    return await ChqBook.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await ChqBook.findByIdAndDelete(data?._id).lean();
   }
 
   async addCheques(data) {

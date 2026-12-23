@@ -22,14 +22,7 @@ export class EarningDeductionCodeRepository {
   }
 
   async deleteById(data) {
-    return await EarningDeductionCode.findByIdAndUpdate(
-      data?._id,
-      {
-        createdBy: data?.userId,
-        softDelete: true,
-      },
-      { returnDocument: 'after' },
-    );
+    return await EarningDeductionCode.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

@@ -41,12 +41,8 @@ export class SubChannelRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await SubChannel.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await SubChannel.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

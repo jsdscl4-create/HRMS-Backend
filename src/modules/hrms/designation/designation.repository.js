@@ -42,11 +42,7 @@ export class DesignationRepository {
   }
 
   async deleteById(data) {
-    return await Designation.findByIdAndUpdate(
-      data?._id,
-      { softDelete: true },
-      { returnDocument: 'after' },
-    );
+    return await Designation.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

@@ -30,18 +30,11 @@ export class SlabRepository {
   }
 
   async deleteById(data) {
-    return await Slab.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await Slab.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await Slab.find()
+    return await Slab.find(notDeleted)
       .populate("priceList", "PriceListName PriceListNumber")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

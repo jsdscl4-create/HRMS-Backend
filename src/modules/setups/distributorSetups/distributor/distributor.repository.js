@@ -42,12 +42,8 @@ export class DistributorRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await Distributor.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await Distributor.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

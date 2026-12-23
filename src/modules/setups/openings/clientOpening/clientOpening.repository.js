@@ -61,14 +61,7 @@ export class ClientOpeningRepository {
   }
 
   async deleteById(data) {
-    return await ClientOpening.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await ClientOpening.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

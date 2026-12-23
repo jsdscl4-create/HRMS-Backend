@@ -16,10 +16,7 @@ export class HolidayCalendarRepository {
   }
 
   async deleteById(data) {
-    return await HolidayCalendar.findByIdAndUpdate(data?._id, {
-      softDelete: true,
-      createdBy: data?.userId,
-    });
+    return await HolidayCalendar.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

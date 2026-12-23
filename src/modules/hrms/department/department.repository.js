@@ -37,11 +37,7 @@ export class DepartmentRepository {
   }
 
   async deleteById(data) {
-    return await Department.findByIdAndUpdate(
-      data?._id,
-      { softDelete: true },
-      { returnDocument: 'after' },
-    );
+    return await Department.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

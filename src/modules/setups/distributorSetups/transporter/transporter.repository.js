@@ -41,12 +41,8 @@ export class TransporterRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await Transporter.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await Transporter.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import UserModel from "../../../../model/user.model.js";
 import { getNextLocationCode } from "../../../../utils/locationCode.js";
 import { LocationRepository } from "./location.repository.js";
 
@@ -39,6 +40,10 @@ export const deleteLocationService = async (data, userId) => {
         _id: locationId,
         userId,
     });
+    await UserModel.updateMany(
+        { Location: locationId },
+        { $pull: { Location: locationId } },
+    );
     return deletedLocation;
 };
 

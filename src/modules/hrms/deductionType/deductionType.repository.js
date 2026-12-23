@@ -46,11 +46,7 @@ export class DeductionTypeRepository {
   }
 
   async deleteById(data) {
-    return await DeductionType.findByIdAndUpdate(
-      data?._id,
-      { softDelete: true },
-      { returnDocument: 'after' },
-    );
+    return await DeductionType.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

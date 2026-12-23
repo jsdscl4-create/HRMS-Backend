@@ -45,11 +45,7 @@ export class AllowanceTypeRepository {
   }
 
   async deleteById(data) {
-    return await AllowanceType.findByIdAndUpdate(
-      data?._id,
-      { softDelete: true },
-      { returnDocument: 'after' },
-    );
+    return await AllowanceType.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

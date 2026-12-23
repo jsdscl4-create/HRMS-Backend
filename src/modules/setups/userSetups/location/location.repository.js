@@ -1,3 +1,4 @@
+import { notDeleted } from "../../../../utils/notDeleted.js";
 import { Location } from "./location.model.js";
 
 export class LocationRepository {
@@ -6,7 +7,7 @@ export class LocationRepository {
     }
 
     async findById(_id) {
-        return await Location.findById(_id);
+        return await Location.findOne({ _id, ...notDeleted });
     }
 
     async findLastCode() {
@@ -25,18 +26,11 @@ export class LocationRepository {
     }
 
     async deleteById(data) {
-        return await Location.findByIdAndUpdate(
-            data?._id,
-            {
-                softDelete: true,
-                createdBy: data?.userId,
-            },
-            { returnDocument: 'after' },
-        );
+        return await Location.findByIdAndDelete(data?._id).lean();
     }
 
     async findAll() {
-        return await Location.find()
+        return await Location.find(notDeleted)
             .populate("createdBy", "firstname")
             .sort({ createdAt: -1 })
             .lean();

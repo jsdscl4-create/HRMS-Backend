@@ -66,14 +66,7 @@ export class SkuRepository {
   }
 
   async deleteById(data) {
-    return await Sku.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await Sku.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

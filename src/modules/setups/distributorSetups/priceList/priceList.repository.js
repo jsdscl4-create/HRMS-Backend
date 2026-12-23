@@ -13,7 +13,8 @@ const isPopulatedProduct = (product) =>
       typeof product === "object" &&
       (product.ProductName != null ||
         product.code != null ||
-        product.CodeRef != null),
+        product.CodeRef != null) &&
+      (product.salesFlowRef != null || product.SalesFlowRef != null),
   );
 
 const rowNeedsProductHydrate = (row) => {
@@ -47,7 +48,7 @@ const hydrateProducts = async (records) => {
   const products = await Sku.find({
     _id: objectIdIn(ids) ?? undefined,
   })
-    .select("ProductName code CodeRef")
+    .select("ProductName code CodeRef salesFlowRef")
     .lean();
   const productMap = new Map(products.map((doc) => [String(doc._id), doc]));
 
@@ -71,7 +72,7 @@ const withCreator = (query) =>
   query
     .populate("createdBy", "firstname")
     .populate("updatedBy", "firstname")
-    .populate("PriceListData.Product", "ProductName code CodeRef");
+    .populate("PriceListData.Product", "ProductName code CodeRef salesFlowRef");
 
 export class PriceListRepository {
   async create(data, userId) {

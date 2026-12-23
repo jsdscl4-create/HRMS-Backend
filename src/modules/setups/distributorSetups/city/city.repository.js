@@ -37,12 +37,8 @@ export class CityRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await City.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await City.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

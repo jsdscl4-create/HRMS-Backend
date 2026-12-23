@@ -64,14 +64,7 @@ export class AccountOpeningRepository {
   }
 
   async deleteById(data) {
-    return await AccountOpening.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await AccountOpening.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

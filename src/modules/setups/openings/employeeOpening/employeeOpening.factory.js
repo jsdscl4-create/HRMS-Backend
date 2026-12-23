@@ -110,11 +110,7 @@ export const createEmployeeOpeningModule = ({
         { returnDocument: 'after' },
       ),
     deleteById: async (data) =>
-      OpeningModel.findByIdAndUpdate(
-        data?._id,
-        { softDelete: true, createdBy: data?.userId },
-        { returnDocument: 'after' },
-      ),
+      OpeningModel.findByIdAndDelete(data?._id).lean(),
     findAll: async () =>
       withCreator(OpeningModel.find(notDeleted).sort({ _id: -1 })).lean(),
   };

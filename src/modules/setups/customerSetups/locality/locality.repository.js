@@ -41,12 +41,8 @@ export class LocalityRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await Locality.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await Locality.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

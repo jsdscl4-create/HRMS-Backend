@@ -41,12 +41,8 @@ export class TerritoryRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await Territory.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await Territory.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

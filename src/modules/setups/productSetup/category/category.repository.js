@@ -61,18 +61,11 @@ export class CategoryRepository {
   }
 
   async deleteById(data) {
-    return await Category.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await Category.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await Category.find()
+    return await Category.find(notDeleted)
       .populate("vendor", "code VendorName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

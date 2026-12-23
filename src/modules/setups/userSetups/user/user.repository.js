@@ -63,14 +63,12 @@ export class UserRepository {
     });
   }
 
-  async deleteById(_id, userId) {
-    const user = await UserModel.findById(_id).select("firstname softDelete").lean();
+  async deleteById(_id, _userId) {
+    const user = await UserModel.findById(_id).lean();
     if (!user) return null;
-    const update = { softDelete: true, updatedBy: userId };
-    if (user.softDelete !== true) {
-      update.firstname = freedFirstname(user.firstname, _id);
-    }
-    return await UserModel.findByIdAndUpdate(_id, update, { returnDocument: 'after' });
+    await Role.deleteMany({ userId: _id });
+    await UserModel.findByIdAndDelete(_id);
+    return user;
   }
 
   // ---------- roles ----------

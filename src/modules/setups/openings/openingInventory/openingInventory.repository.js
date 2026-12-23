@@ -76,14 +76,7 @@ export class OpeningInventoryRepository {
   }
 
   async deleteById(data) {
-    return await OpeningInventory.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await OpeningInventory.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

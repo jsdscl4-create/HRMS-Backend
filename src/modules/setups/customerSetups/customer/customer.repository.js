@@ -50,14 +50,7 @@ export class CustomerRepository {
   }
 
   async deleteById(data) {
-    return await Customer.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { returnDocument: 'after' },
-    );
+    return await Customer.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

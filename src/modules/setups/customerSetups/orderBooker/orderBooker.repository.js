@@ -67,12 +67,8 @@ export class OrderBookerRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await OrderBooker.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await OrderBooker.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

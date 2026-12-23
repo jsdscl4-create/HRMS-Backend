@@ -39,12 +39,8 @@ export class GroupRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await Group.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await Group.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

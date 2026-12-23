@@ -79,12 +79,8 @@ export class DistributorOrderBookerRepository {
     );
   }
 
-  async deleteById(_id, userId) {
-    return await DistributorOrderBooker.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { returnDocument: 'after' },
-    );
+  async deleteById(_id, _userId) {
+    return await DistributorOrderBooker.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

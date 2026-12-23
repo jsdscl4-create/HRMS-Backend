@@ -109,25 +109,11 @@ export class VendorRepository {
   }
 
   async deleteById(data) {
-    const id = String(data?._id ?? "");
-    const current = await Vendor.findById(data?._id).lean();
-    if (!current) return null;
-    return await Vendor.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-        // keep unique indexes free for new vendors with same ShortCode / name / ref
-        VendorName: `${current.VendorName}__del__${id}`,
-        ShortCode: `${current.ShortCode}__del__${id}`,
-        salesFlowRef: `${current.salesFlowRef}__del__${id}`,
-      },
-      { returnDocument: 'after' },
-    );
+    return await Vendor.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await Vendor.find()
+    return await Vendor.find(notDeleted)
       .populate("Store", "code StoreName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })
