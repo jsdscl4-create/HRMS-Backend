@@ -118,12 +118,13 @@ export class SkuRepository {
         { ProductName: regex() },
         { code: regex() },
         { CodeRef: regex() },
+        { salesFlowRef: regex() },
       ];
     }
 
     let query = Sku.find(filter)
       .select(
-        "ProductName code CodeRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer",
+        "ProductName code CodeRef salesFlowRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer",
       )
       .sort({ ProductName: 1 });
 
