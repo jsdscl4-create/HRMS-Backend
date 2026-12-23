@@ -333,6 +333,7 @@ const createOne = async (data, userId, session, assignedCode) => {
       VoucherType: "CHQ",
       VoucherDate: created.ChqDate,
       Ref: created.Code1 || "",
+      writePaymentDetail: data.fromSaleInvoiceRealization === true,
     },
     session,
   );

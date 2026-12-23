@@ -274,7 +274,10 @@ const pickKnockoffTarget = (candidates, amount, reverse) => {
   );
 };
 
-const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
+const applySalesOne = async (
+  { invoice, amount, meta, reverse, writePaymentDetail = false },
+  session,
+) => {
   const total = money(invoice.TotalAmount);
   const received = money(invoice.RecivedAmount);
   const remaining = money(
@@ -284,9 +287,6 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
 
   let nextReceived;
   let nextRemaining;
-  let nextPaymentDetail = Array.isArray(invoice.PaymentDetail)
-    ? [...invoice.PaymentDetail]
-    : [];
 
   if (reverse) {
     nextReceived = money(received - payAmount);
@@ -297,11 +297,6 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
       );
     }
     nextRemaining = money(Math.max(total - nextReceived, 0));
-    nextPaymentDetail = nextPaymentDetail.filter((p) => {
-      if (Array.isArray(p)) return true;
-      const voucher = String(p?.VoucherNumber || p?.voucherNumber || "");
-      return voucher !== String(meta.VoucherNumber || "");
-    });
   } else {
     if (payAmount > remaining) {
       throw new AppError(
@@ -311,36 +306,37 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
     }
     nextReceived = money(received + payAmount);
     nextRemaining = money(Math.max(total - nextReceived, 0));
-    if (String(meta.VoucherType || "") === "CR") {
-      nextPaymentDetail.push({
-        type: "Cash",
-        Amount: payAmount,
-        voucherNumber: meta.VoucherNumber,
-        VoucherNumber: meta.VoucherNumber,
-        date: new Date(),
-        createdBy: meta.createdBy || "",
-      });
-    } else {
-      nextPaymentDetail.push({
-        VoucherNumber: meta.VoucherNumber,
-        VoucherType: meta.VoucherType,
-        VoucherDate: meta.VoucherDate,
-        Ref: meta.Ref || "",
-        amount: payAmount,
-        at: new Date(),
-      });
-    }
   }
 
-  await SalesInvoice.findByIdAndUpdate(
-    invoice._id,
-    {
-      RecivedAmount: nextReceived,
-      RemainingAmount: nextRemaining,
-      PaymentDetail: nextPaymentDetail,
-    },
-    { session, returnDocument: 'after' },
-  );
+  const update = {
+    RecivedAmount: nextReceived,
+    RemainingAmount: nextRemaining,
+  };
+
+  // PaymentDetail is written only by Sale Invoice Payment Realization cash.
+  if (
+    writePaymentDetail &&
+    !reverse &&
+    String(meta.VoucherType || "") === "CR"
+  ) {
+    const nextPaymentDetail = Array.isArray(invoice.PaymentDetail)
+      ? [...invoice.PaymentDetail]
+      : [];
+    nextPaymentDetail.push({
+      type: "Cash",
+      Amount: payAmount,
+      voucherNumber: meta.VoucherNumber,
+      VoucherNumber: meta.VoucherNumber,
+      date: new Date(),
+      createdBy: meta.createdBy || "",
+    });
+    update.PaymentDetail = nextPaymentDetail;
+  }
+
+  await SalesInvoice.findByIdAndUpdate(invoice._id, update, {
+    session,
+    returnDocument: "after",
+  });
 };
 
 const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
@@ -448,6 +444,7 @@ export const applyInvoiceKnockoff = async ({
   invoiceData = [],
   meta = {},
   reverse = false,
+  writePaymentDetail = false,
   session,
 }) => {
   const rows = Array.isArray(invoiceData) ? invoiceData : [];
@@ -486,6 +483,7 @@ export const applyInvoiceKnockoff = async ({
           amount,
           meta: { ...meta, Ref: ref },
           reverse,
+          writePaymentDetail,
         },
         session,
           ),

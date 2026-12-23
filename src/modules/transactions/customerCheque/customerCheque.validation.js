@@ -93,6 +93,8 @@ const customerChequeBody = {
     .array(chqItemSchema, { message: "table is required!" })
     .min(1, "table is required!"),
   grouped: z.array(groupedSchema).optional(),
+  /** Only Sale Invoice Payment Realization may write invoice PaymentDetail. */
+  fromSaleInvoiceRealization: z.boolean().optional(),
 };
 
 export const createCustomerChequeSchema = z

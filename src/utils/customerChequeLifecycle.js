@@ -419,27 +419,6 @@ const chequePaymentDetailEntry = (amount, chqNumber) => [
   },
 ];
 
-const chequePaymentDetailMatches = (entry, chqNumber) => {
-  const items = Array.isArray(entry) ? entry : [entry];
-  return items.some((item) => {
-    if (!item || typeof item !== "object") return false;
-    const type = text(item.Type ?? item.type);
-    if (type !== "Chq") return false;
-    if (!chqNumber) return true;
-    return text(item.ChqNumber) === chqNumber;
-  });
-};
-
-const removeChequePaymentDetail = (details, chqNumber) => {
-  const list = Array.isArray(details) ? [...details] : [];
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    if (!chequePaymentDetailMatches(list[i], text(chqNumber))) continue;
-    list.splice(i, 1);
-    break;
-  }
-  return list;
-};
-
 export const cutChequeRemaining = async (target, amount, meta, session) => {
   const pay = money(amount);
   if (target.kind === "skip") return;
@@ -462,13 +441,18 @@ export const cutChequeRemaining = async (target, amount, meta, session) => {
   const sales = target.sales;
   const remaining = salesRemainingOf(sales);
   const next = money(remaining - pay);
-  const paymentDetail = Array.isArray(sales.PaymentDetail)
-    ? [...sales.PaymentDetail]
-    : [];
-  paymentDetail.push(chequePaymentDetailEntry(pay, meta?.ChqNumber));
+  const patch = { RemainingAmount: next };
+  // PaymentDetail is written only by Sale Invoice Payment Realization cheque.
+  if (meta?.writePaymentDetail) {
+    const paymentDetail = Array.isArray(sales.PaymentDetail)
+      ? [...sales.PaymentDetail]
+      : [];
+    paymentDetail.push(chequePaymentDetailEntry(pay, meta?.ChqNumber));
+    patch.PaymentDetail = paymentDetail;
+  }
   await SalesInvoice.updateOne(
     { _id: sales._id },
-    { $set: { RemainingAmount: next, PaymentDetail: paymentDetail } },
+    { $set: patch },
     { session },
   );
 };
@@ -501,12 +485,7 @@ export const restoreChequeRemaining = async (
   const remaining = salesRemainingOf(sales);
   await SalesInvoice.updateOne(
     { _id: sales._id },
-    {
-      $set: {
-        RemainingAmount: money(remaining + pay),
-        PaymentDetail: removeChequePaymentDetail(sales.PaymentDetail, chqNumber),
-      },
-    },
+    { $set: { RemainingAmount: money(remaining + pay) } },
     { session },
   );
 };

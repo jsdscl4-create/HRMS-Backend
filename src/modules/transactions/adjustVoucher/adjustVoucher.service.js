@@ -120,26 +120,12 @@ const applySalesInvoice = async ({
 
   const nextReceived = money(received + amount);
   const nextRemaining = money(Math.max(total - nextReceived, 0));
-  const paymentDetail = Array.isArray(salesInvoice.PaymentDetail)
-    ? [...salesInvoice.PaymentDetail]
-    : [];
-
-  paymentDetail.push({
-    VoucherNumber: meta.VoucherNumber,
-    VoucherType: meta.VoucherType,
-    VoucherDate: meta.VoucherDate,
-    Ref: meta.Ref || salesInvoice.SalesInvoice,
-    amount,
-    adjust: true,
-    at: new Date(),
-  });
 
   await adjustVoucherRepository.updateSalesInvoice(
     salesInvoice._id,
     {
       RecivedAmount: nextReceived,
       RemainingAmount: nextRemaining,
-      PaymentDetail: paymentDetail,
     },
     session,
   );
