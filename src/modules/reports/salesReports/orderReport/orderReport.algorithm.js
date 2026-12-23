@@ -60,6 +60,23 @@ export const orderStatusMatch = (status) => {
   if (lower === "deliverd" || lower === "delivered") {
     return { PostStatus: { $in: ["Deliverd", "Delivered", "deliverd", "delivered"] } };
   }
+  if (
+    lower === "partial delivered" ||
+    lower === "partially delivered" ||
+    lower === "partialdeliverd" ||
+    lower === "partiallydeliverd"
+  ) {
+    return {
+      PostStatus: {
+        $in: [
+          "Partial Delivered",
+          "Partially Delivered",
+          "partial delivered",
+          "partially delivered",
+        ],
+      },
+    };
+  }
   if (lower === "false" || lower === "unpost" || lower === "unposted") {
     return {
       PostStatus: {

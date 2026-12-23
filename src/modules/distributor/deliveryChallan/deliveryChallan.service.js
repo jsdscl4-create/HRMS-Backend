@@ -10,6 +10,7 @@ import {
   hasValidPacking,
 } from "../../../utils/stock.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { resolveSaleOrderDeliveryStatus } from "../../../utils/saleOrderDeliveryStatus.js";
 import { DeliveryChallanRepository } from "./deliveryChallan.repository.js";
 
 const deliveryChallanRepository = new DeliveryChallanRepository();
@@ -141,27 +142,32 @@ const restoreDcStock = async (rows, Store, Location, productMap, session) => {
   }
 };
 
-/** After DC create/cancel: SO → Delivered if no remaining, else Process if any delivered, else Accepted */
-const resolveSaleOrderStatusFromRemaining = (order, deliveredMap) => {
-  let anyRemaining = false;
-  let anyDelivered = false;
+/** After DC bilty/cancel: SO stays Partial Delivered until every line is fully DC'd. */
+const resolveSaleOrderStatusFromRemaining = (order, deliveredMap) =>
+  resolveSaleOrderDeliveryStatus(order, deliveredMap);
 
-  for (const row of order.OrderData || []) {
-    const remaining = deliveryChallanRepository.remainingForOrderLine(
+const syncSaleOrderStatusFromDc = async (orderCodes, session, excludeId) => {
+  if (!orderCodes.length) return;
+  const orders = await deliveryChallanRepository.findSaleOrdersByCodes(
+    orderCodes,
+    session,
+  );
+  const dcDocs = await deliveryChallanRepository.findDcLinesByOrderCodes(
+    orderCodes,
+    session,
+    excludeId,
+  );
+  const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
+
+  for (const order of orders) {
+    if (order.PostStatus === "Cancelled") continue;
+    const nextStatus = resolveSaleOrderStatusFromRemaining(order, deliveredMap);
+    await deliveryChallanRepository.updateSaleOrderStatusByCode(
       order.OrderCode,
-      row,
-      deliveredMap,
+      nextStatus,
+      session,
     );
-    const productId = productIdOf(row);
-    const delivered =
-      deliveredMap.get(`${order.OrderCode}:${productId}`) || 0;
-    if (remaining > 0) anyRemaining = true;
-    if (delivered > 0) anyDelivered = true;
   }
-
-  if (anyDelivered && !anyRemaining) return "Delivered";
-  if (anyDelivered && anyRemaining) return "Process";
-  return "Accepted";
 };
 
 const orderCodesFromDcData = (dcData = []) => [
@@ -422,13 +428,7 @@ export const updateDeliveryChallanBiltyService = async (data) => {
       );
 
       const orderCodes = orderCodesFromDcData(existing.DCData);
-      for (const OrderCode of orderCodes) {
-        await deliveryChallanRepository.updateSaleOrderStatusByCode(
-          OrderCode,
-          "Delivered",
-          session,
-        );
-      }
+      await syncSaleOrderStatusFromDc(orderCodes, session);
 
       updatedId = existing._id;
     });
@@ -481,31 +481,11 @@ export const cancelDeliveryChallanService = async (data) => {
         session,
       );
 
-      if (!orderCodes.length) return;
-
-      const orders = await deliveryChallanRepository.findSaleOrdersByCodes(
-        orderCodes,
-        session,
-      );
-      const dcDocs = await deliveryChallanRepository.findDcLinesByOrderCodes(
+      await syncSaleOrderStatusFromDc(
         orderCodes,
         session,
         data.deliveryChallanId,
       );
-      const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
-
-      for (const order of orders) {
-        if (order.PostStatus === "Cancelled") continue;
-        const nextStatus = resolveSaleOrderStatusFromRemaining(
-          order,
-          deliveredMap,
-        );
-        await deliveryChallanRepository.updateSaleOrderStatusByCode(
-          order.OrderCode,
-          nextStatus,
-          session,
-        );
-      }
     });
 
     return deliveryChallanRepository.findDetailedById(data.deliveryChallanId);
@@ -558,31 +538,7 @@ export const deleteDeliveryChallanService = async (data) => {
       await deliveryChallanRepository.deleteById(existing._id, session);
       deletedId = existing._id;
 
-      if (!orderCodes.length) return;
-
-      const orders = await deliveryChallanRepository.findSaleOrdersByCodes(
-        orderCodes,
-        session,
-      );
-      const dcDocs = await deliveryChallanRepository.findDcLinesByOrderCodes(
-        orderCodes,
-        session,
-        existing._id,
-      );
-      const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
-
-      for (const order of orders) {
-        if (order.PostStatus === "Cancelled") continue;
-        const nextStatus = resolveSaleOrderStatusFromRemaining(
-          order,
-          deliveredMap,
-        );
-        await deliveryChallanRepository.updateSaleOrderStatusByCode(
-          order.OrderCode,
-          nextStatus,
-          session,
-        );
-      }
+      await syncSaleOrderStatusFromDc(orderCodes, session, existing._id);
     });
     return { _id: deletedId };
   } catch (error) {

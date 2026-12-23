@@ -76,7 +76,7 @@ const DistributorSaleOrderSchema = new Schema(
       type: String,
       required: true,
       trim: true,
-      enum: ["Accepted", "Process", "Cancelled", "Delivered"],
+      enum: ["Accepted", "Process", "Partial Delivered", "Cancelled", "Delivered"],
       default: "Accepted",
     },
     TotalAmount: { type: Number, default: 0 },

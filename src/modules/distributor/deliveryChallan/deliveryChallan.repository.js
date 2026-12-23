@@ -12,6 +12,11 @@ import { Distributor } from "../../setups/distributorSetups/distributor/distribu
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import {
+  OPEN_SALE_ORDER_STATUSES,
+  dcDeliveredQty,
+  remainingForOrderLine as remainingQtyForOrderLine,
+} from "../../../utils/saleOrderDeliveryStatus.js";
 import { OrderDc } from "./deliveryChallan.model.js";
 
 const withDetails = (query) =>
@@ -28,20 +33,6 @@ const withDetails = (query) =>
       "code ProductCode ProductName OpeningRate RetailPrice",
     )
     .populate("createdBy", "firstname");
-
-const orderQty = (row) => {
-  const total = Number(row?.totalBox);
-  if (Number.isFinite(total) && total > 0) return total;
-  const box = Number(row?.BOX);
-  if (Number.isFinite(box) && box > 0) return box;
-  return (Number(row?.carton) || 0) + (Number(row?.box) || 0);
-};
-
-const deliveredQty = (row) => {
-  const delivered = Number(row?.DeliveredBox);
-  if (Number.isFinite(delivered) && delivered > 0) return delivered;
-  return orderQty(row);
-};
 
 export class DeliveryChallanRepository {
   async findDistributorById(_id) {
@@ -176,7 +167,7 @@ export class DeliveryChallanRepository {
   async findOpenSaleOrdersByDistributor(distributorId) {
     return await DistributorSaleOrder.find({
       Distrbutor: refIdMatch(distributorId) ?? distributorId,
-      PostStatus: mongoose.trusted({ $in: ["Accepted", "Process"] }),
+      PostStatus: mongoose.trusted({ $in: OPEN_SALE_ORDER_STATUSES }),
     })
       .populate(
         "OrderData.product",
@@ -256,16 +247,13 @@ export class DeliveryChallanRepository {
         const productId = idOf(row?.product);
         if (!orderCode || !productId) continue;
         const key = `${orderCode}:${productId}`;
-        map.set(key, (map.get(key) || 0) + deliveredQty(row));
+        map.set(key, (map.get(key) || 0) + dcDeliveredQty(row));
       }
     }
     return map;
   }
 
   remainingForOrderLine(orderCode, row, deliveredMap) {
-    const productId = idOf(row?.product);
-    const ordered = orderQty(row);
-    const delivered = deliveredMap.get(`${orderCode}:${productId}`) || 0;
-    return Math.max(0, ordered - delivered);
+    return remainingQtyForOrderLine(orderCode, row, deliveredMap);
   }
 }
