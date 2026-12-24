@@ -96,8 +96,20 @@ export class SkuRepository {
    * Lean fields for pickers / scheme forms (no nested MasterSKU tree).
    * Optional search + limit for typeahead (PriceList etc.); omit limit for full list.
    */
-  async findOptions({ search, limit } = {}) {
+  async findOptions({ search, limit, isForSND } = {}) {
     const filter = { ...notDeleted };
+    const sndOnly =
+      isForSND === true ||
+      isForSND === "true" ||
+      isForSND === 1 ||
+      isForSND === "1";
+    if (sndOnly) {
+      // isForSND is Boolean in schema but legacy rows store "true"/"false".
+      // Mongoose casts $in on a Boolean path, so match the raw stored values.
+      filter.$expr = mongoose.trusted({
+        $in: ["$isForSND", [true, "true", 1, "1"]],
+      });
+    }
     const text = String(search || "").trim();
     if (text) {
       // sanitizeFilter is on — $regex must be trusted or it is stripped.
@@ -117,7 +129,7 @@ export class SkuRepository {
 
     let query = Sku.find(filter)
       .select(
-        "ProductName code CodeRef salesFlowRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer",
+        "ProductName code CodeRef salesFlowRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer isForSND IsSchemeRS",
       )
       .sort({ ProductName: 1 });
 

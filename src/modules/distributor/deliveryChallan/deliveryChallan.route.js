@@ -10,6 +10,7 @@ import {
   deliveryChallanListController,
   openOrdersForDeliveryController,
   updateDeliveryChallanBiltyController,
+  sendDeliveryChallanToSndController,
 } from "./deliveryChallan.controller.js";
 import {
   cancelDeliveryChallanSchema,
@@ -64,6 +65,12 @@ deliveryChallanRoutes.get(
   "/delivered/:distributorId",
   authMiddleware,
   deliveryChallanDeliveredByDistributorController,
+);
+
+deliveryChallanRoutes.put(
+  "/send-to-snd/:deliveryChallanId",
+  authMiddleware,
+  sendDeliveryChallanToSndController,
 );
 
 deliveryChallanRoutes.get(

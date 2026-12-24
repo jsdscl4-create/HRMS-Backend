@@ -64,6 +64,7 @@ export const skuOptionsController = catchAsync(async (req, res) => {
   const skus = await skuOptionsService({
     search: req.query.search ?? req.query.q,
     limit: req.query.limit,
+    isForSND: req.query.isForSND,
   });
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,

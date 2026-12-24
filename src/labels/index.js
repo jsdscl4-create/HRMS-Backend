@@ -817,6 +817,15 @@ export const labels = {
   deliveryChallanProductNotFound: "One or more products not found",
   deliveryChallanProductPackingInvalid:
     "Product packing (BoxinCarton) is invalid",
+  deliveryChallanSentToSndSuccessfully:
+    "Delivery challan sent to SND successfully",
+  deliveryChallanAlreadySentToSnd:
+    "This delivery challan is already sent to SND",
+  deliveryChallanSndDistributorOnly:
+    "SND send is only for distributor DCs",
+  deliveryChallanSndCancelled:
+    "Cancelled delivery challans cannot be sent to SND",
+  deliveryChallanSndSendFailed: "Could not send delivery challan to SND",
 
   distributorSaleInvoiceCreatedSuccessfully:
     "Distributor sale invoice created successfully",

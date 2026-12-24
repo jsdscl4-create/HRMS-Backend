@@ -9,7 +9,11 @@ import {
   calcTotalBoxes,
   hasValidPacking,
 } from "../../../utils/stock.js";
-import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import {
+  idOf,
+  productIdFromRow as productIdOf,
+} from "../../../utils/objectId.js";
+import { sndPost } from "../../../utils/sndClient.js";
 import { resolveSaleOrderDeliveryStatus } from "../../../utils/saleOrderDeliveryStatus.js";
 import { DeliveryChallanRepository } from "./deliveryChallan.repository.js";
 
@@ -547,4 +551,70 @@ export const deleteDeliveryChallanService = async (data) => {
   } finally {
     session.endSession();
   }
+};
+
+const isSndDistributorType = (type) => {
+  const value = String(type || "")
+    .trim()
+    .toLowerCase();
+  // Live rows use Distr / Dist / Distributor. Some older distributors
+  // have an empty Type, so only Customer / Cust stay blocked.
+  if (!value) return true;
+  return value === "distr" || value === "distributor" || value === "dist";
+};
+
+const sndDcPayload = (record) => ({
+  _id: idOf(record._id),
+  DCCode: record.DCCode,
+  DCDate: record.DCDate,
+  Distrbutor: idOf(record.Distrbutor),
+  Store: idOf(record.Store),
+  Location: idOf(record.Location),
+  PostStatus: "Send",
+  DCData: (Array.isArray(record.DCData) ? record.DCData : []).map((row) => ({
+    product: idOf(row.product),
+    carton: Number(row.carton) || 0,
+    box: Number(row.box) || 0,
+    unit: Number(row.unit) || 0,
+    Order: row.Order || "",
+  })),
+});
+
+/** Manual DC send: ERP builds the SND payload and posts it. */
+export const sendDeliveryChallanToSndService = async (deliveryChallanId) => {
+  const existing =
+    await deliveryChallanRepository.findDetailedById(deliveryChallanId);
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
+  }
+  if (existing.PostStatus === "Cancelled") {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanSndCancelled,
+    );
+  }
+  if (existing.DCsend === true) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanAlreadySentToSnd,
+    );
+  }
+  if (!isSndDistributorType(existing.Distrbutor?.Type)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanSndDistributorOnly,
+    );
+  }
+
+  try {
+    await sndPost("/PurchaseOrderDC", sndDcPayload(existing));
+  } catch (error) {
+    throw new AppError(
+      HTTP_STATUS.BAD_GATEWAY,
+      error?.message || labels.deliveryChallanSndSendFailed,
+    );
+  }
+
+  await deliveryChallanRepository.markSentToSnd(deliveryChallanId);
+  return deliveryChallanRepository.findDetailedById(deliveryChallanId);
 };

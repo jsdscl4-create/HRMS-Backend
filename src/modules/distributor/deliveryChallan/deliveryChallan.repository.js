@@ -23,7 +23,7 @@ const withDetails = (query) =>
   query
     .populate(
       "Distrbutor",
-      "DistrbutorSystemCode DistrbutorName City",
+      "DistrbutorSystemCode DistrbutorName City Type",
     )
     .populate("Location", "code LocationName")
     .populate("Store", "code StoreName")
@@ -79,6 +79,14 @@ export class DeliveryChallanRepository {
 
   async findDetailedById(_id) {
     return await withDetails(OrderDc.findById(_id)).lean();
+  }
+
+  async markSentToSnd(_id) {
+    return await OrderDc.findByIdAndUpdate(
+      _id,
+      { DCsend: true },
+      { returnDocument: "after" },
+    );
   }
 
   async findAll() {

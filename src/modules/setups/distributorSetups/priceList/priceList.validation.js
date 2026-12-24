@@ -13,10 +13,14 @@ const priceListLineSchema = z
     Product: objectId("Product"),
     TPSale: z.coerce.number({ message: "TPSale is required!" }),
     T0: z.coerce.number({ message: "T0 is required!" }),
-    ClaimableScheme: z.coerce.number({ message: "ClaimableScheme is required!" }),
-    UnclaimableScheme: z.coerce.number({
-      message: "UnclaimableScheme is required!",
-    }),
+    ClaimableScheme: z.preprocess(
+      (value) => (value === "" || value === null ? undefined : value),
+      z.coerce.number().optional(),
+    ),
+    UnclaimableScheme: z.preprocess(
+      (value) => (value === "" || value === null ? undefined : value),
+      z.coerce.number().optional(),
+    ),
     SchemeStartDate: z
       .string({ message: "SchemeStartDate is required!" })
       .trim()
@@ -25,7 +29,7 @@ const priceListLineSchema = z
       .string({ message: "SchemeEndDate is required!" })
       .trim()
       .min(1, "SchemeEndDate is required!"),
-    IsSchemeRS: z.coerce.boolean().optional().default(false),
+    IsSchemeRS: z.coerce.boolean().optional().default(true),
     Scheme: z.coerce.number({ message: "Scheme is required!" }),
     isSchemeBox: z.coerce.boolean().optional().default(false),
     schemeBox: z.coerce.number().optional().default(0),

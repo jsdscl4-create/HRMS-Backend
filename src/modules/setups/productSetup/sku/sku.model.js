@@ -37,6 +37,8 @@ const skuSchema = new Schema(
     HSCODE: { type: String, trim: true },
     GRAM: { type: Number, min: 0 },
     isForSND: { type: Boolean },
+    // naye product par default true; user false bheje to false hi save ho
+    IsSchemeRS: { type: Boolean, default: true },
     SaleType: { type: String, trim: true },
     PurchaseDiscountPer: percent,
     // in teen ka matlab/qism abhi tay nahi, is liye text rakha hai

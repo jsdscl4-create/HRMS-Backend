@@ -11,6 +11,7 @@ import {
   deliveryChallanListService,
   openOrdersForDeliveryService,
   updateDeliveryChallanBiltyService,
+  sendDeliveryChallanToSndService,
 } from "./deliveryChallan.service.js";
 
 export const createDeliveryChallanController = catchAsync(async (req, res) => {
@@ -91,6 +92,17 @@ export const deleteDeliveryChallanController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.deliveryChallanDeletedSuccessfully,
+    data,
+  });
+});
+
+export const sendDeliveryChallanToSndController = catchAsync(async (req, res) => {
+  const data = await sendDeliveryChallanToSndService(
+    req.params.deliveryChallanId,
+  );
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanSentToSndSuccessfully,
     data,
   });
 });
