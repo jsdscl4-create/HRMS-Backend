@@ -96,7 +96,7 @@ export class SalesInvoiceRepository {
 
   async findStoreById(_id) {
     return await Store.findOne({ _id, ...notDeleted })
-      .select("code StoreName Location")
+      .select("code StoreName Location StockWithoutTax")
       .lean();
   }
 

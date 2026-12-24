@@ -5,6 +5,7 @@ import { labels } from "../../../labels/index.js";
 import {
   assertSaleOrderProcessCredit,
   checkCreditLimit,
+  distributorAgingAmount,
 } from "../../../utils/distributorCredit.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import { SaleOrderRepository } from "./saleOrder.repository.js";
@@ -244,6 +245,8 @@ export const saleOrderCreditCheckService = async (data) => {
   // Always resolve advance/ledger/available so UI can show even when checkCredit is off.
   const credit = await checkCreditLimit(dist, orderAmount, orderDate);
   const gate = await assertSaleOrderProcessCredit(dist, orderAmount, orderDate);
+  // Aging amount is unpaid remaining, even when credit days/limit skip the pending shortcut.
+  const agingAmount = await distributorAgingAmount(dist._id);
 
   return {
     checkCredit,
@@ -259,6 +262,7 @@ export const saleOrderCreditCheckService = async (data) => {
     daysUsed: credit.daysUsed,
     remainingLimit: credit.remainingLimit,
     agingRemaining: credit.agingRemaining,
+    agingAmount,
     advance: credit.advance,
     ledger: credit.ledger,
     availableLimit: gate.availableLimit,

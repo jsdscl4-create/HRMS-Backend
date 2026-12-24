@@ -12,6 +12,11 @@ import {
 } from "../../../utils/stock.js";
 import { productIdFromRow } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
+import {
+  isRcDateInRange,
+  sameKarachiDay,
+  toKarachiYmd,
+} from "../../../utils/date.js";
 import { RcRepository } from "./rc.repository.js";
 
 const rcRepository = new RcRepository();
@@ -167,7 +172,14 @@ const reverseRcStock = async (rows, Store, Location, productMap, session) => {
   }
 };
 
+const assertRcDateAllowed = (rcDate) => {
+  if (!isRcDateInRange(rcDate)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.rcDateOutOfRange);
+  }
+};
+
 export const createRcService = async (data, userId) => {
+  assertRcDateAllowed(data.RcDate);
   await assertSalesFlowRefUnique(data.SalesFlowRef);
   const productMap = await loadProductMap(data.RcData);
 
@@ -187,7 +199,7 @@ export const createRcService = async (data, userId) => {
           Vendor: data.Vendor,
           Store: data.Store,
           Location: data.Location,
-          RcDate: data.RcDate,
+          RcDate: toKarachiYmd(data.RcDate) || data.RcDate,
           SalesFlowRef: data.SalesFlowRef,
           ...(PostStatus !== undefined ? { PostStatus } : {}),
           createBy: userId,
@@ -226,6 +238,10 @@ export const updateRcService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.rcCannotUpdatePosted);
   }
 
+  if (!sameKarachiDay(fields.RcDate, existing.RcDate)) {
+    assertRcDateAllowed(fields.RcDate);
+  }
+
   if (
     fields.SalesFlowRef !== undefined &&
     String(fields.SalesFlowRef).trim() !== String(existing.SalesFlowRef || "").trim()
@@ -256,7 +272,7 @@ export const updateRcService = async (data, userId) => {
           Vendor: fields.Vendor,
           Store: fields.Store,
           Location: fields.Location,
-          RcDate: fields.RcDate,
+          RcDate: toKarachiYmd(fields.RcDate) || fields.RcDate,
           SalesFlowRef: fields.SalesFlowRef,
           ...(PostStatus !== undefined ? { PostStatus } : {}),
           createBy: userId,
@@ -295,6 +311,41 @@ export const rcListService = async (query = {}) => {
     limit: limitRaw,
     search: query.search,
   });
+};
+
+export const postRcService = async (data) => {
+  const { rcId } = data;
+  const existing = await rcRepository.findById(rcId);
+  if (!existing) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
+  }
+  if (isRcPosted(existing.PostStatus)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.rcAlreadyPosted);
+  }
+
+  const rows = existing.RcData || [];
+  const productMap = await loadProductMap(rows);
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await applyRcStock(
+        rows,
+        existing.Store,
+        existing.Location,
+        productMap,
+        session,
+      );
+      await rcRepository.updateById(rcId, { PostStatus: true }, session);
+    });
+
+    return await rcRepository.findDetailedById(rcId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };
 
 export const unpostRcService = async (data) => {

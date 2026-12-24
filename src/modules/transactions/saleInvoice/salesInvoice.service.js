@@ -3,8 +3,13 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
+import { addDays, toKarachiYmd } from "../../../utils/date.js";
 import { getNextCode } from "../../../utils/nextCode.js";
-import { isRcPosted } from "../../../utils/stock.js";
+import { calcTotalBoxes, isRcPosted } from "../../../utils/stock.js";
+import StockModal from "../../../model/stock.model.js";
+import { balanceKeyFilter } from "../../../utils/stockEngine.js";
+import { stockFlowReportService } from "../../reports/stockReports/stockFlow/stockFlow.service.js";
+import { distributorStockFlowReportService } from "../../reports/stockReports/distributorStockFlow/distributorStockFlow.service.js";
 import {
   addStockForLines,
   reduceStockForLines,
@@ -14,7 +19,7 @@ import {
   assertSalesFlowRefsUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
-import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { idOf, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
 import { buildSalesInvoiceVoucher } from "../../../utils/buildSalesInvoiceVoucher.js";
 import {
@@ -64,6 +69,129 @@ const assertClientAndOrderBooker = async (data) => {
   );
   if (!orderBooker) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
+  }
+};
+
+/** Invoice month in Asia/Karachi: first day through last day. */
+const invoiceMonthRange = (invoiceDate) => {
+  const day = toKarachiYmd(invoiceDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceDateInvalid);
+  }
+  const startDate = `${day.slice(0, 7)}-01`;
+  const [year, month] = day.split("-").map(Number);
+  const nextMonth =
+    month === 12
+      ? `${year + 1}-01-01`
+      : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  return { startDate, endDate: addDays(nextMonth, -1) };
+};
+
+const qtyNumber = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** PCL stores are StockWithoutTax — same flag Stock Flow uses. */
+const isPclStore = (store) =>
+  store?.StockWithoutTax === true ||
+  store?.StockWithoutTax === "true" ||
+  store?.StockWithoutTax === 1;
+
+/** Same product on more than one SalesData row — required boxes are summed. */
+const groupSalesBoxes = (rows, productMap) => {
+  const grouped = [];
+  const indexByProduct = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const productId = productIdOf(row);
+    const product = productMap.get(String(productId));
+    const required = qtyNumber(calcTotalBoxes(row, product).totalBoxes);
+    if (indexByProduct.has(productId)) {
+      grouped[indexByProduct.get(productId)].required += required;
+      continue;
+    }
+    indexByProduct.set(productId, grouped.length);
+    grouped.push({
+      productId,
+      productName: product?.ProductName || productId,
+      required,
+    });
+  }
+  return grouped;
+};
+
+const readTotalProductQty = async (productId, Store, Location, session) => {
+  const filter = balanceKeyFilter({
+    ProductName: productId,
+    Store,
+    Location,
+  });
+  if (!filter) return 0;
+  const existing = await StockModal.collection.findOne(
+    filter,
+    session ? { session } : {},
+  );
+  return qtyNumber(existing?.TotalQuantity);
+};
+
+/**
+ * Before TotalProduct is cut: month remaining (stock flow closing) and
+ * TotalProduct qty must both cover the summed boxes. Any failure cuts nothing.
+ */
+const assertMonthStockForPost = async (invoice, productMap, session) => {
+  const grouped = groupSalesBoxes(invoice.SalesData || [], productMap);
+  if (!grouped.length) return;
+
+  const storeId = idOf(invoice.Store);
+  const locationId = idOf(invoice.Location);
+  const { startDate, endDate } = invoiceMonthRange(invoice.SalesInvoiceDate);
+  const store = await salesInvoiceRepository.findStoreById(storeId);
+  const reportFilters = {
+    startDate,
+    endDate,
+    storeIds: [storeId],
+    locationId,
+    damage: "Fresh",
+  };
+  // PCL remaining follows Distributor Stock Flow; other stores follow Stock Flow.
+  const report = isPclStore(store)
+    ? await distributorStockFlowReportService(reportFilters)
+    : await stockFlowReportService(reportFilters);
+  const remainingByProduct = new Map();
+  for (const row of report?.rows || []) {
+    if (String(row?.storeId || "") !== String(storeId)) continue;
+    remainingByProduct.set(String(row.productId), qtyNumber(row.remainingBoxes));
+  }
+
+  const details = [];
+  for (const item of grouped) {
+    const monthRemaining = remainingByProduct.has(item.productId)
+      ? remainingByProduct.get(item.productId)
+      : 0;
+    const totalProductQty = await readTotalProductQty(
+      item.productId,
+      storeId,
+      locationId,
+      session,
+    );
+    if (monthRemaining >= item.required && totalProductQty >= item.required) {
+      continue;
+    }
+    details.push({
+      productId: item.productId,
+      productName: item.productName,
+      required: item.required,
+      monthRemaining,
+      totalProductQty,
+    });
+  }
+
+  if (details.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.insufficientMonthStock,
+      { details },
+    );
   }
 };
 
@@ -482,6 +610,14 @@ const postOneSalesInvoice = async ({
   if (isMonthClosed(invoice.SalesInvoiceDate, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
+
+  // Check before any post write. Local standalone Mongo does not roll a claim back.
+  await assertStoreAndLocation(invoice);
+  if (!stockAlreadyHeld(invoice)) {
+    const productMap = await loadProductMap(invoice.SalesData || []);
+    await assertMonthStockForPost(invoice, productMap, session);
+  }
+
   // Concurrent posts of the same invoice: the loser gets a write conflict or
   // no match here; abort rolls the claim back.
   if (!(await salesInvoiceRepository.claimForPost(invoice._id, session))) {
@@ -693,6 +829,12 @@ const formatBulkSkipIssue = (error) => {
     if (product) bits.push(`Product: ${product}`);
     if (row?.required != null || row?.tryingToDeduct != null) {
       bits.push(`Required: ${row.required ?? row.tryingToDeduct}`);
+    }
+    if (row?.monthRemaining != null) {
+      bits.push(`${labels.monthRemaining}: ${row.monthRemaining}`);
+    }
+    if (row?.totalProductQty != null) {
+      bits.push(`${labels.totalProductQty}: ${row.totalProductQty}`);
     }
     if (row?.available != null) bits.push(`Available: ${row.available}`);
     const store = row?.storeName || row?.store;

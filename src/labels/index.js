@@ -336,7 +336,11 @@ export const labels = {
   totalProductIdRequired: "Total product id is required",
   totalProductRateInvalid: "Average rate must be a non-negative number",
   insufficientStock: "Insufficient stock",
+  insufficientMonthStock: "Insufficient month stock",
   insufficientStockToReturn: "Insufficient stock to return",
+  salesInvoiceDateInvalid: "Sales invoice date is invalid",
+  monthRemaining: "Month remaining",
+  totalProductQty: "Total product qty",
   openingInventoryFetchedSuccessfully: "Opening inventory fetched successfully",
   openingInventoryYearsFetchedSuccessfully:
     "Opening inventory years fetched successfully",
@@ -414,12 +418,15 @@ export const labels = {
 
   rcCreatedSuccessfully: "RC created successfully",
   rcUpdatedSuccessfully: "RC updated successfully",
+  rcPostedSuccessfully: "RC posted successfully",
   rcUnpostedSuccessfully: "RC unposted successfully",
   rcFetchedSuccessfully: "RC fetched successfully",
   rcAlreadyExists: "RC already exists",
   rcNotFound: "RC not found",
+  rcDateOutOfRange: "RC date must be today or one of the previous 2 days",
   rcCannotUpdatePosted: "Posted RC cannot be updated",
   rcNotPosted: "RC is not posted",
+  rcAlreadyPosted: "RC is already posted",
   rcProductNotFound: "One or more products not found",
   rcProductPackingInvalid:
     "Product packing is invalid (BoxinCarton is required)",
