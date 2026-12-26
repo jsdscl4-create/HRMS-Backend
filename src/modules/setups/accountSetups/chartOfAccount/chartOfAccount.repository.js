@@ -6,6 +6,7 @@ import { toObjectId } from "../../../../utils/objectId.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import { AccountOpening } from "../../openings/accountOpening/accountOpening.model.js";
 import { ChartOfAccount } from "./chartOfAccount.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const accountMatchIds = (accountId) => {
   const str = String(accountId || "").trim();
@@ -21,20 +22,13 @@ const accountMatchIds = (accountId) => {
   return ids;
 };
 
-const amountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const amountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const withParents = (query) =>
   query

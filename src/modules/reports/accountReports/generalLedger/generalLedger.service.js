@@ -1,5 +1,6 @@
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { reportAssignedAccountIds } from "../../../../utils/userAccess.js";
 import {
   GeneralLedgerRepository,
   normalizeStoreId,
@@ -73,8 +74,8 @@ const packSectionRows = (rows) => {
  * Build ready General Ledger sections (opening + period lines + running balance).
  * One backend call for all Stage-4 accounts in From/To range.
  *
- * Report permission (API leaf) already gates access — do NOT intersect with
- * user.ChartOfAccounts here; that is for transaction entry screens only.
+ * Report permission gates the API. Account rows stay inside the user's
+ * assigned ChartOfAccounts when that assignment is non-empty.
  */
 export const generalLedgerReportService = async (body, user) => {
   const {
@@ -91,7 +92,7 @@ export const generalLedgerReportService = async (body, user) => {
     fromAccountCode,
     toAccountCode,
     accountIds,
-    allowedAccountIds: null,
+    allowedAccountIds: reportAssignedAccountIds(user),
     stage,
   });
 

@@ -5,36 +5,17 @@ import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/cha
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
 import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
+import {
+  resolveVoucherAmount,
+  voucherAmountExpr,
+} from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
 const agg = (Model, pipeline) =>
   Model.collection.aggregate(pipeline, AGG).toArray();
 
-/**
- * Fast amount → double. replaceAll only for string values (comma legacy);
- * ints/doubles skip $toString/$replaceAll on every line.
- */
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
-      $cond: {
-        if: { $eq: [{ $type: fieldPath }, "string"] },
-        then: {
-          $replaceAll: {
-            input: fieldPath,
-            find: ",",
-            replacement: "",
-          },
-        },
-        else: fieldPath,
-      },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+const toAmountExpr = voucherAmountExpr;
 
 const storeExpr = {
   $toString: {
@@ -64,8 +45,8 @@ const pushStoreFilter = (pipeline, storeIds = []) => {
 const mapAggRows = (rows = []) =>
   (rows || []).map((row) => ({
     _id: String(row._id ?? ""),
-    Debit: Number(row.Debit) || 0,
-    Credit: Number(row.Credit) || 0,
+    Debit: resolveVoucherAmount(row.Debit),
+    Credit: resolveVoucherAmount(row.Credit),
   }));
 
 export class TrialBalanceRepository {
@@ -182,8 +163,8 @@ export class TrialBalanceRepository {
     for (const row of rows) {
       const mapped = {
         _id: String(row?._id?.Account ?? ""),
-        Debit: Number(row.Debit) || 0,
-        Credit: Number(row.Credit) || 0,
+        Debit: resolveVoucherAmount(row.Debit),
+        Credit: resolveVoucherAmount(row.Credit),
       };
       if (!mapped._id) continue;
       if (row?._id?.bucket === "before") before.push(mapped);

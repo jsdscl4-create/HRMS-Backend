@@ -6,6 +6,10 @@ import { OrderBooker } from "../../../setups/customerSetups/orderBooker/orderBoo
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
 import { idMatchList, toObjectId } from "../../../../utils/objectId.js";
+import {
+  resolveVoucherAmount,
+  voucherAmountExpr,
+} from "../../../../utils/voucherAmount.js";
 
 const AGG_OPTS = { allowDiskUse: true };
 
@@ -27,20 +31,10 @@ const idEq = (field, value) => {
   return { [field]: { $in: values } };
 };
 
-const asNum = (value) => {
-  const number = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(number) ? number : 0;
-};
+const asNum = (value) => resolveVoucherAmount(value);
 
 /** Coerce a line field to double inside $reduce (handles string/null). */
-const lineNum = (field) => ({
-  $convert: {
-    input: `$$this.${field}`,
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+const lineNum = (field) => voucherAmountExpr(`$$this.${field}`);
 
 const reduceSum = (field) => ({
   $reduce: {
@@ -57,14 +51,7 @@ const reduceSumDist = (field) => ({
     in: {
       $add: [
         "$$value",
-        {
-          $convert: {
-            input: `$$this.${field}`,
-            to: "double",
-            onError: 0,
-            onNull: 0,
-          },
-        },
+        voucherAmountExpr(`$$this.${field}`),
       ],
     },
   },
@@ -361,14 +348,7 @@ const reduceSumOn = (linesExpr, field) => ({
     in: {
       $add: [
         "$$value",
-        {
-          $convert: {
-            input: `$$this.${field}`,
-            to: "double",
-            onError: 0,
-            onNull: 0,
-          },
-        },
+        voucherAmountExpr(`$$this.${field}`),
       ],
     },
   },
@@ -384,94 +364,17 @@ const returnDiscountExpr = (linesExpr) => ({
         "$$value",
         {
           $add: [
-            {
-              $convert: {
-                input: "$$this.diBspass",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.RToffer",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.WToffer",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.RpDrive",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.WHOLESALEDEAL",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.RTWholeSale",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.SubDisTPromotion",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.TradeOffer",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.HOTZONEDRIVE",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.SPECIALDISCOUNT",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
-            {
-              $convert: {
-                input: "$$this.SpecialTO",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
+            voucherAmountExpr("$$this.diBspass"),
+            voucherAmountExpr("$$this.RToffer"),
+            voucherAmountExpr("$$this.WToffer"),
+            voucherAmountExpr("$$this.RpDrive"),
+            voucherAmountExpr("$$this.WHOLESALEDEAL"),
+            voucherAmountExpr("$$this.RTWholeSale"),
+            voucherAmountExpr("$$this.SubDisTPromotion"),
+            voucherAmountExpr("$$this.TradeOffer"),
+            voucherAmountExpr("$$this.HOTZONEDRIVE"),
+            voucherAmountExpr("$$this.SPECIALDISCOUNT"),
+            voucherAmountExpr("$$this.SpecialTO"),
           ],
         },
       ],
@@ -719,17 +622,8 @@ const salesInvoiceAggPipeline = (filters) => [
       clientId: "$Client",
       orderBookerId: "$OrderBooker",
       salesFlowRef: { $ifNull: ["$SalesFlowRef", ""] },
-      tts: {
-        $convert: { input: "$TTS", to: "double", onError: 0, onNull: 0 },
-      },
-      totalAmount: {
-        $convert: {
-          input: "$TotalAmount",
-          to: "double",
-          onError: 0,
-          onNull: 0,
-        },
-      },
+      tts: voucherAmountExpr("$TTS"),
+      totalAmount: voucherAmountExpr("$TotalAmount"),
       totalBox: reduceSum("totalBox"),
       gst: reduceSum("Gst"),
       grossAmount: reduceSum("TotalValueExclGst"),
@@ -759,14 +653,7 @@ const salesInvoiceAggPipeline = (filters) => [
           as: "l",
           in: {
             p: "$$l.product",
-            q: {
-              $convert: {
-                input: "$$l.totalBox",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
+            q: voucherAmountExpr("$$l.totalBox"),
           },
         },
       },
@@ -783,38 +670,10 @@ const distributorInvoiceAggPipeline = (filters) => [
       date: "$InvoiceDate",
       storeId: "$Store",
       distributorId: "$Distrbutor",
-      tts: {
-        $convert: {
-          input: "$LessAdvanceDis",
-          to: "double",
-          onError: 0,
-          onNull: 0,
-        },
-      },
-      totalAmount: {
-        $convert: {
-          input: "$TotalAmount",
-          to: "double",
-          onError: 0,
-          onNull: 0,
-        },
-      },
-      addFreightAmount: {
-        $convert: {
-          input: "$AddAmount",
-          to: "double",
-          onError: 0,
-          onNull: 0,
-        },
-      },
-      lessFreightAmount: {
-        $convert: {
-          input: "$LessAmount",
-          to: "double",
-          onError: 0,
-          onNull: 0,
-        },
-      },
+      tts: voucherAmountExpr("$LessAdvanceDis"),
+      totalAmount: voucherAmountExpr("$TotalAmount"),
+      addFreightAmount: voucherAmountExpr("$AddAmount"),
+      lessFreightAmount: voucherAmountExpr("$LessAmount"),
       totalBox: reduceSumDist("DeliveredBox"),
       gst: reduceSumDist("Gst"),
       grossAmount: reduceSumDist("Amount"),
@@ -832,14 +691,7 @@ const distributorInvoiceAggPipeline = (filters) => [
                 $cond: [
                   { $eq: ["$$this.specialdiscount", "NaN"] },
                   0,
-                  {
-                    $convert: {
-                      input: "$$this.specialdiscount",
-                      to: "double",
-                      onError: 0,
-                      onNull: 0,
-                    },
-                  },
+                  voucherAmountExpr("$$this.specialdiscount"),
                 ],
               },
             ],
@@ -857,14 +709,7 @@ const distributorInvoiceAggPipeline = (filters) => [
               "$$value",
               {
                 $multiply: [
-                  {
-                    $convert: {
-                      input: "$$this.Amount",
-                      to: "double",
-                      onError: 0,
-                      onNull: 0,
-                    },
-                  },
+                  voucherAmountExpr("$$this.Amount"),
                   0.02,
                 ],
               },
@@ -878,14 +723,7 @@ const distributorInvoiceAggPipeline = (filters) => [
           as: "l",
           in: {
             p: "$$l.product",
-            q: {
-              $convert: {
-                input: "$$l.DeliveredBox",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
+            q: voucherAmountExpr("$$l.DeliveredBox"),
           },
         },
       },
@@ -928,14 +766,7 @@ const salesReturnAggPipeline = (filters) => [
           as: "l",
           in: {
             p: "$$l.product",
-            q: {
-              $convert: {
-                input: "$$l.totalBox",
-                to: "double",
-                onError: 0,
-                onNull: 0,
-              },
-            },
+            q: voucherAmountExpr("$$l.totalBox"),
           },
         },
       },

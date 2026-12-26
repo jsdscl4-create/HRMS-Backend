@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test tests/costing.test.js tests/costingRateFallback.test.js",
+    "test": "node --test tests/costing.test.js tests/costingRateFallback.test.js tests/voucherAmount.test.js",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "worker": "node src/workers/index.js",

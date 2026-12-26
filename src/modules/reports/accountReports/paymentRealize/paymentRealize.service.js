@@ -5,6 +5,11 @@ import {
 } from "../../../../constants/PaymentRealize.constants.js";
 import { labels } from "../../../../labels/index.js";
 import { round2 } from "../../../../utils/number.js";
+import {
+  filterReportChartAccounts,
+  isReportAccountAllowed,
+  reportAssignedAccountIds,
+} from "../../../../utils/userAccess.js";
 import { createPaymentRealizeWriter } from "./paymentRealize.export.js";
 import {
   enrichPaymentRealizeRow,
@@ -75,11 +80,12 @@ const sumTotals = (rows) => {
   };
 };
 
-export const paymentRealizeLookupsService = async () => {
-  const [bankAccounts, stores] = await Promise.all([
+export const paymentRealizeLookupsService = async (user) => {
+  const [rawBankAccounts, stores] = await Promise.all([
     repo.findBankAccounts(),
     repo.findStores(),
   ]);
+  const bankAccounts = filterReportChartAccounts(rawBankAccounts, user);
   return {
     bankAccounts: bankAccounts.map((account) => ({
       value: String(account._id),
@@ -102,12 +108,28 @@ export const paymentRealizeLookupsService = async () => {
 
 export const buildPaymentRealizeRows = async (filters = {}) => {
   await repo.ensureIndexes();
-  const lines = await repo.findRawLines({
-    startDate: filters.startDate,
-    endDate: filters.endDate,
-    accountId: filters.accountId,
-    storeId: filters.storeId,
-    storeIds: filters.storeIds,
+  const assignedIds = reportAssignedAccountIds(filters.user);
+  if (
+    filters.accountId &&
+    assignedIds &&
+    !isReportAccountAllowed(filters.accountId, filters.user)
+  ) {
+    return [];
+  }
+  const lines = (
+    await repo.findRawLines({
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      accountId: filters.accountId,
+      storeId: filters.storeId,
+      storeIds: filters.storeIds,
+    })
+  ).filter((line) => {
+    if (!assignedIds) return true;
+    const accountId = String(
+      line?.Account ?? line?.accountId ?? line?.account ?? "",
+    ).trim();
+    return !accountId || isReportAccountAllowed(accountId, filters.user);
   });
 
   const lookups = await repo.loadLookups(lines);
@@ -144,12 +166,15 @@ export const buildPaymentRealizeRows = async (filters = {}) => {
   return rows;
 };
 
-export const paymentRealizeService = async (filters = {}) => {
+export const paymentRealizeService = async (filters = {}, user) => {
+  filters = { ...filters, user };
   const page = filters.page || 1;
   const limit = filters.limit || paymentRealizeDefaultLimit;
   const [rows, account] = await Promise.all([
     buildPaymentRealizeRows(filters),
-    filters.accountId ? repo.findAccountById(filters.accountId) : null,
+    filters.accountId && isReportAccountAllowed(filters.accountId, user)
+      ? repo.findAccountById(filters.accountId)
+      : null,
   ]);
   const totals = sumTotals(rows);
   const start = (page - 1) * limit;

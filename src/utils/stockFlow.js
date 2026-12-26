@@ -1,5 +1,6 @@
 import { idOf, productIdOf, toObjectId } from "./objectId.js";
 import { asNum, round2 } from "./number.js";
+import { voucherAmountExpr } from "./voucherAmount.js";
 
 export { productIdOf };
 
@@ -48,9 +49,7 @@ export const periodFilter = (
   return { [dateField]: { $gte: dateFrom, $lte: dateTo } };
 };
 
-export const toDouble = (path) => ({
-  $convert: { input: path, to: "double", onError: 0, onNull: 0 },
-});
+export const toDouble = (path) => voucherAmountExpr(path);
 
 /** product | productId | productFrom on an unwound line array. */
 export const lineProductId = (arr) => ({

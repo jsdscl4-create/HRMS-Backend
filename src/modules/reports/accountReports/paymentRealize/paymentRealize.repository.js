@@ -10,12 +10,11 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { PaymentReceived } from "../../../transactions/paymentReceived/paymentReceived.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const numExpr = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const numExpr = (field) => voucherAmountExpr(field);
 
 let indexesReady = false;
 

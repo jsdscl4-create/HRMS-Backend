@@ -14,12 +14,11 @@ import { InventoryTransferIn } from "../../../transactions/transferIn/transferIn
 import { InventoryTransferOut } from "../../../transactions/transferOut/transferOut.model.js";
 import { rcReportPostedValues } from "../../../../constants/RcReport.constants.js";
 import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG_OPTS = { allowDiskUse: true };
 
-const toDouble = (path) => ({
-  $convert: { input: path, to: "double", onError: 0, onNull: 0 },
-});
+const toDouble = (path) => voucherAmountExpr(path);
 
 const ymd = (path) => ({
   $substrCP: [

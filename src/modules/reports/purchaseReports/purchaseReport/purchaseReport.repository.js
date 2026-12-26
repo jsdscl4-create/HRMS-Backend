@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
 import { idMatchList, toObjectId } from "../../../../utils/objectId.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 /**
  * Legacy purchase invoices store Vendor/Store/Location as id strings.
@@ -51,20 +52,13 @@ const buildMatch = ({
 // $sum ignores strings -> $convert keeps totals correct if amounts are stored as strings.
 // Trim first: legacy header Discount/GST values sometimes have leading spaces
 // (e.g. " 133265.666"), which make $convert fail and return 0.
-const num = (path) => ({
-  $convert: {
-    input: {
+const num = (path) => voucherAmountExpr({
       $cond: [
         { $eq: [{ $type: path }, "string"] },
         { $trim: { input: path } },
         path,
       ],
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 // total key -> field inside PurchaseData (real schema names, typos included)
 const SUM_FIELDS = {

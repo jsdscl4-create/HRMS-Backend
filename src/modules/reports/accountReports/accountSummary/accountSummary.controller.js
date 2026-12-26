@@ -9,7 +9,7 @@ import {
 } from "./accountSummary.service.js";
 
 export const accountSummaryLookupsController = catchAsync(async (req, res) => {
-  const data = await accountSummaryLookupsService(req.query || {});
+  const data = await accountSummaryLookupsService(req.query || {}, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message:
@@ -20,7 +20,7 @@ export const accountSummaryLookupsController = catchAsync(async (req, res) => {
 });
 
 export const accountSummaryQueryController = catchAsync(async (req, res) => {
-  const data = await accountSummaryService(req.body);
+  const data = await accountSummaryService(req.body, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message:
@@ -32,7 +32,10 @@ export const accountSummaryQueryController = catchAsync(async (req, res) => {
 
 export const accountSummaryExportController = catchAsync(async (req, res) => {
   try {
-    await accountSummaryExportService(req.filters || req.body || {}, res);
+    await accountSummaryExportService(
+      { ...(req.filters || req.body || {}), user: req.user },
+      res,
+    );
   } catch (error) {
     if (res.headersSent) {
       res.destroy(error);

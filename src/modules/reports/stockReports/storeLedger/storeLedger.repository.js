@@ -7,6 +7,7 @@ import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.mod
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
 import { voucherDateRange } from "../../accountReports/clientLedger/clientLedger.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -17,20 +18,13 @@ const UNPOSTED_RECEIPT_STATUS = ["Pending", "False"];
 const agg = (Model, pipeline) =>
   Model.collection.aggregate(pipeline, AGG).toArray();
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 /** Client present: ObjectId or non-empty string (legacy). */
 const hasClientMatch = (clientPath) => ({

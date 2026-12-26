@@ -4,6 +4,8 @@ import {
   stageNumberOf,
 } from "../../../../constants/AccountSummary.constants.js";
 import { money } from "../../../../utils/number.js";
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
+import { resolveVoucherAmount } from "../../../../utils/voucherAmount.js";
 import { AccountSummaryRepository } from "./accountSummary.repository.js";
 
 const repo = new AccountSummaryRepository();
@@ -74,11 +76,14 @@ export const buildAccountSummaryRows = async (filters = {}) => {
     : [];
   const includeZeroAccounts = Boolean(filters.includeZeroAccounts);
 
-  const accounts = await repo.findAccounts({
-    stageNumber,
-    fromAccountCode,
-    toAccountCode,
-  });
+  const accounts = filterReportChartAccounts(
+    await repo.findAccounts({
+      stageNumber,
+      fromAccountCode,
+      toAccountCode,
+    }),
+    filters.user,
+  );
 
   if (!accounts.length) {
     return {
@@ -142,8 +147,8 @@ export const buildAccountSummaryRows = async (filters = {}) => {
     const store = normalizeStoreId(item?.store ?? item?.Store ?? "0");
     if (storeIds.length && !storeIds.map(String).includes(store)) continue;
 
-    const debit = Number(item?.Debit) || 0;
-    const credit = Number(item?.Credit) || 0;
+    const debit = resolveVoucherAmount(item?.Debit);
+    const credit = resolveVoucherAmount(item?.Credit);
     if (!debit && !credit) continue;
 
     const prev = openingMap.get(accountId) || { Debit: 0, Credit: 0 };
@@ -156,15 +161,18 @@ export const buildAccountSummaryRows = async (filters = {}) => {
     const accountId = String(row._id || "").trim();
     if (!accountId || !accountSet.has(accountId)) continue;
     const prev = openingMap.get(accountId) || { Debit: 0, Credit: 0 };
-    prev.Debit += Number(row.Debit) || 0;
-    prev.Credit += Number(row.Credit) || 0;
+    prev.Debit += resolveVoucherAmount(row.Debit);
+    prev.Credit += resolveVoucherAmount(row.Credit);
     openingMap.set(accountId, prev);
   }
 
   const periodMap = new Map(
     (periodAgg || []).map((row) => [
       String(row._id),
-      { Debit: Number(row.Debit) || 0, Credit: Number(row.Credit) || 0 },
+      {
+        Debit: resolveVoucherAmount(row.Debit),
+        Credit: resolveVoucherAmount(row.Credit),
+      },
     ]),
   );
 
@@ -264,15 +272,16 @@ const applySearchSortPage = (allRows, filters = {}) => {
   return { rows: pageRows, total, totals, page, limit };
 };
 
-export const accountSummaryLookupsService = async (query = {}) => {
+export const accountSummaryLookupsService = async (query = {}, user) => {
   await repo.ensureIndexes();
   const stage = normalizeAccountSummaryStage(query.stage || "StageAll");
   const stageNumber = stageNumberOf(stage);
 
-  const [years, accounts] = await Promise.all([
+  const [years, rawAccounts] = await Promise.all([
     repo.findYears(),
     repo.findAccountsForSelect(stageNumber),
   ]);
+  const accounts = filterReportChartAccounts(rawAccounts, user);
 
   return {
     stage,
@@ -300,8 +309,8 @@ export const accountSummaryLookupsService = async (query = {}) => {
   };
 };
 
-export const accountSummaryService = async (body = {}) => {
-  const built = await buildAccountSummaryRows(body);
+export const accountSummaryService = async (body = {}, user) => {
+  const built = await buildAccountSummaryRows({ ...body, user });
   const paged = applySearchSortPage(built.rows, body);
 
   return {

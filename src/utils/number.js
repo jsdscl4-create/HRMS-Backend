@@ -1,8 +1,7 @@
-/** Coerce to finite number, else 0. */
-export const asNum = (value) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
+import { resolveVoucherAmount } from "./voucherAmount.js";
+
+/** Coerce to finite number, else 0. Trims spaces and strips commas. */
+export const asNum = (value) => resolveVoucherAmount(value);
 
 /** Round to 2 decimal places (money / qty). */
 export const round2 = (value) => Math.round((asNum(value) || 0) * 100) / 100;

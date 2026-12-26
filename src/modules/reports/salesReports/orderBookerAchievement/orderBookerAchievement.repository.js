@@ -14,12 +14,11 @@ import { Zone } from "../../../setups/distributorSetups/zone/zone.model.js";
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const numExpr = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const numExpr = (field) => voucherAmountExpr(field);
 
 const targets = () => mongoose.connection.db.collection("targets");
 

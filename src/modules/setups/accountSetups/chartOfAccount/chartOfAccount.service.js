@@ -1,7 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
-import { filterAccountsByAccess } from "../../../../utils/userAccess.js";
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
 import {
   ADMINISTRATIVE_ACCOUNT_FIELD_LABELS,
   AdministrativeRepository,
@@ -196,26 +196,29 @@ export const deleteChartOfAccountService = async (data, _userId) => {
   return record;
 };
 
-export const chartOfAccountListService = async (access) => {
-  const accounts = await chartOfAccountRepository.findAll();
-  return filterAccountsByAccess(accounts, access);
-};
-
-/**
- * Full COA for report account dropdowns (includes control accounts like
- * Transport Payable). Entry/voucher screens must keep using the access-filtered
- * list + filterPostingAccounts instead.
- */
-export const chartOfAccountListForReportsService = async () => {
+export const chartOfAccountListService = async () => {
   const accounts = await chartOfAccountRepository.findAll();
   return (Array.isArray(accounts) ? accounts : []).filter(
     (account) => !account?.softDelete,
   );
 };
 
-export const chartOfAccountStage4Service = async (access) => {
+/**
+ * Report COA dropdowns: assigned ChartOfAccounts only.
+ * Empty assignment / Super Admin still sees the full non-deleted chart.
+ * Active/inactive stays on the caller (`isSelectableAccount` / report queries).
+ */
+export const chartOfAccountListForReportsService = async (user) => {
+  const accounts = await chartOfAccountRepository.findAll();
+  const live = (Array.isArray(accounts) ? accounts : []).filter(
+    (account) => !account?.softDelete,
+  );
+  return filterReportChartAccounts(live, user);
+};
+
+export const chartOfAccountStage4Service = async () => {
   const accounts = await chartOfAccountRepository.findStage4();
-  return filterAccountsByAccess(accounts, access);
+  return Array.isArray(accounts) ? accounts : [];
 };
 
 export const chartOfAccountBalanceService = async (chartOfAccountId) => {

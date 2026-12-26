@@ -5,23 +5,17 @@ import { Customer } from "../../../setups/customerSetups/customer/customer.model
 import { Vendor } from "../../../setups/productSetup/vendor/vendor.model.js";
 import { ClientOpening } from "../../../setups/openings/clientOpening/clientOpening.model.js";
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const numExpr = (field) => ({
-  $convert: {
-    input: {
+const numExpr = (field) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [field, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const stringExpr = (field) => ({
   $trim: {

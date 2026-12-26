@@ -9,6 +9,7 @@ import { money } from "./number.js";
 import { idMatchList, idOf } from "./objectId.js";
 import { ClientOpening } from "../modules/setups/openings/clientOpening/clientOpening.model.js";
 import Voucher from "../model/voucher.model.js";
+import { voucherAmountExpr } from "./voucherAmount.js";
 
 /** Match invoice codes with/without leading zeros (UI may send 3948 or 003948). */
 const refVariants = (ref) => {
@@ -542,9 +543,7 @@ export const applyInvoiceKnockoff = async ({
 const todayStr = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
 
 // String-safe number
-const amount = (path) => ({
-  $convert: { input: path, to: "double", onError: 0, onNull: 0 },
-});
+const amount = (path) => voucherAmountExpr(path);
 
 const sumDebitCredit = (prefix) => ({
   $group: {
@@ -595,14 +594,7 @@ const openingNet = async (openingId, ids) => {
             $map: {
               input: "$lines",
               as: "line",
-              in: {
-                $convert: {
-                  input: "$$line.Debit",
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
+              in: voucherAmountExpr("$$line.Debit"),
             },
           },
         },
@@ -611,14 +603,7 @@ const openingNet = async (openingId, ids) => {
             $map: {
               input: "$lines",
               as: "line",
-              in: {
-                $convert: {
-                  input: "$$line.Credit",
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
+              in: voucherAmountExpr("$$line.Credit"),
             },
           },
         },
@@ -795,22 +780,8 @@ export const partyAdvanceUnusedStages = (ids, { withLineIndex = false } = {}) =>
     },
     {
       $addFields: {
-        _credit: {
-          $convert: {
-            input: { $ifNull: ["$VoucharData.Credit", 0] },
-            to: "double",
-            onError: 0,
-            onNull: 0,
-          },
-        },
-        _used: {
-          $convert: {
-            input: { $ifNull: ["$VoucharData.Remain", 0] },
-            to: "double",
-            onError: 0,
-            onNull: 0,
-          },
-        },
+        _credit: voucherAmountExpr({ $ifNull: ["$VoucharData.Credit", 0] }),
+        _used: voucherAmountExpr({ $ifNull: ["$VoucharData.Remain", 0] }),
       },
     },
     // Only Credit advances — Debit party lines never add to advance room

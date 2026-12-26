@@ -5,6 +5,7 @@ import {
 } from "./periodExpenseRevenue.builder.js";
 import { PeriodExpenseRevenueRepository } from "./periodExpenseRevenue.repository.js";
 import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
 
 const repo = new PeriodExpenseRevenueRepository();
 
@@ -78,10 +79,13 @@ export const buildPeriodExpenseRevenuePayload = async (filters = {}) => {
   const yearLabel =
     textOf(filters.yearLabel) || `${startDate} to ${endDate}`;
 
-  const [allAccounts, stores] = await Promise.all([
+  const [loadedAccounts, stores] = await Promise.all([
     repo.findAccounts(),
     repo.findStores(),
   ]);
+  const allAccounts = filterReportChartAccounts(loadedAccounts, filters.user, {
+    keepParents: true,
+  });
 
   const { accountIds } = prepareAccounts(allAccounts);
   const ledgerRows = (
@@ -137,8 +141,8 @@ export const periodExpenseRevenueLookupsService = async () => {
   };
 };
 
-export const periodExpenseRevenueService = async (body = {}) =>
-  buildPeriodExpenseRevenuePayload(body);
+export const periodExpenseRevenueService = async (body = {}, user) =>
+  buildPeriodExpenseRevenuePayload({ ...body, user });
 
 export const periodExpenseRevenueExportService = async (filters, res) => {
   const { createPeriodExpenseRevenueWriter } = await import(

@@ -6,6 +6,7 @@ import { OrderDc } from "../../../distributor/deliveryChallan/deliveryChallan.mo
 import { DistributorSaleOrder } from "../../../distributor/saleOrder/saleOrder.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
@@ -13,9 +14,7 @@ const text = (value) => String(value ?? "").trim();
 export const num = (field) => ({
   $let: {
     vars: {
-      value: {
-        $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-      },
+      value: voucherAmountExpr(field),
     },
     // Mongo (unlike JS) treats NaN as equal to NaN in $eq.
     in: { $cond: [{ $eq: ["$$value", { $literal: NaN }] }, 0, "$$value"] },

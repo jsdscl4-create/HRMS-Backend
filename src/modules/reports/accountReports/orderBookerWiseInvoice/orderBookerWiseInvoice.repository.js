@@ -11,6 +11,7 @@ import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.mod
 import { ClientOpening } from "../../../setups/openings/clientOpening/clientOpening.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -292,22 +293,8 @@ export class OrderBookerWiseInvoiceRepository {
           status: 1,
           VoucherDate: "$_voucherDay",
           Client: { $toString: { $ifNull: ["$VoucharData.Client", ""] } },
-          Credit: {
-            $convert: {
-              input: "$VoucharData.Credit",
-              to: "double",
-              onError: 0,
-              onNull: 0,
-            },
-          },
-          Debit: {
-            $convert: {
-              input: "$VoucharData.Debit",
-              to: "double",
-              onError: 0,
-              onNull: 0,
-            },
-          },
+          Credit: voucherAmountExpr("$VoucharData.Credit"),
+          Debit: voucherAmountExpr("$VoucharData.Debit"),
           Ref: {
             $ifNull: ["$VoucharData.ClientRef2", "$VoucharData.Ref"],
           },

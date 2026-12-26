@@ -48,7 +48,14 @@ export class UserRepository {
   async findAll() {
     return await UserModel.find({
       ...notDeleted,
-      firstname: mongoose.trusted({ $not: /^admin$/i }),
+      $or: [
+        { firstname: mongoose.trusted({ $not: /^admin$/i }) },
+        {
+          isBoss: mongoose.trusted({
+            $in: [true, "true", "True", "TRUE"],
+          }),
+        },
+      ],
     })
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

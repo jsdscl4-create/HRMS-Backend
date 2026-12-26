@@ -11,6 +11,7 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
 import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -34,20 +35,13 @@ const toMatchIds = (ids = []) => {
   return out;
 };
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 export const normalizeStoreId = (value) => {
   const s = value == null ? "" : String(value).trim();
@@ -91,7 +85,12 @@ export class CashBookRepository {
   }
 
   /** Stage-4 cash accounts by Administrative.cashAccountSeries prefix. */
-  async findCashAccounts({ search = "", limit = 50, series = "10201" } = {}) {
+  async findCashAccounts({
+    search = "",
+    limit = 50,
+    series = "10201",
+    accountIds = null,
+  } = {}) {
     const prefix = String(series || "10201").trim() || "10201";
     const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     // Use native collection to avoid Mongoose sanitizeFilter CastError on $regex
@@ -102,6 +101,11 @@ export class CashBookRepository {
       softDelete: { $ne: true },
       AccountCode: { $regex: `^${escapedPrefix}` },
     };
+    if (Array.isArray(accountIds)) {
+      const ids = toMatchIds(accountIds);
+      if (!ids.length) return [];
+      filter._id = { $in: ids };
+    }
     const q = String(search || "").trim();
     if (q) {
       const safe = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -6,6 +6,7 @@ import {
   utcDayEnd,
   utcDayStart,
 } from "../../../setups/openings/yearEnd/yearEnd.dates.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -25,9 +26,7 @@ const oidList = (ids = []) => {
   return out;
 };
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         // Trim spaces — values like "2278.86 " fail $convert and become 0.
         input: {
@@ -38,12 +37,7 @@ const toAmountExpr = (fieldPath) => ({
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const lineAmountSum = (field) => ({
   $sum: {

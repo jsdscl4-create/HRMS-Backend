@@ -2,10 +2,9 @@
  * Port of JS-ERP TaxReportPopup merge + GST / further-tax / KG qty rules.
  */
 
-export const num = (value) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
+import { resolveVoucherAmount } from "../../../../utils/voucherAmount.js";
+
+export const num = (value) => resolveVoucherAmount(value);
 
 /** Same hardcoded seller as JS-ERP getTaxReport. */
 export const DEFAULT_SELLER = {

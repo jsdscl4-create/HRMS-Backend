@@ -2,6 +2,7 @@ import { notDeleted } from "../../../../utils/notDeleted.js";
 import { idOf, objectIdIn, toObjectId } from "../../../../utils/objectId.js";
 import { Sku } from "../../productSetup/sku/sku.model.js";
 import { PriceList } from "./priceList.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const objectIdHex = /^[a-fA-F0-9]{24}$/;
 
@@ -23,14 +24,7 @@ const rowNeedsProductHydrate = (row) => {
   return !isPopulatedProduct(product);
 };
 
-const numExpr = (field) => ({
-  $convert: {
-    input: `$$line.${field}`,
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+const numExpr = (field) => voucherAmountExpr(`$$line.${field}`);
 
 const hydrateProducts = async (records) => {
   const list = (Array.isArray(records) ? records : [records]).filter(Boolean);

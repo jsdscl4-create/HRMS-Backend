@@ -10,6 +10,7 @@ import { AccountOpening } from "../../setups/openings/accountOpening/accountOpen
 import { voucherDateRange } from "../../reports/accountReports/clientLedger/clientLedger.repository.js";
 import { idMatchList } from "../../../utils/objectId.js";
 import EbfProfitDistribute from "./ebfProfitDistribute.model.js";
+import { voucherAmountExpr } from "../../../utils/voucherAmount.js";
 
 const administrativeRepository = new AdministrativeRepository();
 
@@ -17,20 +18,13 @@ const AGG = { allowDiskUse: true };
 const HR_EMPLOYEES = "hremployees";
 const HR_DESIGNATIONS = "hrdesignations";
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const monthEndDay = (month) => {
   const [y, m] = String(month || "")

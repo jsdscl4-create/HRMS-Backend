@@ -2,10 +2,9 @@ import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { OrderBookerTarget } from "./orderBookerTarget.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
+import { voucherAmountExpr } from "../../../utils/voucherAmount.js";
 
-const numExpr = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const numExpr = (field) => voucherAmountExpr(field);
 
 export class OrderBookerTargetRepository {
   async create(data) {

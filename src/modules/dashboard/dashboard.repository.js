@@ -18,20 +18,14 @@ import { notDeleted } from "../../utils/notDeleted.js";
 import { idMatchList, toObjectId, toObjectIds } from "../../utils/objectId.js";
 import { voucherDateRange } from "../reports/accountReports/clientLedger/clientLedger.repository.js";
 import { SavedInvestmentReport } from "./savedInvestmentReport.model.js";
-const numExpr = (path) => ({
-  $convert: {
-    input: {
+import { voucherAmountExpr } from "../../utils/voucherAmount.js";
+const numExpr = (path) => voucherAmountExpr({
       $cond: [
         { $eq: [{ $type: path }, "string"] },
         { $trim: { input: path } },
         path,
       ],
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const storeIdExpr = {
   $toString: {
@@ -572,14 +566,7 @@ export class DashboardRepository {
    */
   async aggregateMonthSaleByStore(fromDay, toDay) {
     const sumExpr = {
-      $sum: {
-        $convert: {
-          input: "$TotalAmount",
-          to: "double",
-          onError: 0,
-          onNull: 0,
-        },
-      },
+      $sum: voucherAmountExpr("$TotalAmount"),
     };
     const storeGroup = { $toString: { $ifNull: ["$Store", ""] } };
 

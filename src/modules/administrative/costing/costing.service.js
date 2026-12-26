@@ -28,6 +28,7 @@ import {
   mergeOpeningAndPurchases,
   salesLineBoxes,
 } from "./costing.helpers.js";
+import { voucherAmountExpr } from "../../../utils/voucherAmount.js";
 
 /** Plain operators — Model.find uses app-wide trusted patch; native counts use plain too. */
 const postedStatusMatch = {
@@ -144,24 +145,10 @@ const aggregatePurchases = async ({ fyStart, endDate, store }) => {
           Store: "$Store",
         },
         totalGrossAmount: {
-          $sum: {
-            $convert: {
-              input: "$PurchaseData.GrossAmount",
-              to: "double",
-              onError: 0,
-              onNull: 0,
-            },
-          },
+          $sum: voucherAmountExpr("$PurchaseData.GrossAmount"),
         },
         totalBox: {
-          $sum: {
-            $convert: {
-              input: "$PurchaseData.totalBox",
-              to: "double",
-              onError: 0,
-              onNull: 0,
-            },
-          },
+          $sum: voucherAmountExpr("$PurchaseData.totalBox"),
         },
         invoiceCount: { $sum: 1 },
       },

@@ -11,6 +11,22 @@ import { expandFeaturePermissions } from "./permissionFeatureExpand.js";
 export const SUPER_ADMIN_USER_TYPE = "Super Admin User";
 export const ADMIN_SELECT_ROLE = "Admin";
 
+/** `users.selectRole` is either a role name or a `userroles` ObjectId. */
+const resolveSelectRoleName = async (selectRole) => {
+  const value = String(selectRole || "").trim();
+  if (!value) return "";
+  if (!/^[a-fA-F0-9]{24}$/.test(value) || !mongoose.connection?.db) return value;
+  try {
+    const role = await mongoose.connection.db.collection("userroles").findOne(
+      { _id: new mongoose.Types.ObjectId(value) },
+      { projection: { RoleName: 1, roleName: 1, name: 1 } },
+    );
+    return String(role?.RoleName || role?.roleName || role?.name || value).trim();
+  } catch {
+    return value;
+  }
+};
+
 const idsOf = (values) =>
   (Array.isArray(values) ? values : [])
     .map((value) => String(value?._id ?? value ?? "").trim())
@@ -111,7 +127,9 @@ export const loadUserAccess = async (userId) => {
 
   const userType = String(user.userType || "").trim();
   const selectRole = String(user.selectRole || "").trim();
-  const isAdminRole = selectRole === ADMIN_SELECT_ROLE;
+  const roleName = await resolveSelectRoleName(selectRole);
+  const isAdminRole =
+    roleName === ADMIN_SELECT_ROLE || roleName === SUPER_ADMIN_USER_TYPE;
   const isSuperAdmin =
     userType === SUPER_ADMIN_USER_TYPE || isAdminRole;
 
@@ -182,10 +200,18 @@ export const loadUserAccess = async (userId) => {
   };
 };
 
-export const isSuperAdminUser = (userOrAccess) =>
-  Boolean(userOrAccess?.isSuperAdmin) ||
-  String(userOrAccess?.userType || "").trim() === SUPER_ADMIN_USER_TYPE ||
-  String(userOrAccess?.selectRole || "").trim() === ADMIN_SELECT_ROLE;
+export const isSuperAdminUser = (userOrAccess) => {
+  if (Boolean(userOrAccess?.isSuperAdmin)) return true;
+  const userType = String(userOrAccess?.userType || "").trim();
+  const selectRole = String(
+    userOrAccess?.roleName || userOrAccess?.selectRole || "",
+  ).trim();
+  return (
+    userType === SUPER_ADMIN_USER_TYPE ||
+    selectRole === ADMIN_SELECT_ROLE ||
+    selectRole === SUPER_ADMIN_USER_TYPE
+  );
+};
 
 export const userHasPermission = (userOrAccess, ...keys) => {
   if (isSuperAdminUser(userOrAccess)) return true;
@@ -197,6 +223,55 @@ export const userHasPermission = (userOrAccess, ...keys) => {
   return wanted.some((key) => {
     const label = canonicalPermission(key);
     return held.has(key) || (label && held.has(label));
+  });
+};
+
+/**
+ * Report ChartOfAccounts scope.
+ * Super Admin / empty assignment = no filter (`null`).
+ * Non-empty assignment = only those account ids.
+ */
+export const reportAssignedAccountIds = (userOrAccess) => {
+  if (!userOrAccess || isSuperAdminUser(userOrAccess)) return null;
+  const ids = idsOf(userOrAccess.ChartOfAccounts);
+  return ids.length ? ids : null;
+};
+
+export const isReportAccountAllowed = (accountId, userOrAccess) => {
+  const allowed = reportAssignedAccountIds(userOrAccess);
+  if (!allowed) return true;
+  return allowed.includes(String(accountId ?? "").trim());
+};
+
+const parentAccountId = (value) => String(value?._id ?? value ?? "").trim();
+
+/**
+ * Keep assigned report accounts.
+ * `keepParents` retains Stage1/2/3 parents of assigned rows so grouped
+ * reports can still label those parents. Dropdowns stay on assigned ids.
+ */
+export const filterReportChartAccounts = (
+  accounts,
+  userOrAccess,
+  { keepParents = false } = {},
+) => {
+  const list = Array.isArray(accounts) ? accounts : [];
+  const allowed = reportAssignedAccountIds(userOrAccess);
+  if (!allowed) return list;
+  const set = new Set(allowed);
+  const parentIds = new Set();
+  if (keepParents) {
+    for (const account of list) {
+      if (!set.has(String(account?._id ?? account?.id ?? ""))) continue;
+      for (const key of ["Stage1", "Stage2", "Stage3"]) {
+        const id = parentAccountId(account?.[key]);
+        if (id) parentIds.add(id);
+      }
+    }
+  }
+  return list.filter((account) => {
+    const id = String(account?._id ?? account?.id ?? account?.accountId ?? "");
+    return set.has(id) || parentIds.has(id);
   });
 };
 

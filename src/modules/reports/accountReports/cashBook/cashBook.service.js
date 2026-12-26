@@ -3,6 +3,10 @@ import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
 import {
+  isReportAccountAllowed,
+  reportAssignedAccountIds,
+} from "../../../../utils/userAccess.js";
+import {
   cashBookRepository as repo,
   normalizeStoreId,
 } from "./cashBook.repository.js";
@@ -46,13 +50,13 @@ const paymentStatusOf = (status) => {
  * Cash Book — contra-line view with Dr/Cr swap (parity with old CashBookPopup).
  * Opening = FY opening + own-line movements through dayBefore (same as GL net).
  */
-export const cashBookReportService = async (body) => {
+export const cashBookReportService = async (body, user) => {
   const { startDate, endDate, accountId, storeIds = [] } = body;
 
   await repo.ensureIndexes();
 
   const account = await repo.findAccountById(accountId);
-  if (!account) {
+  if (!account || !isReportAccountAllowed(account._id, user)) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashBookAccountNotFound);
   }
 
@@ -281,13 +285,14 @@ export const cashBookReportService = async (body) => {
   };
 };
 
-export const cashBookAccountsService = async (query = {}) => {
+export const cashBookAccountsService = async (query = {}, user) => {
   const admin = await repo.findAdministrative();
   const series = cleanText(admin?.cashAccountSeries) || "10201";
   const data = await repo.findCashAccounts({
     search: query.search || "",
     limit: query.limit || 50,
     series,
+    accountIds: reportAssignedAccountIds(user),
   });
   return {
     series,

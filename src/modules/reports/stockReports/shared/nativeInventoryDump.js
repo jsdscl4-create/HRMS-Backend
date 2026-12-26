@@ -1,3 +1,4 @@
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 /**
  * Native HRMS port of legacy JS-ERP InventoryReportControllar GetDataByDate*.
  * Uses this backend's mongoose models (same Mongo collections) — no external Acpl/JS-ERP path.
@@ -119,14 +120,7 @@ export const getSalesInvoiceByDate = async (req, res) => {
                         $sum: { $ifNull: ["$PurchaseData.totalBox", 0] }
                     },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                 }
             },
@@ -171,34 +165,13 @@ export const getSalesInvoiceByDate = async (req, res) => {
                     },
                     totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                     totalPurchaseGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.Gst",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.Gst")
                     },
                     totalPurchaseNetAmount: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.netAmunt")
                     }
                 },
             },
@@ -1229,14 +1202,7 @@ export const getSalesInvoiceByDateByProduct = async (req, res) => {
                 $sum: { $ifNull: ["$PurchaseData.totalBox", 0] }
             },
             totalPurchaseValueExclGst: {
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.GrossAmount",
-                        to: "double",
-                        onError: 0,  // Default to 0 if conversion fails
-                        onNull: 0     // Default to 0 if value is null
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
             },
         }
     },
@@ -1283,34 +1249,13 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
             },
             totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
             totalPurchaseValueExclGst: { 
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.GrossAmount",
-                        to: "double",
-                        onError: 0,
-                        onNull: 0
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
             },
             totalPurchaseGst: {
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.Gst",
-                        to: "double",
-                        onError: 0,
-                        onNull: 0
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.Gst")
             },
             totalPurchaseNetAmount: {
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                        to: "double",
-                        onError: 0,
-                        onNull: 0
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.netAmunt")
             }
         },
     },
@@ -2278,34 +2223,13 @@ export const getSalesInvoiceByDateFrYearEnd = async (req, res) => {
                     },
                     totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                     totalPurchaseGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.Gst",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.Gst")
                     },
                     totalPurchaseNetAmount: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.netAmunt")
                     }
                 },
             },
@@ -2354,34 +2278,13 @@ export const getSalesInvoiceByDateFrYearEnd = async (req, res) => {
                     },
                     totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                     totalPurchaseGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.Gst",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.Gst")
                     },
                     totalPurchaseNetAmount: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.netAmunt")
                     }
                 },
             },

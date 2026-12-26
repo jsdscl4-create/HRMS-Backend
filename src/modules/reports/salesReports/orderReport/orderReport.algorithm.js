@@ -3,10 +3,9 @@
  * Status: case-insensitive PostStatus match (unlike DC's Delivered/Invoiced/Cancel rules).
  */
 
-export const num = (value) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
+import { resolveVoucherAmount } from "../../../../utils/voucherAmount.js";
+
+export const num = (value) => resolveVoucherAmount(value);
 
 export const toDay = (value) => {
   if (!value) return "";

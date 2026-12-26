@@ -6,6 +6,7 @@ import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/cha
 import { Administrative } from "../../../setups/accountSetups/administrative/administrative.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -29,20 +30,13 @@ const toMatchIds = (ids = []) => {
   return out;
 };
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 export const normalizeStoreId = (value) => {
   const s = value == null ? "" : String(value).trim();

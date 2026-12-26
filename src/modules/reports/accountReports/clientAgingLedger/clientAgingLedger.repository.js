@@ -23,17 +23,11 @@ import {
   ClientLedgerRepository,
   voucherDateRange,
 } from "../clientLedger/clientLedger.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const num = (field) => ({
-  $convert: {
-    input: { $ifNull: [field, 0] },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+const num = (field) => voucherAmountExpr({ $ifNull: [field, 0] });
 
 /**
  * Voucher line store, exactly as the old report read it: `store` first, `Store`
@@ -270,22 +264,13 @@ export class ClientAgingLedgerRepository {
                   10,
                 ],
               },
-              _total: {
-                $convert: {
-                  input: {
+              _total: voucherAmountExpr({
                     $ifNull: [
                       "$InvoiceData.Amount",
                       "$InvoiceData.TotalAmount",
                     ],
-                  },
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
-              _received: {
-                $convert: {
-                  input: {
+                  }),
+              _received: voucherAmountExpr({
                     $ifNull: [
                       "$InvoiceData.RecivedAmount",
                       {
@@ -295,12 +280,7 @@ export class ClientAgingLedgerRepository {
                         ],
                       },
                     ],
-                  },
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
+                  }),
             },
           },
           {

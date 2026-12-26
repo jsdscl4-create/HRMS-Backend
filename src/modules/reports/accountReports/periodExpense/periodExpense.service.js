@@ -7,6 +7,7 @@ import {
 } from "../../../../constants/PeriodExpense.constants.js";
 import { money } from "../../../../utils/number.js";
 import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
 import { PeriodExpenseRepository } from "./periodExpense.repository.js";
 
 const repo = new PeriodExpenseRepository();
@@ -77,7 +78,10 @@ export const buildPeriodExpenseGroups = async (filters = {}) => {
     printedBy: textOf(filters.printedBy),
   };
 
-  const accounts = await repo.findExpenseAccounts(prefix);
+  const accounts = filterReportChartAccounts(
+    await repo.findExpenseAccounts(prefix),
+    filters.user,
+  );
   if (!accounts.length) {
     return { groups: [], meta };
   }
@@ -242,8 +246,8 @@ export const periodExpenseLookupsService = async () => {
   };
 };
 
-export const periodExpenseService = async (body = {}) => {
-  const built = await buildPeriodExpenseGroups(body);
+export const periodExpenseService = async (body = {}, user) => {
+  const built = await buildPeriodExpenseGroups({ ...body, user });
   const paged = applySearchSortPage(built.groups, body);
 
   return {

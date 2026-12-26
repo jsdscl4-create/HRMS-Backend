@@ -1,9 +1,7 @@
 import { idMatchList, toObjectId } from "./objectId.js";
+import { resolveVoucherAmount } from "./voucherAmount.js";
 
-export const asNum = (value) => {
-  const number = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(number) ? number : 0;
-};
+export const asNum = (value) => resolveVoucherAmount(value);
 
 /** Caches string → ObjectId conversions while attaching lookups. */
 export const oidCache = () => {
