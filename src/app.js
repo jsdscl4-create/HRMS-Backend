@@ -217,6 +217,7 @@ app.use("/api/FixedAsset", fixedAssetRoutes);
 app.use("/api/opening-inventory", openingInventoryRoutes);
 app.use("/api/year-end", yearEndRoutes);
 app.use("/api/costing", costingRoutes);
+app.use("/api/Costing", costingRoutes);
 app.use("/api/financial-year", financialYearRoutes);
 app.use("/api/total-product", totalProductRoutes);
 app.use("/api/TotalProduct", totalProductRoutes);

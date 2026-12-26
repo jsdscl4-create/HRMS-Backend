@@ -16,16 +16,20 @@ import { PurchaseInvoice } from "../../transactions/purchaseInovice/purchaseInvo
 import { SalesInvoice } from "../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
 import {
-  applyVoucherWrites,
   asDay,
+  buildCostingOpeningMap,
+  buildCostingProductMaps,
+  buildCostingVoucherLine,
   buildOpeningMap,
   buildProductMaps,
-  buildVoucherLine,
   dayRange,
   dcLineBoxes,
+  ensureSoldProductsOnRateMap,
   isDistributorFlag,
-  isDistributorReturnDoc,
   mergeOpeningAndPurchases,
+  openingInventoryLines,
+  rateMapFromAvgRateData,
+  replaceCostVoucher,
   salesLineBoxes,
 } from "./costing.helpers.js";
 import {
@@ -33,15 +37,23 @@ import {
   voucherAmountExpr,
 } from "../../../utils/voucherAmount.js";
 
-/** Plain operators — Model.find uses app-wide trusted patch; native counts use plain too. */
+/** Posted sales / returns / purchases for Costing: true or "true". */
 const postedStatusMatch = {
+  $in: [true, "true"],
+};
+
+/** Sales-invoice posting keeps the previous purchase status match. */
+const postingPurchaseStatusMatch = {
   $in: [true, "true", "True", "Post", "Posted", 1, "1"],
 };
 
-/** Distributor costing: only Invoiced DCs (DSI stage — after invoice). */
+/** Delivered DCs: PostStatus "Deliverd" or "Delivered". */
 const dcCostingStatuses = {
-  $in: ["Invoiced", "invoiced"],
+  $in: ["Deliverd", "Delivered"],
 };
+
+const isByTpPurchase = (value) =>
+  value === true || value === "true" || value === 1 || value === "1";
 
 const RESULT_CAP = 100;
 const AMOUNT_TOLERANCE = 0.01;
@@ -85,10 +97,10 @@ const capResults = (rows) =>
 
 const findOpeningInventoryForEndDate = async (endDate) => {
   const day = asDay(endDate);
-  const openingInventory = await OpeningInventory.findOne({
+  const openingInventory = await OpeningInventory.collection.findOne({
     DateStart: { $lte: day },
     DateEnd: { $gte: day },
-  }).lean();
+  });
 
   if (!openingInventory) {
     throw new AppError(
@@ -131,10 +143,15 @@ const withCostingRunLock = async (fn) => {
   }
 };
 
-const aggregatePurchases = async ({ fyStart, endDate, store }) => {
+const aggregatePurchases = async ({
+  fyStart,
+  endDate,
+  store,
+  postStatus = postedStatusMatch,
+}) => {
   const match = {
     ...dayRange("PurchaseInvoiceDate", fyStart, endDate),
-    PostStatus: postedStatusMatch,
+    PostStatus: postStatus,
     ...storeFilter(store),
   };
 
@@ -169,6 +186,65 @@ const aggregatePurchases = async ({ fyStart, endDate, store }) => {
   ]).toArray();
 };
 
+const collectSoldProductRows = async ({ startDate, endDate, store }) => {
+  const rangeStore = {
+    ...storeFilter(store),
+  };
+  const rows = [];
+  const pushLines = (docs, field) => {
+    for (const doc of docs) {
+      for (const line of doc?.[field] || []) {
+        rows.push({ product: line.product, Store: doc.Store });
+      }
+    }
+  };
+
+  const sales = await findDocs(
+    SalesInvoice,
+    {
+      ...dayRange("SalesInvoiceDate", startDate, endDate),
+      PostStatus: postedStatusMatch,
+      ...rangeStore,
+    },
+    { Store: 1, "SalesData.product": 1 },
+  );
+  pushLines(sales, "SalesData");
+
+  const returns = await findDocs(
+    SalesInvoiceReturn,
+    {
+      ...dayRange("SalesInvoiceReturnDate", startDate, endDate),
+      PostStatus: postedStatusMatch,
+      ...rangeStore,
+    },
+    {
+      Store: 1,
+      "SalesData.product": 1,
+      "SalesReturnData.product": 1,
+    },
+  );
+  for (const doc of returns) {
+    pushLines(
+      [{ ...doc, SalesData: doc.SalesData || doc.SalesReturnData || [] }],
+      "SalesData",
+    );
+  }
+
+  const dcs = await findDocs(
+    OrderDc,
+    {
+      ...dayRange("DCDate", startDate, endDate),
+      PostStatus: dcCostingStatuses,
+      ...rangeStore,
+    },
+    { Store: 1, "DCData.product": 1 },
+  );
+  pushLines(dcs, "DCData");
+
+  return rows;
+};
+
+/** Sales posting rate map. Unchanged: every store, no sold-product rows. */
 export const buildServerRateMap = async ({ endDate, store, startDate } = {}) => {
   const openingInventory = await findOpeningInventoryForEndDate(endDate);
   const fyStart = asDay(openingInventory.DateStart);
@@ -177,7 +253,6 @@ export const buildServerRateMap = async ({ endDate, store, startDate } = {}) => 
   const inventoryData = Array.isArray(openingInventory.InvoetoryData)
     ? openingInventory.InvoetoryData
     : [];
-  // Rates always use every store. Store filter only limits documents/rows.
   const { tpMap, nameToId, productNameMap } = await buildProductMaps(Sku);
   const openingMap = buildOpeningMap(
     inventoryData,
@@ -188,6 +263,7 @@ export const buildServerRateMap = async ({ endDate, store, startDate } = {}) => 
   const purchaseRows = await aggregatePurchases({
     fyStart,
     endDate,
+    postStatus: postingPurchaseStatusMatch,
   });
   const rateMap = mergeOpeningAndPurchases(openingMap, purchaseRows, nameToId);
   return {
@@ -203,6 +279,64 @@ export const buildServerRateMap = async ({ endDate, store, startDate } = {}) => 
   };
 };
 
+export const buildCostingRateMap = async ({
+  endDate,
+  store,
+  startDate,
+  byTpPurchase = false,
+} = {}) => {
+  const openingInventory = await findOpeningInventoryForEndDate(endDate);
+  const fyStart = asDay(openingInventory.DateStart);
+  const fyEnd = asDay(openingInventory.DateEnd);
+  assertCostingDates(startDate || fyStart, endDate, fyStart);
+  const inventoryData = openingInventoryLines(openingInventory);
+  const { tpMap, nameToId, productNameMap, discountMap } =
+    await buildCostingProductMaps(Sku);
+  const reqStore = toObjectIdOrString(store);
+  const openingMap = buildCostingOpeningMap(
+    inventoryData,
+    reqStore,
+    tpMap,
+    nameToId,
+  );
+  const purchaseRows = await aggregatePurchases({
+    fyStart,
+    endDate,
+    store: reqStore,
+  });
+  const rateMap = mergeOpeningAndPurchases(
+    openingMap,
+    purchaseRows,
+    nameToId,
+    tpMap,
+    byTpPurchase,
+  );
+  const soldRows = await collectSoldProductRows({
+    startDate: asDay(startDate) || fyStart,
+    endDate: asDay(endDate),
+    store: reqStore,
+  });
+  ensureSoldProductsOnRateMap(
+    rateMap,
+    soldRows,
+    nameToId,
+    tpMap,
+    byTpPurchase,
+  );
+  return {
+    openingInventory,
+    fyStart,
+    fyEnd,
+    openingMap,
+    rateMap,
+    nameToId,
+    tpMap,
+    discountMap,
+    productNameMap,
+    store: reqStore,
+  };
+};
+
 const resolveCostingAccounts = async () => {
   const admin = await Administrative.findOne().lean();
   if (!admin) {
@@ -212,23 +346,29 @@ const resolveCostingAccounts = async () => {
     );
   }
   const finishedGoodsAccount = resolveAdminAccountId(admin, "finishedGoods");
-  const costOfSalesAccount = resolveAdminAccountId(admin, "costOfGoodsSold");
+  const costOfSalesAccount =
+    resolveAdminAccountId(admin, "COSTOFSALES") ||
+    resolveAdminAccountId(admin, "costOfGoodsSold");
   if (!finishedGoodsAccount || !costOfSalesAccount) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
-      "Finished Goods or Cost of Goods Sold account is not configured in Administrative settings",
+      "Administrative account missing: finishedGoods and COSTOFSALES",
     );
   }
   return { finishedGoodsAccount, costOfSalesAccount };
 };
 
-const rateRowsFromMap = (rateMap, store) =>
+const rateRowsFromMap = (rateMap, store, discountMap = {}) =>
   Object.values(rateMap || {})
     .filter((row) => row && typeof row === "object" && storeMatches(row.Store, store))
     .map((row) => {
       const avgRate = Number(row.ratePerBox) || 0;
       const combinedQty = Number(row.combinedQty) || 0;
       const combinedValue = Number(row.combinedValue) || 0;
+      const discountPercentage = Number(discountMap[String(row.product)]) || 0;
+      const netRate = Number(
+        (avgRate - (avgRate * discountPercentage) / 100).toFixed(4),
+      );
       return {
         product: row.product,
         Store: row.Store,
@@ -243,6 +383,8 @@ const rateRowsFromMap = (rateMap, store) =>
         combinedQty,
         combinedValue,
         ratePerBox: avgRate,
+        discountPercentage,
+        netRate,
       };
     });
 
@@ -250,18 +392,22 @@ export const getAvgRateReportService = async ({
   startDate,
   endDate,
   Store,
+  ByTpPurchase,
+  Distributor,
 } = {}) => {
   const reportEndDate = asDay(endDate);
   const reportStartDate = asDay(startDate) || reportEndDate;
   const store = toObjectIdOrString(Store);
+  const byTpPurchase = isByTpPurchase(ByTpPurchase);
 
-  const { fyStart, fyEnd, rateMap } = await buildServerRateMap({
+  const { fyStart, fyEnd, rateMap, discountMap } = await buildCostingRateMap({
     endDate: reportEndDate,
     startDate: reportStartDate,
     store,
+    byTpPurchase,
   });
 
-  const data = rateRowsFromMap(rateMap, store).sort((a, b) =>
+  const data = rateRowsFromMap(rateMap, store, discountMap).sort((a, b) =>
     String(a.product).localeCompare(String(b.product)),
   );
 
@@ -293,7 +439,16 @@ export const getRatesPreviewService = async ({
   endDate,
   Store,
   startDate,
-} = {}) => getAvgRateReportService({ startDate, endDate, Store });
+  ByTpPurchase,
+  Distributor,
+} = {}) =>
+  getAvgRateReportService({
+    startDate,
+    endDate,
+    Store,
+    ByTpPurchase,
+    Distributor,
+  });
 
 export const getPurchaseReportService = async ({ endDate, Store } = {}) => {
   const reportEndDate = asDay(endDate);
@@ -301,7 +456,7 @@ export const getPurchaseReportService = async ({ endDate, Store } = {}) => {
   const openingInventory = await findOpeningInventoryForEndDate(reportEndDate);
   const fyStart = asDay(openingInventory.DateStart);
   const fyEnd = asDay(openingInventory.DateEnd);
-  const { nameToId } = await buildProductMaps(Sku);
+  const { nameToId, discountMap } = await buildCostingProductMaps(Sku);
 
   const purchases = await aggregatePurchases({
     fyStart,
@@ -314,12 +469,18 @@ export const getPurchaseReportService = async ({ endDate, Store } = {}) => {
     const totalGrossAmount = Number(row.totalGrossAmount) || 0;
     const avgRate = totalBox > 0 ? totalGrossAmount / totalBox : 0;
     const product = nameToId[String(row.product)] || row.product;
+    const discountPercentage = Number(discountMap[String(product)]) || 0;
+    const netRate = Number(
+      (avgRate - (avgRate * discountPercentage) / 100).toFixed(4),
+    );
     return {
       product,
       Store: row.Store,
       totalBox,
       totalGrossAmount,
       avgRate: Number(Number(avgRate).toFixed(4)),
+      discountPercentage,
+      netRate,
       invoiceCount: Number(row.invoiceCount) || 0,
     };
   });
@@ -362,14 +523,13 @@ const costDocumentLines = ({
   let totalCost = 0;
   for (const item of items || []) {
     const boxes = boxesOf(item);
-    const line = buildVoucherLine(
+    const line = buildCostingVoucherLine(
       item.product,
       boxes,
       rateMap,
       store,
       discountMap,
       nameToId,
-      tpMap,
     );
     lines.push(line);
     if (line.missingRate) missingProducts.push(String(line.product));
@@ -412,15 +572,15 @@ const coVoucherDoc = ({
   ],
 });
 
-const rsoVoucherDoc = ({
+const corVoucherDoc = ({
   returnNumber,
   salesReturn,
   totalCost,
   finishedGoodsAccount,
   costOfSalesAccount,
 }) => ({
-  VoucherType: "RSO",
-  VoucherNumber: `RSO${returnNumber}`,
+  VoucherType: "CoR",
+  VoucherNumber: `CoR${returnNumber}`,
   VoucherDate: new Date(salesReturn.SalesInvoiceReturnDate),
   Ref: returnNumber,
   status: true,
@@ -545,31 +705,6 @@ const buildCoBatch = async ({
       nameToId,
       tpMap,
     });
-    if (costed.missingRate) {
-      errorCount += 1;
-      results.push({
-        invoice: invoice.SalesInvoice,
-        date: invoice.SalesInvoiceDate,
-        store: invoice.Store,
-        error: missingRateMessage(invoice.SalesInvoice, costed.missingProducts),
-      });
-      expected.push({
-        kind: "Co",
-        docNo: invoice.SalesInvoice,
-        date: invoice.SalesInvoiceDate,
-        Store: invoice.Store,
-        missingRate: true,
-        missingProducts: costed.missingProducts,
-        lines: costed.lines,
-        totalCost: costed.totalCost,
-        voucherNumbers: [
-          buildSalesCostVoucherNumber(invoice.SalesInvoice),
-          `CO${invoice.SalesInvoice}`,
-        ],
-      });
-      continue;
-    }
-
     const voucherNumber = buildSalesCostVoucherNumber(invoice.SalesInvoice);
     const doc = coVoucherDoc({
       invoice,
@@ -651,9 +786,18 @@ const buildReturnBatch = async ({
   let errorCount = 0;
   const scopedReturns = [];
 
+  if (distributor) {
+    return {
+      salesReturns: [],
+      docs: [],
+      deleteNumbers: [],
+      results: [],
+      expected: [],
+      errorCount: 0,
+    };
+  }
+
   for (const salesReturn of salesReturns) {
-    const distReturn = isDistributorReturnDoc(salesReturn, distributorIds);
-    if (distributor ? !distReturn : distReturn) continue;
     scopedReturns.push(salesReturn);
 
     const returnNumber = salesReturn.SalesReturnNumber;
@@ -668,33 +812,12 @@ const buildReturnBatch = async ({
       tpMap,
     });
     const voucherNumbers = [
-      `RSO${returnNumber}`,
       `CoR${returnNumber}`,
       `COR${returnNumber}`,
+      `RSO${returnNumber}`,
     ];
-    if (costed.missingRate) {
-      errorCount += 1;
-      results.push({
-        invoice: returnNumber,
-        date: salesReturn.SalesInvoiceReturnDate,
-        store: salesReturn.Store,
-        error: missingRateMessage(returnNumber, costed.missingProducts),
-      });
-      expected.push({
-        kind: "RSO",
-        docNo: returnNumber,
-        date: salesReturn.SalesInvoiceReturnDate,
-        Store: salesReturn.Store,
-        missingRate: true,
-        missingProducts: costed.missingProducts,
-        lines: costed.lines,
-        totalCost: costed.totalCost,
-        voucherNumbers,
-      });
-      continue;
-    }
 
-    const doc = rsoVoucherDoc({
+    const doc = corVoucherDoc({
       returnNumber,
       salesReturn,
       totalCost: costed.totalCost,
@@ -709,17 +832,17 @@ const buildReturnBatch = async ({
       store: salesReturn.Store,
       newTotalCost: costed.totalCost,
     });
-    expected.push({
-      kind: "RSO",
-      docNo: returnNumber,
-      date: salesReturn.SalesInvoiceReturnDate,
-      Store: salesReturn.Store,
-      missingRate: false,
-      lines: costed.lines,
-      totalCost: costed.totalCost,
-      voucherNumbers,
-      expectedDoc: doc,
-    });
+      expected.push({
+        kind: "CoR",
+        docNo: returnNumber,
+        date: salesReturn.SalesInvoiceReturnDate,
+        Store: salesReturn.Store,
+        missingRate: false,
+        lines: costed.lines,
+        totalCost: costed.totalCost,
+        voucherNumbers,
+        expectedDoc: doc,
+      });
   }
 
   return {
@@ -788,28 +911,6 @@ const buildDcBatch = async ({
       tpMap,
     });
     const voucherNumber = `Dcv${dc.DCCode}`;
-    if (costed.missingRate) {
-      errorCount += 1;
-      results.push({
-        dcCode: dc.DCCode,
-        date: dc.DCDate,
-        store: dc.Store,
-        error: missingRateMessage(dc.DCCode, costed.missingProducts),
-      });
-      expected.push({
-        kind: "DCV",
-        docNo: dc.DCCode,
-        date: dc.DCDate,
-        Store: dc.Store,
-        missingRate: true,
-        missingProducts: costed.missingProducts,
-        lines: costed.lines,
-        totalCost: costed.totalCost,
-        voucherNumbers: [voucherNumber],
-      });
-      continue;
-    }
-
     rebuiltCodes.add(String(dc.DCCode));
     const doc = dcvVoucherDoc({
       dc,
@@ -838,17 +939,8 @@ const buildDcBatch = async ({
     });
   }
 
-  // Stale DCV: DCs in range that are not being rebuilt (not Invoiced, or skipped).
-  // Skipped missing-rate Invoiced DCs keep their old voucher, so they are not stale.
-  const skippedKeep = new Set(
-    expected.filter((row) => row.missingRate).map((row) => String(row.docNo)),
-  );
-  for (const dc of allRangeDcs) {
-    const code = String(dc.DCCode || "");
-    if (!code) continue;
-    if (rebuiltCodes.has(code) || skippedKeep.has(code)) continue;
-    deleteNumbers.push(`Dcv${code}`);
-  }
+  void allRangeDcs;
+  void rebuiltCodes;
 
   return {
     dcInvoices,
@@ -891,13 +983,13 @@ const buildEmptyHint = (diagnostics, distributor) => {
   if (!diagnostics) return "";
   if (distributor) {
     if (diagnostics.dcCostingEligible === 0) {
-      return " No Invoiced DCs found in this range (For Distributor costs only Invoiced delivery challans).";
+      return " No delivered DCs found in this range.";
     }
     return "";
   }
   if (diagnostics.salesPosted > 0) return "";
   if (diagnostics.distributorInRange > 0) {
-    return ` Found 0 posted Sales Invoices, but ${diagnostics.distributorInRange} distributor invoice(s) in range — tick For Distributor to cost Invoiced DCs (DCV).`;
+    return ` Found 0 posted Sales Invoices, but ${diagnostics.distributorInRange} distributor invoice(s) in range — tick For Distributor to cost delivered DCs (DCV).`;
   }
   if (diagnostics.salesInRange > 0) {
     return ` Found ${diagnostics.salesInRange} Sales Invoice(s) in range but none posted — post them first.`;
@@ -917,9 +1009,8 @@ const buildRebuildPlan = async ({
   const { finishedGoodsAccount, costOfSalesAccount } =
     await resolveCostingAccounts();
   const { discountMap, nameToId, tpMap, productNameMap } =
-    await buildProductMaps(Sku);
-  const effectiveDiscountMap = distributor ? discountMap : {};
-  const distributorIds = await loadDistributorIds();
+    await buildCostingProductMaps(Sku);
+  const effectiveDiscountMap = discountMap;
 
   const voucherOpts = {
     startDate: asDay(startDate),
@@ -959,7 +1050,6 @@ const buildRebuildPlan = async ({
   const corBatch = await buildReturnBatch({
     ...voucherOpts,
     distributor,
-    distributorIds,
   });
 
   return {
@@ -1001,23 +1091,49 @@ const runVoucherRebuild = async ({
     rateMap,
   });
 
-  const { insertedCount } = await applyVoucherWrites(Voucher, {
-    deleteNumbers: plan.deleteNumbers,
-    docs: plan.docs,
-  });
+  const writeBatch = async (batch, deleteFor) => {
+    let successCount = 0;
+    let errorCount = batch.errorCount || 0;
+    for (let index = 0; index < batch.docs.length; index += 1) {
+      const doc = batch.docs[index];
+      const result = batch.results[index] || {};
+      try {
+        const written = await replaceCostVoucher(
+          Voucher,
+          deleteFor(doc, result),
+          doc,
+        );
+        result.oldVoucherDeleted = written.deletedCount > 0;
+        result.error = undefined;
+        successCount += 1;
+      } catch (error) {
+        errorCount += 1;
+        result.error = error?.message || "Cost voucher rewrite failed";
+      }
+      batch.results[index] = result;
+    }
+    batch.errorCount = errorCount;
+    return successCount;
+  };
 
-  const plannedInserts =
-    plan.coBatch.docs.length + plan.corBatch.docs.length + plan.dcBatch.docs.length;
-  if (insertedCount !== plannedInserts) {
-    throw new AppError(
-      HTTP_STATUS.INTERNAL_SERVER_ERROR,
-      `Costing insert count ${insertedCount} did not match planned vouchers ${plannedInserts}.`,
-    );
-  }
-
-  const coSuccessCount = plan.distributor ? 0 : plan.coBatch.docs.length;
-  const dcSuccessCount = plan.distributor ? plan.dcBatch.docs.length : 0;
-  const corSuccessCount = plan.corBatch.docs.length;
+  const coSuccessCount = plan.distributor
+    ? 0
+    : await writeBatch(plan.coBatch, (doc) => [
+        doc.VoucherNumber,
+        String(doc.VoucherNumber || "").replace(/^Co/, "CO"),
+      ]);
+  const corSuccessCount = plan.distributor
+    ? 0
+    : await writeBatch(plan.corBatch, (doc) => {
+        const number = String(doc.Ref || doc.VoucherNumber || "").replace(
+          /^CoR/,
+          "",
+        );
+        return [`CoR${number}`, `COR${number}`, `RSO${number}`];
+      });
+  const dcSuccessCount = plan.distributor
+    ? await writeBatch(plan.dcBatch, (doc) => [doc.VoucherNumber])
+    : 0;
 
   const empty = plan.distributor
     ? dcSuccessCount === 0 && corSuccessCount === 0
@@ -1033,8 +1149,8 @@ const runVoucherRebuild = async ({
   }
 
   let message = plan.distributor
-    ? `Costing recalculation completed. DC Vouchers: ${dcSuccessCount}, RSO Vouchers: ${corSuccessCount} updated.`
-    : `Costing recalculation completed. Co Vouchers: ${coSuccessCount}, RSO Vouchers: ${corSuccessCount} updated.`;
+    ? `Costing recalculation completed. DC Vouchers: ${dcSuccessCount} updated.`
+    : `Costing recalculation completed. Co Vouchers: ${coSuccessCount}, CoR Vouchers: ${corSuccessCount} updated.`;
 
   if (empty) message += buildEmptyHint(diagnostics, plan.distributor);
 
@@ -1071,10 +1187,12 @@ export const recalculateService = async (body = {}) =>
     const startDate = asDay(body.startDate);
     const endDate = asDay(body.endDate);
     const Store = toObjectIdOrString(body.Store);
-    const { fyStart, fyEnd, openingMap, rateMap } = await buildServerRateMap({
+    const byTpPurchase = isByTpPurchase(body.ByTpPurchase);
+    const { fyStart, fyEnd, openingMap, rateMap } = await buildCostingRateMap({
       endDate,
       startDate,
       store: Store,
+      byTpPurchase,
     });
 
     return runVoucherRebuild({
@@ -1092,7 +1210,8 @@ export const recalculateService = async (body = {}) =>
 export const recalculateWithRatesService = async (body = {}) =>
   withCostingRunLock(async () => {
     const rateData = Array.isArray(body.rateData) ? body.rateData : [];
-    if (!rateData.length) {
+    const byTpPurchase = isByTpPurchase(body.ByTpPurchase);
+    if (!byTpPurchase && !rateData.length) {
       throw new AppError(
         HTTP_STATUS.BAD_REQUEST,
         "No rate data provided. Please load Avg Rate Report first.",
@@ -1102,11 +1221,30 @@ export const recalculateWithRatesService = async (body = {}) =>
     const startDate = asDay(body.startDate);
     const endDate = asDay(body.endDate);
     const Store = toObjectIdOrString(body.Store);
-    const { fyStart, fyEnd, openingMap, rateMap } = await buildServerRateMap({
+    const distributor = isDistributorFlag(body.Distributor);
+    const serverRates = await buildCostingRateMap({
       endDate,
       startDate,
       store: Store,
+      byTpPurchase,
     });
+
+    let rateMap = serverRates.rateMap;
+    if (!byTpPurchase) {
+      rateMap = rateMapFromAvgRateData(rateData, serverRates.nameToId);
+      const soldRows = await collectSoldProductRows({
+        startDate,
+        endDate,
+        store: Store,
+      });
+      ensureSoldProductsOnRateMap(
+        rateMap,
+        soldRows,
+        serverRates.nameToId,
+        serverRates.tpMap,
+        false,
+      );
+    }
 
     const result = await runVoucherRebuild({
       startDate,
@@ -1114,15 +1252,15 @@ export const recalculateWithRatesService = async (body = {}) =>
       Store,
       Distributor: body.Distributor,
       rateMap,
-      openingMapSize: Object.keys(openingMap).length,
-      fyStart,
-      fyEnd,
+      openingMapSize: Object.keys(serverRates.openingMap).length,
+      fyStart: serverRates.fyStart,
+      fyEnd: serverRates.fyEnd,
       rateDataUsed: rateData.length,
     });
 
     const prefix = isDistributorFlag(body.Distributor)
-      ? `Costing recalculation completed (from Avg Rates). DC Vouchers: ${result.data.dcSuccessCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`
-      : `Costing recalculation completed (from Avg Rates). Co Vouchers: ${result.data.successCount}, RSO Vouchers: ${result.data.corSuccessCount} updated.`;
+      ? `Costing recalculation completed (from Avg Rates). DC Vouchers: ${result.data.dcSuccessCount} updated.`
+      : `Costing recalculation completed (from Avg Rates). Co Vouchers: ${result.data.successCount}, CoR Vouchers: ${result.data.corSuccessCount} updated.`;
 
     const hintIdx = result.message.indexOf(" Found ");
     const noIdx = result.message.indexOf(" No ");
@@ -1230,7 +1368,7 @@ const loadStoreNameMap = async () => {
 };
 
 const expectedSides = (kind) => {
-  if (kind === "RSO") {
+  if (kind === "RSO" || kind === "CoR") {
     return {
       fg: { debit: true, credit: false },
       cos: { debit: false, credit: true },
@@ -1266,7 +1404,7 @@ export const verifyCostingService = async (query = {}) => {
   const startDate = asDay(query.startDate);
   const endDate = asDay(query.endDate);
   const Store = toObjectIdOrString(query.Store);
-  const built = await buildServerRateMap({
+  const built = await buildCostingRateMap({
     endDate,
     startDate,
     store: Store,

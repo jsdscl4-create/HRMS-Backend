@@ -26,11 +26,16 @@ export const costingRatesQuerySchema = z
     startDate: day.optional(),
     Store: storeId,
     store: storeId,
+    ByTpPurchase: boolish,
+    byTpPurchase: boolish,
+    Distributor: boolish,
   })
   .transform((value) => ({
     endDate: value.endDate,
     startDate: value.startDate,
     Store: value.Store || value.store,
+    ByTpPurchase: value.ByTpPurchase ?? value.byTpPurchase,
+    Distributor: value.Distributor,
   }));
 
 export const costingAvgRateQuerySchema = costingRatesQuerySchema;
@@ -53,6 +58,8 @@ export const costingRecalculateBodySchema = z
     Store: storeId,
     store: storeId,
     Distributor: boolish,
+    ByTpPurchase: boolish,
+    byTpPurchase: boolish,
   })
   .superRefine((value, ctx) => {
     if (value.startDate > value.endDate) {
@@ -68,6 +75,7 @@ export const costingRecalculateBodySchema = z
     endDate: value.endDate,
     Store: value.Store || value.store,
     Distributor: value.Distributor,
+    ByTpPurchase: value.ByTpPurchase ?? value.byTpPurchase,
   }));
 
 const pageNumber = z.preprocess((value) => {
@@ -125,7 +133,9 @@ export const costingRecalculateWithRatesBodySchema = z
     Store: storeId,
     store: storeId,
     Distributor: boolish,
-    rateData: z.array(z.record(z.any())).min(1, "rateData is required"),
+    ByTpPurchase: boolish,
+    byTpPurchase: boolish,
+    rateData: z.array(z.record(z.any())).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.startDate > value.endDate) {
@@ -135,11 +145,20 @@ export const costingRecalculateWithRatesBodySchema = z
         path: ["endDate"],
       });
     }
+    const byTp = value.ByTpPurchase ?? value.byTpPurchase;
+    if (!byTp && !(Array.isArray(value.rateData) && value.rateData.length)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "No rate data provided. Please load Avg Rate Report first.",
+        path: ["rateData"],
+      });
+    }
   })
   .transform((value) => ({
     startDate: value.startDate,
     endDate: value.endDate,
     Store: value.Store || value.store,
     Distributor: value.Distributor,
-    rateData: value.rateData,
+    ByTpPurchase: value.ByTpPurchase ?? value.byTpPurchase,
+    rateData: value.rateData || [],
   }));

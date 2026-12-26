@@ -23,9 +23,23 @@ export const resolveProductId = (product, nameToId = {}) => {
   return nameToId[raw] || raw;
 };
 
+export const openingQtyOf = (item) =>
+  Number(item?.opneingQty ?? item?.openingQty ?? item?.OpeningQty) || 0;
+
+export const openingInventoryLines = (openingInventory) => {
+  if (Array.isArray(openingInventory?.InvoetoryData)) {
+    return openingInventory.InvoetoryData;
+  }
+  if (Array.isArray(openingInventory?.InventoryData)) {
+    return openingInventory.InventoryData;
+  }
+  return [];
+};
+
 /**
  * Opening per-box rate (Option A):
  * SKU TPPurchase → OpeningRate → legacy opening line per-box field.
+ * Used by sales posting and sales-dump cost rates.
  */
 export const openingPerBoxRate = (item, tpMap = {}) => {
   const productId = String(item?.product ?? "");
@@ -41,6 +55,10 @@ export const openingLineGrossValue = (item, tpMap = {}) => {
   const qty = Number(item?.opneingQty ?? item?.openingQty) || 0;
   return qty * openingPerBoxRate(item, tpMap);
 };
+
+/** Costing opening value = product TPPurchase × opening boxes. */
+export const costingOpeningLineGrossValue = (item, tpMap = {}) =>
+  openingQtyOf(item) * (Number(tpMap[String(item?.product ?? "")]) || 0);
 
 /**
  * Opening map keyed by productId_store.
@@ -68,6 +86,34 @@ export const buildOpeningMap = (
     existing.openingQty +=
       Number(item?.opneingQty ?? item?.openingQty) || 0;
     existing.openingValue += openingLineGrossValue(
+      { ...item, product },
+      tpMap,
+    );
+    openingMap[key] = existing;
+  }
+  return openingMap;
+};
+
+export const buildCostingOpeningMap = (
+  inventoryData,
+  reqStore,
+  tpMap = {},
+  nameToId = {},
+) => {
+  const openingMap = {};
+  for (const item of inventoryData || []) {
+    if (reqStore && String(item.Store) !== String(reqStore)) continue;
+    const product = resolveProductId(item.product, nameToId);
+    if (!product) continue;
+    const key = buildRateKey(product, item.Store);
+    const existing = openingMap[key] || {
+      product,
+      Store: item.Store,
+      openingQty: 0,
+      openingValue: 0,
+    };
+    existing.openingQty += openingQtyOf(item);
+    existing.openingValue += costingOpeningLineGrossValue(
       { ...item, product },
       tpMap,
     );
@@ -122,6 +168,25 @@ export const getRateInfo = (rateMap, product, store) => {
     combinedValue: value,
     invoiceCount: 0,
     usedAllStoreAverage: true,
+  };
+};
+
+/** Costing lookup: exact product + store, else any positive rate for the same product. */
+export const getCostingRateInfo = (rateMap, product, store) => {
+  if (!product) return null;
+  const productId = String(product);
+  const direct = rateMap?.[buildRateKey(productId, store)];
+  if (direct && Number(direct.ratePerBox) > 0) return direct;
+
+  const fallback = productRows(rateMap, productId).find(
+    (row) => Number(row.ratePerBox) > 0,
+  );
+  if (!fallback) return direct || null;
+  return {
+    ...fallback,
+    product: productId,
+    Store: store,
+    usedProductFallback: true,
   };
 };
 
@@ -198,6 +263,56 @@ export const buildVoucherLine = (
   };
 };
 
+/** Costing line cost. Missing positive rate costs 0. */
+export const buildCostingVoucherLine = (
+  product,
+  boxes,
+  rateMap,
+  store,
+  discountMap,
+  nameToId = {},
+) => {
+  const raw = String(product || "");
+  const productKey = nameToId[raw] || raw;
+  const discountPercentage =
+    Number(discountMap[productKey] ?? discountMap[raw]) || 0;
+  const rateInfo =
+    getCostingRateInfo(rateMap, productKey, store) ||
+    getCostingRateInfo(rateMap, raw, store);
+  const qty = Number(boxes) || 0;
+  if (!rateInfo || !(Number(rateInfo.ratePerBox) > 0)) {
+    return {
+      product: productKey || raw,
+      boxes: qty,
+      rate: 0,
+      discountPercentage,
+      cost: 0,
+      missingRate: qty > 0,
+      openingQty: 0,
+      openingValue: 0,
+      purchaseQty: 0,
+      purchaseValue: 0,
+    };
+  }
+  const { cost, netRate } = lineCostFromRate(
+    rateInfo.ratePerBox,
+    qty,
+    discountPercentage,
+  );
+  return {
+    product: productKey || raw,
+    boxes: qty,
+    rate: netRate,
+    discountPercentage,
+    cost,
+    missingRate: false,
+    openingQty: Number(rateInfo.openingQty) || 0,
+    openingValue: Number(rateInfo.openingValue) || 0,
+    purchaseQty: Number(rateInfo.purchaseQty) || 0,
+    purchaseValue: Number(rateInfo.purchaseValue) || 0,
+  };
+};
+
 /** DC boxes: DeliveredBox ?? totalBox ?? box. 0 is a real delivered qty. */
 export const dcLineBoxes = (item) => {
   const raw = item?.DeliveredBox ?? item?.totalBox ?? item?.box ?? 0;
@@ -226,6 +341,18 @@ export const replaceVouchers = async (Voucher, voucherNumbers, doc) => {
   const deleted = await Voucher.deleteMany({
     VoucherNumber: mongoose.trusted({ $in: voucherNumbers }),
   });
+  const created = await Voucher.create(doc);
+  return { deletedCount: deleted?.deletedCount || 0, created };
+};
+
+/** Delete the old cost voucher numbers, then create the replacement. */
+export const replaceCostVoucher = async (Voucher, voucherNumbers, doc) => {
+  const numbers = [...new Set((voucherNumbers || []).filter(Boolean).map(String))];
+  const deleted = numbers.length
+    ? await Voucher.deleteMany({
+        VoucherNumber: mongoose.trusted({ $in: numbers }),
+      })
+    : { deletedCount: 0 };
   const created = await Voucher.create(doc);
   return { deletedCount: deleted?.deletedCount || 0, created };
 };
@@ -316,6 +443,20 @@ export const buildProductMaps = async (Sku) => {
   return { discountMap, nameToId, tpMap, productNameMap };
 };
 
+/** Costing TP map uses product TPPurchase only. */
+export const buildCostingProductMaps = async (Sku) => {
+  const maps = await buildProductMaps(Sku);
+  const products = await Sku.find({}, { TPPurchase: 1, ProductName: 1 }).lean();
+  const tpMap = {};
+  for (const product of products) {
+    const id = String(product._id);
+    const tp = Number(product.TPPurchase) || 0;
+    tpMap[id] = tp;
+    if (product.ProductName) tpMap[String(product.ProductName)] = tp;
+  }
+  return { ...maps, tpMap };
+};
+
 /**
  * Merge opening + purchase rows into rateMap.
  * purchaseRows: { product, Store, totalGrossAmount, totalBox, invoiceCount? }
@@ -324,6 +465,8 @@ export const mergeOpeningAndPurchases = (
   openingMap,
   purchaseRows = [],
   nameToId = {},
+  tpMap = {},
+  byTpPurchase = false,
 ) => {
   const mergedMap = {};
   for (const item of purchaseRows) {
@@ -348,7 +491,10 @@ export const mergeOpeningAndPurchases = (
     const opening = openingMap[key] || { openingQty: 0, openingValue: 0 };
     const combinedQty = opening.openingQty + item.totalBox;
     const combinedValue = opening.openingValue + item.totalGrossAmount;
-    const ratePerBox = combinedQty > 0 ? combinedValue / combinedQty : 0;
+    const avgRate = combinedQty > 0 ? combinedValue / combinedQty : 0;
+    const ratePerBox = byTpPurchase
+      ? Number(tpMap[item.product]) || 0
+      : avgRate;
     rateMap[key] = {
       product: item.product,
       Store: item.Store,
@@ -368,8 +514,9 @@ export const mergeOpeningAndPurchases = (
     if (!(opening.openingQty > 0)) continue;
     const product = opening.product || key.split("_")[0];
     const Store = opening.Store ?? key.slice(String(product).length + 1);
-    const ratePerBox =
+    const avgRate =
       opening.openingQty > 0 ? opening.openingValue / opening.openingQty : 0;
+    const ratePerBox = byTpPurchase ? Number(tpMap[product]) || 0 : avgRate;
     rateMap[key] = {
       product,
       Store,
@@ -387,14 +534,44 @@ export const mergeOpeningAndPurchases = (
   return rateMap;
 };
 
+export const ensureSoldProductsOnRateMap = (
+  rateMap,
+  soldRows = [],
+  nameToId = {},
+  tpMap = {},
+  byTpPurchase = false,
+) => {
+  for (const row of soldRows) {
+    const product = resolveProductId(row.product, nameToId);
+    if (!product) continue;
+    const key = buildRateKey(product, row.Store);
+    if (rateMap[key]) continue;
+    const ratePerBox = byTpPurchase ? Number(tpMap[product]) || 0 : 0;
+    rateMap[key] = {
+      product,
+      Store: row.Store,
+      ratePerBox: Number(Number(ratePerBox).toFixed(4)),
+      openingQty: 0,
+      openingValue: 0,
+      purchaseQty: 0,
+      purchaseValue: 0,
+      combinedQty: 0,
+      combinedValue: 0,
+      invoiceCount: 0,
+    };
+  }
+  return rateMap;
+};
+
 /** Build rateMap from FE avg-rate rows (avgRate || ratePerBox). */
-export const rateMapFromAvgRateData = (rateData = []) => {
+export const rateMapFromAvgRateData = (rateData = [], nameToId = {}) => {
   const rateMap = {};
   for (const item of rateData) {
-    const key = buildRateKey(item.product, item.Store);
+    const product = resolveProductId(item.product, nameToId);
+    const key = buildRateKey(product, item.Store);
     const ratePerBox = Number(item.avgRate ?? item.ratePerBox) || 0;
     rateMap[key] = {
-      product: item.product,
+      product,
       Store: item.Store,
       ratePerBox,
       openingQty: Number(item.openingQty) || 0,
