@@ -33,10 +33,6 @@ const chunked = (items, size = invoicePaymentAgingChunkSize) => {
   return chunks;
 };
 
-const isUnpostedVoucher = (status) =>
-  status === false ||
-  ["false", "unpost"].includes(String(status ?? "").toLowerCase());
-
 /** ref → (entryId → entry). Entry ids de-duplicate a row reached via two refs. */
 const addEntry = (map, ref, id, entry) => {
   if (!ref) return;
@@ -213,7 +209,6 @@ export class InvoicePaymentAgingRepository {
         .toArray();
 
       for (const voucher of vouchers) {
-        if (isUnpostedVoucher(voucher.status)) continue;
         const voucherId = String(voucher._id);
         const at = voucher.VoucherDate
           ? new Date(voucher.VoucherDate).getTime()

@@ -10,7 +10,6 @@ import { PaymentReceived } from "../../../transactions/paymentReceived/paymentRe
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
-import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
 import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
@@ -149,7 +148,6 @@ export class CashBookRepository {
       {
         $match: {
           ...voucherDateRange(from, to),
-          ...postedVoucherMatch(),
           "VoucharData.Account": { $in: accountMatchIds },
         },
       },
@@ -189,7 +187,6 @@ export class CashBookRepository {
       .find(
         {
           ...voucherDateRange(startDate, endDate),
-          ...postedVoucherMatch(),
           "VoucharData.Account": { $in: accountMatchIds },
         },
         {

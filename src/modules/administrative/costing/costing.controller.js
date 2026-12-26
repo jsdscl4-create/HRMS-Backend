@@ -58,7 +58,12 @@ export const costingRecalculateWithRatesController = catchAsync(
 );
 
 export const costingVerifyController = catchAsync(async (req, res) => {
-  const data = await verifyCostingService(req.filters || req.query);
+  const filters = req.filters || req.query;
+  const data = await verifyCostingService({
+    ...filters,
+    limit: filters.all ? 0 : filters.limit || 50,
+    includeLines: filters.all ? false : filters.includeLines !== false,
+  });
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: "Costing verification fetched successfully",

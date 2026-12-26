@@ -28,7 +28,10 @@ import {
   mergeOpeningAndPurchases,
   salesLineBoxes,
 } from "./costing.helpers.js";
-import { voucherAmountExpr } from "../../../utils/voucherAmount.js";
+import {
+  resolveVoucherAmount,
+  voucherAmountExpr,
+} from "../../../utils/voucherAmount.js";
 
 /** Plain operators — Model.find uses app-wide trusted patch; native counts use plain too. */
 const postedStatusMatch = {
@@ -520,7 +523,9 @@ const buildCoBatch = async ({
       SalesInvoice: 1,
       SalesInvoiceDate: 1,
       Store: 1,
-      SalesData: 1,
+      "SalesData.product": 1,
+      "SalesData.totalBox": 1,
+      "SalesData.box": 1,
     },
   );
 
@@ -627,8 +632,12 @@ const buildReturnBatch = async ({
       SalesReturnNumber: 1,
       SalesInvoiceReturnDate: 1,
       Store: 1,
-      SalesData: 1,
-      SalesReturnData: 1,
+      "SalesData.product": 1,
+      "SalesData.totalBox": 1,
+      "SalesData.box": 1,
+      "SalesReturnData.product": 1,
+      "SalesReturnData.totalBox": 1,
+      "SalesReturnData.box": 1,
       isDistributor: 1,
       ClientModel: 1,
       Client: 1,
@@ -753,7 +762,10 @@ const buildDcBatch = async ({
       DCCode: 1,
       DCDate: 1,
       Store: 1,
-      DCData: 1,
+      "DCData.product": 1,
+      "DCData.DeliveredBox": 1,
+      "DCData.totalBox": 1,
+      "DCData.box": 1,
       PostStatus: 1,
     },
   );
@@ -1123,10 +1135,76 @@ export const recalculateWithRatesService = async (body = {}) =>
   });
 
 const amountsClose = (a, b) =>
-  Math.abs((Number(a) || 0) - (Number(b) || 0)) <= AMOUNT_TOLERANCE;
+  Math.abs(resolveVoucherAmount(a) - resolveVoucherAmount(b)) <=
+  AMOUNT_TOLERANCE;
 
-const voucherAmount = (voucher) =>
-  Number(voucher?.TotalDebit) || Number(voucher?.TotalCredit) || 0;
+const voucherAmount = (voucher) => {
+  const header =
+    resolveVoucherAmount(voucher?.TotalDebit) ||
+    resolveVoucherAmount(voucher?.TotalCredit);
+  if (header) return header;
+  let debit = 0;
+  for (const row of voucher?.VoucharData || []) {
+    debit += resolveVoucherAmount(row?.Debit);
+  }
+  return debit;
+};
+
+const VERIFY_VOUCHER_PROJECTION = {
+  VoucherNumber: 1,
+  VoucherDate: 1,
+  VoucherType: 1,
+  TotalDebit: 1,
+  TotalCredit: 1,
+  "VoucharData.Account": 1,
+  "VoucharData.Debit": 1,
+  "VoucharData.Credit": 1,
+  "VoucharData.store": 1,
+  "VoucharData.Store": 1,
+};
+
+const costingVoucherDateMatch = (startDate, endDate) => {
+  const next = addDays(endDate, 1);
+  return {
+    $or: [
+      { VoucherDate: { $gte: startDate, $lt: next } },
+      {
+        VoucherDate: {
+          $gte: new Date(`${startDate}T00:00:00.000Z`),
+          $lt: new Date(`${next}T00:00:00.000Z`),
+        },
+      },
+    ],
+  };
+};
+
+const pageVerifyIssues = (issues, query = {}) => {
+  const severity = String(query.severity || "").trim();
+  const type = String(query.type || "").trim();
+  const filtered = issues.filter((issue) => {
+    if (severity && issue.severity !== severity) return false;
+    if (type && issue.type !== type) return false;
+    return true;
+  });
+  const includeLines =
+    query.includeLines !== false &&
+    query.includeLines !== "false" &&
+    query.includeLines !== 0 &&
+    query.includeLines !== "0";
+  const limit = Number(query.limit);
+  const paginate = Number.isFinite(limit) && limit > 0;
+  const page = Math.max(1, Math.floor(Number(query.page) || 1));
+  const start = paginate ? (page - 1) * limit : 0;
+  const sliced = paginate ? filtered.slice(start, start + limit) : filtered;
+  return {
+    issues: includeLines
+      ? sliced
+      : sliced.map(({ lines, ...issue }) => issue),
+    issuesTotal: filtered.length,
+    page: paginate ? page : 1,
+    limit: paginate ? limit : filtered.length,
+  };
+};
 
 const issueLines = (lines, productNameMap) =>
   (lines || []).map((line) => ({
@@ -1217,7 +1295,10 @@ export const verifyCostingService = async (query = {}) => {
   ];
   const existing = allNumbers.length
     ? await Voucher.collection
-        .find({ VoucherNumber: { $in: allNumbers } })
+        .find(
+          { VoucherNumber: { $in: allNumbers } },
+          { projection: VERIFY_VOUCHER_PROJECTION },
+        )
         .toArray()
     : [];
   const byNumber = new Map();
@@ -1389,37 +1470,40 @@ export const verifyCostingService = async (query = {}) => {
   }
 
   const costingTypes = plan.distributor
-    ? ["DCV", "RSO", "CoR"]
-    : ["Co", "RSO", "CoR"];
-  const voucherDateRange = {
-    VoucherDate: {
-      $gte: new Date(`${startDate}T00:00:00.000Z`),
-      $lt: new Date(`${addDays(endDate, 1)}T00:00:00.000Z`),
-    },
-  };
+    ? ["DCV", "Dcv", "RSO", "CoR", "COR"]
+    : ["Co", "CO", "RSO", "CoR", "COR"];
   const rangeVouchers = await Voucher.collection
-    .find({
-      VoucherType: { $in: costingTypes },
-      ...voucherDateRange,
-      ...(Store
-        ? {
-            "VoucharData.store": {
-              $in: [Store, toObjectId(Store)].filter(Boolean),
-            },
-          }
-        : {}),
-    })
-    .toArray();
-
-  // Also catch legacy CO / COR numbers whose type may still be Co/CoR.
-  const legacy = await Voucher.collection
-    .find({
-      VoucherNumber: {
-        $regex: plan.distributor ? /^(Dcv|RSO|CoR|COR)/ : /^(Co|CO|RSO|CoR|COR)/,
+    .find(
+      {
+        $and: [
+          costingVoucherDateMatch(startDate, endDate),
+          {
+            $or: [
+              { VoucherType: { $in: costingTypes } },
+              {
+                VoucherNumber: {
+                  $regex: plan.distributor
+                    ? /^(Dcv|RSO|CoR|COR)/
+                    : /^(Co|CO|RSO|CoR|COR)/,
+                },
+              },
+            ],
+          },
+          ...(Store
+            ? [
+                {
+                  "VoucharData.store": {
+                    $in: [Store, toObjectId(Store)].filter(Boolean),
+                  },
+                },
+              ]
+            : []),
+        ],
       },
-      ...voucherDateRange,
-    })
+      { projection: VERIFY_VOUCHER_PROJECTION },
+    )
     .toArray();
+  const legacy = [];
 
   const expectedNumbers = new Set(
     expected.flatMap((row) => (row.voucherNumbers || []).map(String)),
@@ -1463,6 +1547,7 @@ export const verifyCostingService = async (query = {}) => {
     (issue) => issue.severity === "warning",
   ).length;
 
+  const paged = pageVerifyIssues(issues, query);
   return {
     summary: {
       documents: expected.length,
@@ -1473,6 +1558,9 @@ export const verifyCostingService = async (query = {}) => {
       actualTotal: Number(actualTotal.toFixed(4)),
       difference: Number((actualTotal - expectedTotal).toFixed(4)),
     },
-    issues,
+    issues: paged.issues,
+    issuesTotal: paged.issuesTotal,
+    page: paged.page,
+    limit: paged.limit,
   };
 };

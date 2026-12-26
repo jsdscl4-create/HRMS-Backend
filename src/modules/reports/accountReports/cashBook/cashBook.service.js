@@ -48,7 +48,8 @@ const paymentStatusOf = (status) => {
 
 /**
  * Cash Book — contra-line view with Dr/Cr swap (parity with old CashBookPopup).
- * Opening = FY opening + own-line movements through dayBefore (same as GL net).
+ * Live Cash Book includes every voucher in the date range, posted or not.
+ * Opening = FY opening + own-line movements through dayBefore.
  */
 export const cashBookReportService = async (body, user) => {
   const { startDate, endDate, accountId, storeIds = [] } = body;

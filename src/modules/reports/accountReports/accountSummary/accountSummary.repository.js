@@ -5,7 +5,6 @@ import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/cha
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
 import { OpeningInventory } from "../../../setups/openings/openingInventory/openingInventory.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
-import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
 import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
@@ -165,7 +164,6 @@ export class AccountSummaryRepository {
       {
         $match: {
           ...voucherDateRange(from, to),
-          ...postedVoucherMatch(),
           "VoucharData.Account": { $in: accountMatchIds },
         },
       },

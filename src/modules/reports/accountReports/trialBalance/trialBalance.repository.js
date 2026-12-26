@@ -4,7 +4,6 @@ import { notDeleted } from "../../../../utils/notDeleted.js";
 import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
-import { postedVoucherMatch } from "../../../../utils/postedVoucherMatch.js";
 import {
   resolveVoucherAmount,
   voucherAmountExpr,
@@ -29,7 +28,6 @@ const voucherDayExpr = {
 
 const baseMatch = (from, to) => ({
   softDelete: { $ne: true },
-  ...postedVoucherMatch(),
   ...voucherDateRange(from, to),
 });
 

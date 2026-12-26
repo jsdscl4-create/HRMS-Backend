@@ -70,6 +70,12 @@ export const costingRecalculateBodySchema = z
     Distributor: value.Distributor,
   }));
 
+const pageNumber = z.preprocess((value) => {
+  if (value == null || value === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : value;
+}, z.number().int().positive().optional());
+
 export const costingVerifyQuerySchema = z
   .object({
     startDate: day,
@@ -77,6 +83,18 @@ export const costingVerifyQuerySchema = z
     Store: storeId,
     store: storeId,
     Distributor: boolish,
+    severity: z.preprocess(
+      (value) => String(value ?? "").trim(),
+      z.string().optional(),
+    ),
+    type: z.preprocess(
+      (value) => String(value ?? "").trim(),
+      z.string().optional(),
+    ),
+    page: pageNumber,
+    limit: pageNumber,
+    includeLines: boolish,
+    all: boolish,
   })
   .superRefine((value, ctx) => {
     if (value.startDate > value.endDate) {
@@ -92,6 +110,12 @@ export const costingVerifyQuerySchema = z
     endDate: value.endDate,
     Store: value.Store || value.store,
     Distributor: value.Distributor,
+    severity: value.severity || "",
+    type: value.type || "",
+    page: value.page || 1,
+    limit: value.all ? 0 : value.limit || 50,
+    includeLines: value.all ? false : value.includeLines !== false,
+    all: Boolean(value.all),
   }));
 
 export const costingRecalculateWithRatesBodySchema = z
