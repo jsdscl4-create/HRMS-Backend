@@ -1,23 +1,11 @@
 import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
+import EmployeeAdvanceAccountModal from "../../../../model/employeeAdvanceAccount.model.js";
 import EmployeeBadDebtAccountModal from "../../../../model/employeeBadDebtAccount.model.js";
 import EmployeeEBFAccountModal from "../../../../model/employeeEbfAccount.model.js";
 import EmployeeLoanAccountModal from "../../../../model/employeeLoanAccount.model.js";
 
 const AGG = { allowDiskUse: true };
-
-/** JS-ERP Advance accounts live in EmployeeAdvanceAccount (not AdvanceAccount). */
-const employeeAdvanceAccountSchema = new mongoose.Schema(
-  {
-    empId: { type: mongoose.Schema.Types.ObjectId, ref: "Employee" },
-    name: { type: String, default: "" },
-    account: { type: String, default: "" },
-  },
-  { timestamps: true, collection: "EmployeeAdvanceAccount" },
-);
-const EmployeeAdvanceAccountModal =
-  mongoose.models.EmployeeAdvanceAccount ||
-  mongoose.model("EmployeeAdvanceAccount", employeeAdvanceAccountSchema);
 
 const toMatchIds = (ids = []) => {
   const out = [];

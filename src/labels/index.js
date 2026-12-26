@@ -404,6 +404,29 @@ export const labels = {
   badDebtOpeningFetchedSuccessfully: "Bad debt opening fetched successfully",
 
   employeeAccountsFetchedSuccessfully: "Employee accounts fetched successfully",
+  employeeAccountCreatedSuccessfully: "Employee account created successfully",
+  employeeAccountUpdatedSuccessfully: "Employee account updated successfully",
+  employeeAccountFetchedSuccessfully: "Employee account fetched successfully",
+  employeeAccountNotFound: "Employee account not found",
+  employeeAccountNameRequired: "Name is required",
+  employeeAccountNamePrefix: "Name must start with",
+  employeeAccountOnlyOne:
+    "A voucher line may have only one of EBF, Loan, or Advance",
+  employeeControlAccountMissing:
+    "control account is not set in Administrative",
+  voucherUploadPostedSuccessfully: "Vouchers uploaded successfully",
+  voucherUploadEmpty: "No vouchers to upload",
+  voucherUploadDateInvalid: "Voucher date is invalid",
+  voucherUploadTypeInvalid: "Voucher type is invalid",
+  voucherUploadLinesRequired: "Voucher lines are required",
+  voucherUploadDebitCreditBoth: "A line cannot have both debit and credit",
+  voucherUploadDebitCreditEmpty: "A line must have debit or credit",
+  voucherUploadAccountMissing: "Account was not found",
+  voucherUploadStoreMissing: "Store was not found",
+  voucherUploadVendorMissing: "Vendor was not found",
+  voucherUploadEmployeeMissing: "Employee account was not found",
+  voucherUploadBalanceInvalid: "Voucher debit and credit must match",
+  voucherUploadNumberExists: "Voucher number already exists",
 
   invoiceOpeningCreatedSuccessfully: "Invoice opening created successfully",
   invoiceOpeningAppendedSuccessfully:
@@ -710,7 +733,8 @@ export const labels = {
   journalVoucherPostedSuccessfully: "Journal voucher posted successfully",
   journalVoucherUnpostedSuccessfully: "Journal voucher unposted successfully",
   journalVoucherBalanceInvalid:
-    "Journal voucher total debit must equal total credit and be greater than 0",
+    "Journal voucher total debit must equal total credit",
+  journalVoucherAmountNegative: "Debit and Credit cannot be negative",
 
   paymentReceivedCreatedSuccessfully: "Payment received created successfully",
   paymentReceivedAcceptedSuccessfully:
@@ -894,6 +918,9 @@ export const labels = {
   generalLedgerReport: "General Ledger",
   generalLedgerReportFetchedSuccessfully:
     "General ledger report fetched successfully",
+  generalLedgerContraReportFetchedSuccessfully:
+    "General ledger contra account report fetched successfully",
+  generalLedgerContraDatesRequired: "startDate and endDate are required.",
   generalLedgerDatesRequired: "startDate and endDate are required",
   generalLedgerLocationRequired: "Location is required",
   generalLedgerNoStoresForLocation:
@@ -905,7 +932,7 @@ export const labels = {
   employeeSubLedgerFetchedSuccessfully:
     "Employee sub-ledger fetched successfully",
   employeeLedgerDatesRequired: "startDate and endDate are required",
-  employeeLedgerInvalidType: "type must be EBF, Loan, BadDebt, or All.",
+  employeeLedgerInvalidType: "type must be EBF, Loan, Advance, BadDebt, or All.",
   employeeSubLedgerInvalidType:
     "Type must be EBF, Loan, Advance, or BadDebt.",
 

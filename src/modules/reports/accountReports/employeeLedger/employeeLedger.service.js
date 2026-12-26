@@ -222,8 +222,7 @@ export const buildEmployeeLedgers = (raw) => {
   };
 };
 
-/** Report UI types (Advance stays SubLedger-only). */
-const REPORT_TYPES = ["EBF", "Loan", "BadDebt"];
+const REPORT_TYPES = ["EBF", "Loan", "Advance", "BadDebt"];
 
 export const employeeLedgerReportService = async (body = {}) => {
   const { startDate, endDate, type = "All", employeeId = "" } = body;

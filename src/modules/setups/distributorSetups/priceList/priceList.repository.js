@@ -80,6 +80,15 @@ export class PriceListRepository {
     return await PriceList.findOne({ _id: id, ...notDeleted });
   }
 
+  /** Raw document so scheme keys stay exactly as stored, without schema defaults. */
+  async findStoredById(_id) {
+    const id = toObjectId(_id);
+    if (!id) return null;
+    const record = await PriceList.collection.findOne({ _id: id });
+    if (!record || record.softDelete === true) return null;
+    return record;
+  }
+
   async findDetailedById(_id) {
     const id = toObjectId(_id);
     if (!id) return null;
@@ -117,6 +126,24 @@ export class PriceListRepository {
       id,
       { ...data, updatedBy: userId },
       { returnDocument: 'after' },
+    );
+    return await this.findDetailedById(id);
+  }
+
+  /** Writes stored lines as-is so missing scheme keys are not filled with defaults. */
+  async updateStoredById(_id, data, userId) {
+    const id = toObjectId(_id);
+    if (!id) return null;
+    const updatedBy = toObjectId(userId);
+    await PriceList.collection.updateOne(
+      { _id: id, softDelete: { $ne: true } },
+      {
+        $set: {
+          ...data,
+          ...(updatedBy ? { updatedBy } : {}),
+          updatedAt: new Date(),
+        },
+      },
     );
     return await this.findDetailedById(id);
   }

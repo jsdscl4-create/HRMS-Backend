@@ -334,6 +334,20 @@ export const apiPermissionMap = [
     "Add Loan Opening",
     "Edit Loan Opening",
   ]),
+  entry("/api/advance-account", ["Administrative"]),
+  entry("/api/EmployeeEBFAccount", [
+    "List EBF Opening",
+    "Add EBF Opening",
+    "Edit EBF Opening",
+    "Administrative",
+  ]),
+  entry("/api/EmployeeLoanAccount", [
+    "List Loan Opening",
+    "Add Loan Opening",
+    "Edit Loan Opening",
+    "Administrative",
+  ]),
+  entry("/api/EmployeeAdvanceAccount", ["Administrative"]),
   entry("/api/bad-debt-account", [
     "List Bad Debt Opening",
     "Add Bad Debt Opening",
@@ -1288,6 +1302,13 @@ export const apiPermissionMap = [
     ["Tax Report"],
     ["POST"],
   ),
+  entry(
+    "/api/reports/account-reports/general-ledger/ContraAccount",
+    ["General Ledger"],
+    ["GET"],
+  ),
+  entry("/api/GernalLager/ContraAccount", ["General Ledger"], ["GET"]),
+  entry("/GernalLager/ContraAccount", ["General Ledger"], ["GET"]),
   entry(
     "/api/reports/account-reports/cash-book",
     ["Cash Book"],

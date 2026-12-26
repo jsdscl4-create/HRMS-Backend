@@ -29,6 +29,9 @@ const voucherItemSchema = new mongoose.Schema(
       ref: REFS.customer,
       set: emptyToUndefined,
     },
+    EBF: { type: String, trim: true, default: "" },
+    Loan: { type: String, trim: true, default: "" },
+    Advance: { type: String, trim: true, default: "" },
     Distrbutor: {
       type: mongoose.Schema.Types.ObjectId,
       ref: REFS.distributor,
@@ -189,6 +192,9 @@ voucherSchema.index({ "VoucharData.ClientRef2": 1 });
 voucherSchema.index({ "VoucharData.Ref": 1 });
 voucherSchema.index({ "VoucharData.ChqRef.ref": 1 });
 voucherSchema.index({ VoucherType: 1, VoucherDate: -1 });
+voucherSchema.index({ VoucherDate: 1, "VoucharData.EBF": 1 });
+voucherSchema.index({ VoucherDate: 1, "VoucharData.Loan": 1 });
+voucherSchema.index({ VoucherDate: 1, "VoucharData.Advance": 1 });
 
 export const Voucher = mongoose.model("Voucher", voucherSchema);
 export default Voucher;

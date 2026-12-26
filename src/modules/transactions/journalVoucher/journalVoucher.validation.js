@@ -13,7 +13,10 @@ const optObjectId = z
   .refine((v) => !v || /^[a-fA-F0-9]{24}$/.test(v), "Id is invalid!");
 
 const num = (label) =>
-  z.coerce.number({ message: `${label} must be a number` }).default(0);
+  z.coerce
+    .number({ message: `${label} must be a number` })
+    .min(0, `${label} cannot be negative`)
+    .default(0);
 
 const optStr = z.string().trim().optional();
 

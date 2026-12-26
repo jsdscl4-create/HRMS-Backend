@@ -5,8 +5,8 @@ const EmployeeLoanAccountSchema = new mongoose.Schema(
     empId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Employee",
-      required: true,
       unique: true,
+      sparse: true,
     },
     name: { type: String, required: true },
     account: { type: String, default: "" },

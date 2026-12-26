@@ -27,6 +27,7 @@ import fixedAssetRoutes from "./modules/setups/accountSetups/fixedAsset/fixedAss
 import openingInventoryRoutes from "./modules/setups/openings/openingInventory/openingInventory.route.js";
 import yearEndRoutes from "./modules/setups/openings/yearEnd/yearEnd.route.js";
 import costingRoutes from "./modules/administrative/costing/costing.route.js";
+import generalLedgerContraRoutes from "./modules/reports/accountReports/generalLedgerContra/generalLedgerContra.route.js";
 import financialYearRoutes from "./modules/setups/openings/financialYear/financialYear.route.js";
 import totalProductRoutes from "./modules/setups/inventory/totalProduct/totalProduct.route.js";
 import accountOpeningRoutes from "./modules/setups/openings/accountOpening/accountOpening.route.js";
@@ -38,6 +39,7 @@ import loanOpeningRoutes from "./modules/setups/openings/loanOpening/loanOpening
 import badDebtOpeningRoutes from "./modules/setups/openings/badDebtOpening/badDebtOpening.route.js";
 import {
   badDebtAccountRoutes,
+  advanceAccountRoutes,
   ebfAccountRoutes,
   loanAccountRoutes,
 } from "./modules/setups/openings/employeeAccount/employeeAccount.route.js";
@@ -82,6 +84,7 @@ import cashPaymentRoutes from "./modules/transactions/cashPayment/cashPayment.ro
 import bankReceiptRoutes from "./modules/transactions/bankReceipt/bankReceipt.route.js";
 import cashReceiptRoutes from "./modules/transactions/cashReceipt/cashReceipt.route.js";
 import journalVoucherRoutes from "./modules/transactions/journalVoucher/journalVoucher.route.js";
+import voucherUploadRoutes from "./modules/transactions/voucherUpload/voucherUpload.route.js";
 import paymentReceivedRoutes from "./modules/transactions/paymentReceived/paymentReceived.route.js";
 import adjustVoucherRoutes from "./modules/transactions/adjustVoucher/adjustVoucher.route.js";
 import customerChequeRoutes from "./modules/transactions/customerCheque/customerCheque.route.js";
@@ -226,6 +229,10 @@ app.use("/api/loan-opening", loanOpeningRoutes);
 app.use("/api/bad-debt-opening", badDebtOpeningRoutes);
 app.use("/api/ebf-account", ebfAccountRoutes);
 app.use("/api/loan-account", loanAccountRoutes);
+app.use("/api/advance-account", advanceAccountRoutes);
+app.use("/api/EmployeeEBFAccount", ebfAccountRoutes);
+app.use("/api/EmployeeLoanAccount", loanAccountRoutes);
+app.use("/api/EmployeeAdvanceAccount", advanceAccountRoutes);
 app.use("/api/bad-debt-account", badDebtAccountRoutes);
 app.use("/api/ebf-profit-distribute", ebfProfitDistributeRoutes);
 app.use("/api/rc", rcRoutes);
@@ -243,6 +250,8 @@ app.use("/api/cash-payment", cashPaymentRoutes);
 app.use("/api/bank-receipt", bankReceiptRoutes);
 app.use("/api/cash-receipt", cashReceiptRoutes);
 app.use("/api/journal-voucher", journalVoucherRoutes);
+app.use("/api/voucher", voucherUploadRoutes);
+app.use("/api/Voucher", voucherUploadRoutes);
 app.use("/api/payment-received", paymentReceivedRoutes);
 app.use("/api/adjust-voucher", adjustVoucherRoutes);
 app.use("/api/customer-cheque", customerChequeRoutes);
@@ -260,6 +269,11 @@ app.use("/api/Attandance", attandanceRoutes);
 app.use("/api/distributor/attandance", attandanceRoutes);
 app.use("/api/Sms", smsRoutes);
 app.use("/api/reports", reportsRoutes);
+app.use(
+  "/api/GernalLager/ContraAccount",
+  generalLedgerContraRoutes,
+);
+app.use("/GernalLager/ContraAccount", generalLedgerContraRoutes);
 app.use("/api/Dashboard", dashboardRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 

@@ -23,14 +23,22 @@ const assertJvBalance = (rows) => {
   let TotalCredit = 0;
 
   for (const line of rows || []) {
-    TotalDebit += Number(line.Debit) || 0;
-    TotalCredit += Number(line.Credit) || 0;
+    const debit = Number(line.Debit) || 0;
+    const credit = Number(line.Credit) || 0;
+    if (debit < 0 || credit < 0) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.journalVoucherAmountNegative,
+      );
+    }
+    TotalDebit += debit;
+    TotalCredit += credit;
   }
 
   TotalDebit = money(TotalDebit);
   TotalCredit = money(TotalCredit);
 
-  if (TotalDebit <= 0 || TotalCredit <= 0 || TotalDebit !== TotalCredit) {
+  if (TotalDebit !== TotalCredit) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.journalVoucherBalanceInvalid,
