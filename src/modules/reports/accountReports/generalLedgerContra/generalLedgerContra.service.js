@@ -67,7 +67,7 @@ export const generalLedgerContraReportService = async (filters, user) => {
     if (!isReportAccountAllowed(accountId, user)) continue;
 
     const account = await contraRepo.findAccountById(accountId);
-    if (!account) continue;
+    if (!account || String(account.Stage) !== "4") continue;
 
     const firstOpening = await ledgerRepo.findOpeningForStart(startDate);
     const fyStart = firstOpening?.DateStart || startDate;
