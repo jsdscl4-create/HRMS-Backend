@@ -13,6 +13,7 @@ import {
 import { assertVoucherLinesHaveAccounts } from "../../../utils/assertAdminVoucherAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { loadClientLedger } from "../../../utils/knockoff.js";
+import { withComputedPriceList } from "../../../utils/priceListSchemeNet.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 
 const repository = new DistributorSaleInvoiceRepository();
@@ -506,6 +507,8 @@ export const distributorPriceListService = async (distributorId) => {
   // No assigned price list → still 200 so FE can fall back to product rates
   return {
     distributor: result.distributor,
-    priceList: result.priceList || null,
+    priceList: result.priceList
+      ? withComputedPriceList(result.priceList)
+      : null,
   };
 };

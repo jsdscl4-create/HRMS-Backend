@@ -3,6 +3,11 @@ import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { getNextCode } from "../../../../utils/nextCode.js";
 import { toObjectId } from "../../../../utils/objectId.js";
+import {
+  priceListLineNet,
+  withComputedPriceList,
+  withComputedSchemeNet,
+} from "../../../../utils/priceListSchemeNet.js";
 import { PriceListRepository } from "./priceList.repository.js";
 
 const priceListRepository = new PriceListRepository();
@@ -29,28 +34,14 @@ const lineT0 = (line) => line?.T0 ?? line?.TO ?? line?.To;
 const lineDiscount = (line) =>
   line?.["Discount%"] ?? line?.DisPer ?? line?.discountPercent;
 
-const lineNet = (line) => {
-  const schemeOn =
-    line?.IsSchemeRS !== false &&
-    line?.IsSchemeRS !== "false" &&
-    line?.IsSchemeRS !== 0;
-  const scheme = schemeOn ? amountOrZero(line?.Scheme) : 0;
-  const claimable = amountOrZero(
-    line?.ClaimableScheme ?? line?.ClaimableSpecialTO,
-  );
-  const unclaimable = amountOrZero(
-    line?.UnclaimableScheme ?? line?.UnClaimableSpecialTO,
-  );
-  const discount = amountOrZero(lineDiscount(line));
-  const net =
-    (amountOrZero(line?.TPSale) -
-      amountOrZero(lineT0(line)) -
-      claimable -
-      unclaimable -
-      scheme) *
-    (1 - discount / 100);
-  return Number.isFinite(net) ? Number(net.toFixed(2)) : 0;
-};
+const lineNet = (line, headerStart = "", headerEnd = "") =>
+  priceListLineNet({
+    ...line,
+    SchemeStartDate:
+      String(line?.SchemeStartDate ?? "").trim() || String(headerStart ?? "").trim(),
+    SchemeEndDate:
+      String(line?.SchemeEndDate ?? "").trim() || String(headerEnd ?? "").trim(),
+  });
 
 const writeStoredAmount = (line, keys, value) => {
   const present = keys.filter((key) =>
@@ -70,19 +61,20 @@ const withCreateDefaults = (data) => {
     String(data.PriceListDate ?? "").trim();
   return {
     ...data,
-    PriceListData: (data.PriceListData || []).map((line) => ({
-      ...line,
-      Scheme: line.Scheme ?? 0,
-      SchemeStartDate: String(line.SchemeStartDate ?? "").trim() || fallbackStart,
-      SchemeEndDate: String(line.SchemeEndDate ?? "").trim() || fallbackEnd,
-    })),
+    PriceListData: (data.PriceListData || []).map((line) =>
+      withComputedSchemeNet(
+        {
+          ...line,
+          Scheme: line.Scheme ?? 0,
+          SchemeStartDate:
+            String(line.SchemeStartDate ?? "").trim() || fallbackStart,
+          SchemeEndDate: String(line.SchemeEndDate ?? "").trim() || fallbackEnd,
+        },
+        { headerStart: fallbackStart, headerEnd: fallbackEnd },
+      ),
+    ),
   };
 };
-
-const samePriceFields = (existing, line) =>
-  amountOrZero(existing?.TPSale) === amountOrZero(line?.TPSale) &&
-  amountOrZero(lineT0(existing)) === amountOrZero(line?.T0) &&
-  amountOrZero(lineDiscount(existing)) === amountOrZero(line?.["Discount%"]);
 
 const preserveExistingScheme = (record, data) => {
   const unusedExisting = (record.PriceListData || []).map((line) => plainLine(line));
@@ -110,7 +102,7 @@ const preserveExistingScheme = (record, data) => {
         schemeBox: 0,
         onBox: 0,
       };
-      next.Net = lineNet(next);
+      next.Net = lineNet(next, record.SchemeDateFrom, record.SchemeDateTo);
       return next;
     }
 
@@ -130,9 +122,11 @@ const preserveExistingScheme = (record, data) => {
         line["Discount%"],
       );
     }
-    if (!samePriceFields(existing, line)) {
-      writeStoredAmount(next, ["Net", "NetSale"], lineNet(next));
-    }
+    writeStoredAmount(
+      next,
+      ["Net", "NetSale"],
+      lineNet(next, record.SchemeDateFrom, record.SchemeDateTo),
+    );
     return next;
   });
 
@@ -149,9 +143,11 @@ const preserveExistingScheme = (record, data) => {
 export const createPriceListService = async (data, userId) => {
   const lastNumber = await priceListRepository.findLastNumber();
   const { preserveScheme: _preserveScheme, ...fields } = withCreateDefaults(data);
-  return await priceListRepository.create(
-    { ...fields, PriceListNumber: getNextCode(lastNumber) },
-    userId,
+  return withComputedPriceList(
+    await priceListRepository.create(
+      { ...fields, PriceListNumber: getNextCode(lastNumber) },
+      userId,
+    ),
   );
 };
 
@@ -164,16 +160,20 @@ export const updatePriceListService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.priceListNotFound);
   }
   if (preserveScheme) {
-    return await priceListRepository.updateStoredById(
-      priceListId,
-      preserveExistingScheme(record, fields),
-      userId,
+    return withComputedPriceList(
+      await priceListRepository.updateStoredById(
+        priceListId,
+        preserveExistingScheme(record, fields),
+        userId,
+      ),
     );
   }
-  return await priceListRepository.updateById(
-    priceListId,
-    withCreateDefaults(fields),
-    userId,
+  return withComputedPriceList(
+    await priceListRepository.updateById(
+      priceListId,
+      withCreateDefaults(fields),
+      userId,
+    ),
   );
 };
 
@@ -186,5 +186,6 @@ export const priceListOptionsService = async () => {
 };
 
 export const priceListByIdsService = async (ids) => {
-  return await priceListRepository.findDetailedByIds(ids);
+  const records = await priceListRepository.findDetailedByIds(ids);
+  return (records || []).map((record) => withComputedPriceList(record));
 };

@@ -32,12 +32,10 @@ const normalizePriceListLine = (row = {}) => {
     TPSale: toNum(row.TPSale ?? row.TpSale ?? row.tpSale),
     T0: toNum(row.T0 ?? row.TO ?? row.To),
     TO: toNum(row.TO ?? row.T0 ?? row.To),
-    ClaimableScheme: toNum(
-      row.ClaimableScheme ?? row.ClaimableSpecialTO,
-    ),
-    UnclaimableScheme: toNum(
-      row.UnclaimableScheme ?? row.UnClaimableSpecialTO,
-    ),
+    ClaimableScheme:
+      row.ClaimableScheme ?? row.ClaimableSpecialTO ?? null,
+    UnclaimableScheme:
+      row.UnclaimableScheme ?? row.UnClaimableSpecialTO ?? null,
     Scheme: toNum(row.Scheme ?? row.SpecialTO),
     "Discount%": toNum(row["Discount%"] ?? row.DisPer),
     DisPer: toNum(row.DisPer ?? row["Discount%"]),
