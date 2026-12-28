@@ -10,6 +10,7 @@ const ACCOUNT_KEYS = [
   "pettyCashAccount",
   "advanceAccount",
   "advanceTax",
+  "advanceTaxForSale",
   "tts",
   "distributorDiscount",
   "withholdingTax",
@@ -66,6 +67,7 @@ export const ADMINISTRATIVE_ACCOUNT_FIELD_LABELS = {
   pettyCashAccount: "Petty Cash Account",
   advanceAccount: "Advance Account",
   advanceTax: "Advance Tax",
+  advanceTaxForSale: "Advance Tax For Sale",
   tts: "TTS",
   distributorDiscount: "Distributor Discount",
   withholdingTax: "Withholding Tax",
@@ -122,7 +124,8 @@ export class AdministrativeRepository {
 
   async updateById(_id, data) {
     const doc = await Administrative.findByIdAndUpdate(_id, data, {
-      returnDocument: 'after',
+      returnDocument: "after",
+      strict: false,
     }).lean();
     return normalizeAdministrativeAccounts(withAccountIdStrings(doc));
   }

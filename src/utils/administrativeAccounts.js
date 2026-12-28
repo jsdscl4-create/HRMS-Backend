@@ -9,6 +9,7 @@ const LEGACY_ADMIN_ACCOUNT_ALIASES = {
   vendors: ["Vendor"],
   gst: ["Gst"],
   advanceTax: ["AdvanceTax"],
+  advanceTaxForSale: ["AdvanceTaxForSale"],
   purchaseDiscount: ["PurchaseDiscount"],
   retailTradeOffers: ["RetailTradeOffer"],
   wholeSaleTradeOffers: ["WholeSaleTradeOffer"],

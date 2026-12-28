@@ -31,6 +31,7 @@ export const updateAdministrativeSchema = z
     pettyCashAccount: objectIdOrEmpty("Petty Cash Account"),
     advanceAccount: objectIdOrEmpty("Advance Account"),
     advanceTax: objectIdOrEmpty("Advance Tax"),
+    advanceTaxForSale: objectIdOrEmpty("Advance Tax For Sale"),
     tts: objectIdOrEmpty("TTS"),
     distributorDiscount: objectIdOrEmpty("Distributor Discount"),
     withholdingTax: objectIdOrEmpty("Withholding Tax"),

@@ -61,7 +61,12 @@ const ACCOUNT_FIELDS = [
   {
     key: "advanceTax",
     matchNames: ["advance tax u/s 236 g", "advance tax"],
-    legacy: ["AdvanceTax", "AdvanceTaxForSale"],
+    legacy: ["AdvanceTax"],
+  },
+  {
+    key: "advanceTaxForSale",
+    matchNames: ["advance tax for sale", "advance tax sale"],
+    legacy: ["AdvanceTaxForSale"],
   },
   {
     key: "salesRevenue",

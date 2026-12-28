@@ -20,6 +20,7 @@ const administrativeSchema = new mongoose.Schema(
     pettyCashAccount: accountRef,
     advanceAccount: accountRef,
     advanceTax: accountRef,
+    advanceTaxForSale: accountRef,
     tts: accountRef,
     distributorDiscount: accountRef,
     withholdingTax: accountRef,

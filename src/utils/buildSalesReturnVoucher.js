@@ -57,8 +57,8 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
   const gst = requireAdminAccount(admin, "gst", "GST");
   const advanceTaxAcc = requireAdminAccount(
     admin,
-    "advanceTax",
-    "Advance Tax",
+    "advanceTaxForSale",
+    "Advance Tax For Sale",
   );
   const distributorDiscount = requireAdminAccount(
     admin,

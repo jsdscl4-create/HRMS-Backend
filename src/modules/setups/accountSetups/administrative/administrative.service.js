@@ -10,6 +10,7 @@ const ACCOUNT_KEYS = [
   "pettyCashAccount",
   "advanceAccount",
   "advanceTax",
+  "advanceTaxForSale",
   "tts",
   "distributorDiscount",
   "withholdingTax",
@@ -85,8 +86,14 @@ export const updateAdministrativeService = async (body, userId) => {
     existing = await administrativeRepository.findOne();
   }
 
+  const payload = withEmptyAccountPayload(body);
+  if ("advanceTax" in payload) payload.AdvanceTax = payload.advanceTax;
+  if ("advanceTaxForSale" in payload) {
+    payload.AdvanceTaxForSale = payload.advanceTaxForSale;
+  }
+
   const data = await administrativeRepository.updateById(existing._id, {
-    ...withEmptyAccountPayload(body),
+    ...payload,
     updatedBy: userId,
   });
   return withEmptyAccountStrings(data);
