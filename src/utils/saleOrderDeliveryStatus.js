@@ -2,12 +2,26 @@ import { productIdFromRow } from "./objectId.js";
 
 export const SALE_ORDER_PARTIAL_DELIVERED = "Partial Delivered";
 
-/** Orders that can still appear on DC while any line remaining exists. */
+/**
+ * DC open-order list is quantity-based: Sale Order qty !== DC delivered qty.
+ * These statuses are closed and never belong on that list.
+ */
+export const CLOSED_SALE_ORDER_STATUSES = [
+  "Cancelled",
+  "cancelled",
+  "Reject",
+  "Off",
+  "off",
+  "Received By Distributor",
+];
+
+/** DC dropdown: Process and Partial Delivered, including live spellings. */
 export const OPEN_SALE_ORDER_STATUSES = [
   "Accepted",
+  "Accept",
   "Process",
   SALE_ORDER_PARTIAL_DELIVERED,
-  "Delivered",
+  "Partially Delivered",
 ];
 
 export const orderLineQty = (row) => {
@@ -16,6 +30,11 @@ export const orderLineQty = (row) => {
   const box = Number(row?.BOX);
   if (Number.isFinite(box) && box > 0) return box;
   return (Number(row?.carton) || 0) + (Number(row?.box) || 0);
+};
+
+export const orderLineCancelQty = (row) => {
+  const cancel = Number(row?.CancelBox);
+  return Number.isFinite(cancel) && cancel > 0 ? cancel : 0;
 };
 
 export const dcDeliveredQty = (row) => {
@@ -31,27 +50,54 @@ export const remainingForOrderLine = (orderCode, row, deliveredMap) => {
   return Math.max(0, ordered - delivered);
 };
 
+export const isClosedSaleOrderStatus = (status) =>
+  CLOSED_SALE_ORDER_STATUSES.includes(String(status || "").trim());
+
+export const isPartialSaleOrderStatus = (status) => {
+  const value = String(status || "").trim();
+  return (
+    value === SALE_ORDER_PARTIAL_DELIVERED || value === "Partially Delivered"
+  );
+};
+
+export const isDeliveredSaleOrderStatus = (status) => {
+  const value = String(status || "").trim();
+  return value === "Delivered" || value === "Deliverd";
+};
+
+export const saleOrderQtyMatchesDc = (order, deliveredMap) => {
+  const rows = order?.OrderData || [];
+  if (!rows.length) return false;
+  return rows.every((row) => {
+    const productId = productIdFromRow(row);
+    const ordered = orderLineQty(row);
+    const delivered = deliveredMap.get(`${order?.OrderCode}:${productId}`) || 0;
+    return delivered === ordered;
+  });
+};
+
+const saleOrderHasDcQty = (order, deliveredMap) =>
+  (order?.OrderData || []).some((row) => {
+    const productId = productIdFromRow(row);
+    return (deliveredMap.get(`${order?.OrderCode}:${productId}`) || 0) > 0;
+  });
+
+const openSaleOrderStatus = (status) => {
+  const value = String(status || "").trim();
+  if (value === "Process" || value === "Accept" || value === "Accepted") {
+    return value;
+  }
+  return "Process";
+};
+
 /**
- * Sale order stays open until every line is fully DC'd.
- * Partial qty → Partial Delivered; nothing delivered → Accepted.
+ * After DC is Delivered:
+ * Sale Order qty === DC qty → Delivered
+ * otherwise Partial Delivered.
+ * No DC qty yet → Process / Accepted stays as it is.
  */
 export const resolveSaleOrderDeliveryStatus = (order, deliveredMap) => {
-  let anyRemaining = false;
-  let anyDelivered = false;
-
-  for (const row of order?.OrderData || []) {
-    const remaining = remainingForOrderLine(
-      order?.OrderCode,
-      row,
-      deliveredMap,
-    );
-    const productId = productIdFromRow(row);
-    const delivered = deliveredMap.get(`${order?.OrderCode}:${productId}`) || 0;
-    if (remaining > 0) anyRemaining = true;
-    if (delivered > 0) anyDelivered = true;
-  }
-
-  if (anyDelivered && !anyRemaining) return "Delivered";
-  if (anyDelivered && anyRemaining) return SALE_ORDER_PARTIAL_DELIVERED;
-  return "Accepted";
+  if (saleOrderQtyMatchesDc(order, deliveredMap)) return "Delivered";
+  if (saleOrderHasDcQty(order, deliveredMap)) return SALE_ORDER_PARTIAL_DELIVERED;
+  return openSaleOrderStatus(order?.PostStatus);
 };

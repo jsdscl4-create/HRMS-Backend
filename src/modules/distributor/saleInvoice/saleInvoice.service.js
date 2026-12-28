@@ -365,6 +365,17 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
   }
 };
 
+const withSaleOrderNumbers = async (rows = []) => {
+  const list = Array.isArray(rows) ? rows : [];
+  const byDc = await repository.findSaleOrderNumbersByDcCodes(
+    list.map((row) => row?.DcNumber),
+  );
+  return list.map((row) => ({
+    ...row,
+    SaleOrderNumbers: byDc.get(String(row?.DcNumber || "")) || [],
+  }));
+};
+
 export const distributorSaleInvoiceListService = async (query = {}) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
@@ -378,14 +389,18 @@ export const distributorSaleInvoiceListService = async (query = {}) => {
 
   // No page/limit → full list (payment receipt picker, etc.)
   if (!hasPaging) {
-    return await repository.findAll();
+    return await withSaleOrderNumbers(await repository.findAll());
   }
 
-  return await repository.findPage({
+  const page = await repository.findPage({
     page: pageRaw,
     limit: limitRaw,
     search: query.search,
   });
+  return {
+    ...page,
+    data: await withSaleOrderNumbers(page?.data),
+  };
 };
 
 export const distributorSaleInvoiceByDistributorsService = async (body = {}) => {

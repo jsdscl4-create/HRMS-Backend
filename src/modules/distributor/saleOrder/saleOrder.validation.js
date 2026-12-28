@@ -50,10 +50,21 @@ export const createSaleOrderSchema = z
       .trim()
       .min(1, "OrderDate is required!"),
     PostStatus: z
-      .enum(["Accepted", "Process", "Partial Delivered", "Cancelled", "Delivered"], {
-        message:
-          "PostStatus must be Accepted, Process, Partial Delivered, Cancelled or Delivered!",
-      })
+      .enum(
+        [
+          "Accepted",
+          "Process",
+          "Partial Delivered",
+          "Partially Delivered",
+          "Cancelled",
+          "Delivered",
+          "Off",
+        ],
+        {
+          message:
+            "PostStatus must be Accepted, Process, Partial Delivered, Cancelled, Delivered or Off!",
+        },
+      )
       .optional(),
     TotalAmount: z.coerce.number().optional(),
     Remarks: optStr,
@@ -67,10 +78,18 @@ export const updateSaleOrderStatusSchema = z
   .object({
     saleOrderId: objectId("saleOrderId"),
     PostStatus: z.enum(
-      ["Accepted", "Process", "Partial Delivered", "Cancelled", "Delivered"],
+      [
+        "Accepted",
+        "Process",
+        "Partial Delivered",
+        "Partially Delivered",
+        "Cancelled",
+        "Delivered",
+        "Off",
+      ],
       {
         message:
-          "PostStatus must be Accepted, Process, Partial Delivered, Cancelled or Delivered!",
+          "PostStatus must be Accepted, Process, Partial Delivered, Cancelled, Delivered or Off!",
       },
     ),
   })

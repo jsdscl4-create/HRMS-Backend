@@ -807,8 +807,8 @@ export const labels = {
   saleOrderAlreadyExists: "Sale order already exists",
   saleOrderNotFound: "Sale order not found",
   saleOrderStatusUpdatedSuccessfully: "Sale order status updated successfully",
-  saleOrderStatusLocked: "Only Accepted sale orders can change status",
-  saleOrderStatusInvalid: "Status must be Process or Cancelled",
+  saleOrderStatusLocked: "This sale order status cannot be changed",
+  saleOrderStatusInvalid: "Status change is not allowed",
   saleOrderCreditCheckedSuccessfully: "Sale order credit checked successfully",
   saleOrderSndProductRequired: "Sale order products must be SND products",
   saleOrderDeletedSuccessfully: "Sale order deleted successfully",
@@ -822,6 +822,12 @@ export const labels = {
   deliveryChallanFetchedSuccessfully: "Delivery challan fetched successfully",
   deliveryChallanOpenOrdersFetchedSuccessfully:
     "Open sale orders fetched successfully",
+  deliveryChallanStockFetchedSuccessfully:
+    "Delivery challan stock fetched successfully",
+  deliveryChallanStoreRequired: "Store is required",
+  deliveryChallanLocationRequired: "Location is required",
+  deliveryChallanQtyRequired:
+    "Each delivery line needs total boxes greater than zero",
   deliveryChallanBiltyUpdatedSuccessfully:
     "Delivery challan bilty updated successfully",
   deliveryChallanAlreadyExists: "Delivery challan already exists",
@@ -845,6 +851,7 @@ export const labels = {
     "Only Pending delivery challans can be deleted",
   deliveryChallanStockNotAvailable:
     "Stock not available for delivery challan",
+  deliveryChallanDateInvalid: "Delivery challan date is invalid",
   deliveryChallanProductNotFound: "One or more products not found",
   deliveryChallanProductPackingInvalid:
     "Product packing (BoxinCarton) is invalid",

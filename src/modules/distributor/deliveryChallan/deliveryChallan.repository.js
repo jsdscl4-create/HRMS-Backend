@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import {
+  idMatchList,
   idOf,
   objectIdIn,
   refIdMatch,
@@ -9,11 +10,12 @@ import {
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
+import { Store } from "../../setups/userSetups/store/store.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import {
-  OPEN_SALE_ORDER_STATUSES,
+  CLOSED_SALE_ORDER_STATUSES,
   dcDeliveredQty,
   remainingForOrderLine as remainingQtyForOrderLine,
 } from "../../../utils/saleOrderDeliveryStatus.js";
@@ -39,6 +41,10 @@ export class DeliveryChallanRepository {
     return await Distributor.findById(_id).select("_id").lean();
   }
 
+  async findStoreById(_id) {
+    return await Store.findById(_id).select("StockWithoutTax StoreName").lean();
+  }
+
   async findProductsByIds(ids = []) {
     if (!ids.length) return [];
     return await Sku.find({
@@ -50,6 +56,25 @@ export class DeliveryChallanRepository {
 
   async findStock(filter, session) {
     return findStockByProductOrName(StockModal, filter, session);
+  }
+
+  async findStocksByStoreLocation(Store, Location) {
+    const stores = idMatchList([Store]);
+    const locations = idMatchList([Location]);
+    if (!stores.length || !locations.length) return [];
+    return StockModal.collection
+      .find({
+        Store: { $in: stores },
+        Location: { $in: locations },
+      })
+      .project({
+        Product: 1,
+        ProductName: 1,
+        Store: 1,
+        Location: 1,
+        TotalQuantity: 1,
+      })
+      .toArray();
   }
 
   async createStock(data, session) {
@@ -175,7 +200,7 @@ export class DeliveryChallanRepository {
   async findOpenSaleOrdersByDistributor(distributorId) {
     return await DistributorSaleOrder.find({
       Distrbutor: refIdMatch(distributorId) ?? distributorId,
-      PostStatus: mongoose.trusted({ $in: OPEN_SALE_ORDER_STATUSES }),
+      PostStatus: mongoose.trusted({ $nin: CLOSED_SALE_ORDER_STATUSES }),
     })
       .populate(
         "OrderData.product",
@@ -242,12 +267,7 @@ export class DeliveryChallanRepository {
   buildDeliveredMap(dcDocs = []) {
     const map = new Map();
     for (const dc of dcDocs) {
-      // sirf Delivered / Invoiced count — Pending abhi deliver nahi
-      if (
-        dc?.PostStatus === "Cancelled" ||
-        dc?.PostStatus === "Pending" ||
-        !dc?.PostStatus
-      ) {
+      if (dc?.PostStatus === "Cancelled" || !dc?.PostStatus) {
         continue;
       }
       for (const row of dc.DCData || []) {

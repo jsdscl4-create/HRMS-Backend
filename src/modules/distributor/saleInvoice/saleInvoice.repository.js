@@ -99,6 +99,33 @@ export class DistributorSaleInvoiceRepository {
     return await OrderDc.findOne({ DCCode: dcCode }).session(session ?? null);
   }
 
+  /** Sale order numbers stored on each DC line, keyed by DC code. */
+  async findSaleOrderNumbersByDcCodes(dcCodes = []) {
+    const codes = [
+      ...new Set(
+        (Array.isArray(dcCodes) ? dcCodes : [])
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    const byDc = new Map();
+    if (!codes.length) return byDc;
+    const rows = await OrderDc.find({ DCCode: mongoose.trusted({ $in: codes }) })
+      .select("DCCode DCData.Order")
+      .lean();
+    for (const dc of rows) {
+      const orders = [
+        ...new Set(
+          (dc.DCData || [])
+            .map((row) => String(row?.Order || "").trim())
+            .filter(Boolean),
+        ),
+      ];
+      byDc.set(String(dc.DCCode), orders);
+    }
+    return byDc;
+  }
+
   async updateDcStatusByCode(dcCode, PostStatus, session) {
     return await OrderDc.findOneAndUpdate(
       { DCCode: dcCode },

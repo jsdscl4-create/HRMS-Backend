@@ -10,6 +10,7 @@ import {
   deliveryChallanDetailService,
   deliveryChallanListService,
   openOrdersForDeliveryService,
+  stockForDeliveryService,
   updateDeliveryChallanBiltyService,
   sendDeliveryChallanToSndService,
 } from "./deliveryChallan.service.js";
@@ -50,6 +51,18 @@ export const deliveryChallanDetailController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.deliveryChallanFetchedSuccessfully,
+    data,
+  });
+});
+
+export const stockForDeliveryController = catchAsync(async (req, res) => {
+  const data = await stockForDeliveryService(
+    req.query?.Store,
+    req.query?.Location,
+  );
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanStockFetchedSuccessfully,
     data,
   });
 });

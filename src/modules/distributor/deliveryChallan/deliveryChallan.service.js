@@ -14,7 +14,22 @@ import {
   productIdFromRow as productIdOf,
 } from "../../../utils/objectId.js";
 import { sndPost } from "../../../utils/sndClient.js";
-import { resolveSaleOrderDeliveryStatus } from "../../../utils/saleOrderDeliveryStatus.js";
+import { balanceKeyFilter } from "../../../utils/stockEngine.js";
+import {
+  isPclStore,
+  monthRangeFromDate,
+  monthStockShortfalls,
+} from "../../../utils/monthStock.js";
+import { stockFlowReportService } from "../../reports/stockReports/stockFlow/stockFlow.service.js";
+import { distributorStockFlowReportService } from "../../reports/stockReports/distributorStockFlow/distributorStockFlow.service.js";
+import StockModal from "../../../model/stock.model.js";
+import {
+  isClosedSaleOrderStatus,
+  isDeliveredSaleOrderStatus,
+  isPartialSaleOrderStatus,
+  resolveSaleOrderDeliveryStatus,
+  saleOrderQtyMatchesDc,
+} from "../../../utils/saleOrderDeliveryStatus.js";
 import { DeliveryChallanRepository } from "./deliveryChallan.repository.js";
 
 const deliveryChallanRepository = new DeliveryChallanRepository();
@@ -54,7 +69,7 @@ const minusStockLine = async ({ row, product, Store, Location }, session) => {
   if (calc.totalBoxes <= 0) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
-      `Invalid quantity for product ${product.ProductName}`,
+      `${labels.deliveryChallanQtyRequired}: ${product.ProductName}`,
     );
   }
 
@@ -132,6 +147,108 @@ const addStockLine = async ({ row, product, Store, Location }, session) => {
   );
 };
 
+const qtyNumber = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Same product on more than one DC row — required boxes are summed. */
+const groupDcBoxes = (rows, productMap) => {
+  const grouped = [];
+  const indexByProduct = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const productId = productIdOf(row);
+    const product = productMap.get(String(productId));
+    const required = qtyNumber(calcTotalBoxes(stockRowOf(row), product).totalBoxes);
+    if (indexByProduct.has(productId)) {
+      grouped[indexByProduct.get(productId)].required += required;
+      continue;
+    }
+    indexByProduct.set(productId, grouped.length);
+    grouped.push({
+      productId,
+      productName: product?.ProductName || productId,
+      required,
+    });
+  }
+  return grouped;
+};
+
+const readTotalProductQty = async (productId, Store, Location, session) => {
+  const filter = balanceKeyFilter({
+    ProductName: productId,
+    Store,
+    Location,
+  });
+  if (!filter) return 0;
+  const existing = await StockModal.collection.findOne(
+    filter,
+    session ? { session } : {},
+  );
+  return qtyNumber(existing?.TotalQuantity);
+};
+
+/**
+ * Sales Invoice jaisa: DC date se month/year, us month ka remaining,
+ * product id se compare. Month remaining aur TotalProduct dono cover karein
+ * tabhi stock cut hota hai.
+ */
+const assertMonthStockForDc = async ({
+  rows,
+  productMap,
+  Store,
+  Location,
+  DCDate,
+  session,
+}) => {
+  const grouped = groupDcBoxes(rows, productMap);
+  if (!grouped.length) return;
+
+  const storeId = idOf(Store);
+  const locationId = idOf(Location);
+  const { startDate, endDate } = monthRangeFromDate(DCDate);
+  const store = await deliveryChallanRepository.findStoreById(storeId);
+  if (!store) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.storeNotFound);
+  }
+
+  const reportFilters = {
+    startDate,
+    endDate,
+    storeIds: [storeId],
+    locationId,
+    damage: "Fresh",
+  };
+  const report = isPclStore(store)
+    ? await distributorStockFlowReportService(reportFilters)
+    : await stockFlowReportService(reportFilters);
+
+  const remainingByProduct = new Map();
+  for (const row of report?.rows || []) {
+    if (String(row?.storeId || "") !== String(storeId)) continue;
+    remainingByProduct.set(String(row.productId), qtyNumber(row.remainingBoxes));
+  }
+
+  const totalQtyByProduct = new Map();
+  for (const item of grouped) {
+    totalQtyByProduct.set(
+      item.productId,
+      await readTotalProductQty(item.productId, storeId, locationId, session),
+    );
+  }
+
+  const details = monthStockShortfalls({
+    grouped,
+    remainingByProduct,
+    totalQtyByProduct,
+  });
+  if (details.length) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.insufficientMonthStock, {
+      details,
+    });
+  }
+};
+
 const minusDcStock = async (rows, Store, Location, productMap, session) => {
   for (const row of rows) {
     const product = productMap.get(productIdOf(row));
@@ -146,7 +263,7 @@ const restoreDcStock = async (rows, Store, Location, productMap, session) => {
   }
 };
 
-/** After DC bilty/cancel: SO stays Partial Delivered until every line is fully DC'd. */
+/** After DC Delivered: SO Delivered only when SO qty equals DC qty. */
 const resolveSaleOrderStatusFromRemaining = (order, deliveredMap) =>
   resolveSaleOrderDeliveryStatus(order, deliveredMap);
 
@@ -164,8 +281,19 @@ const syncSaleOrderStatusFromDc = async (orderCodes, session, excludeId) => {
   const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
 
   for (const order of orders) {
-    if (order.PostStatus === "Cancelled") continue;
+    if (isClosedSaleOrderStatus(order.PostStatus)) continue;
     const nextStatus = resolveSaleOrderStatusFromRemaining(order, deliveredMap);
+    const current = String(order.PostStatus || "").trim();
+    if (nextStatus === "Delivered" && isDeliveredSaleOrderStatus(current)) {
+      continue;
+    }
+    if (
+      nextStatus === "Partial Delivered" &&
+      isPartialSaleOrderStatus(current)
+    ) {
+      continue;
+    }
+    if (current === nextStatus) continue;
     await deliveryChallanRepository.updateSaleOrderStatusByCode(
       order.OrderCode,
       nextStatus,
@@ -223,6 +351,14 @@ export const createDeliveryChallanService = async (data, userId) => {
       }
 
       const productMap = await loadProductMap(data.DCData);
+      await assertMonthStockForDc({
+        rows: data.DCData,
+        productMap,
+        Store: data.Store,
+        Location: data.Location,
+        DCDate: data.DCDate,
+        session,
+      });
       await minusDcStock(
         data.DCData,
         data.Store,
@@ -234,7 +370,6 @@ export const createDeliveryChallanService = async (data, userId) => {
       const lastCode = await deliveryChallanRepository.findLastDcCode(session);
       const DCCode = getNextCode(lastCode);
 
-      // Create → Pending; sale order Delivered only after bilty
       const created = await deliveryChallanRepository.create(
         {
           DCCode,
@@ -316,6 +451,35 @@ export const deliveryChallanDetailService = async (deliveryChallanId) => {
   return doc;
 };
 
+export const stockForDeliveryService = async (storeId, locationId) => {
+  const Store = String(storeId || "").trim();
+  const Location = String(locationId || "").trim();
+  if (!Store) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanStoreRequired,
+    );
+  }
+  if (!Location) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanLocationRequired,
+    );
+  }
+
+  const rows = await deliveryChallanRepository.findStocksByStoreLocation(
+    Store,
+    Location,
+  );
+  return rows.map((row) => ({
+    Product: row.Product,
+    ProductName: row.ProductName,
+    Store: row.Store,
+    Location: row.Location,
+    TotalQuantity: Number(row.TotalQuantity) || 0,
+  }));
+};
+
 export const openOrdersForDeliveryService = async (distributorId) => {
   const dist =
     await deliveryChallanRepository.findDistributorById(distributorId);
@@ -332,8 +496,10 @@ export const openOrdersForDeliveryService = async (distributorId) => {
     await deliveryChallanRepository.findDcLinesByOrderCodes(orderCodes);
   const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
 
+  // Sale Order qty === DC qty → hide. Mismatch stays on DC.
   return orders
     .map((order) => {
+      if (saleOrderQtyMatchesDc(order, deliveredMap)) return null;
       const lines = (order.OrderData || [])
         .map((row, index) => {
           const remaining = deliveryChallanRepository.remainingForOrderLine(
@@ -341,7 +507,11 @@ export const openOrdersForDeliveryService = async (distributorId) => {
             row,
             deliveredMap,
           );
-          if (remaining <= 0) return null;
+          const ordered = Number(row.totalBox) || Number(row.BOX) || 0;
+          const productId = String(row.product?._id || row.product || "");
+          const delivered =
+            deliveredMap.get(`${order.OrderCode}:${productId}`) || 0;
+          if (delivered === ordered && remaining <= 0) return null;
           return {
             id: row.id ?? index + 1,
             product: row.product,

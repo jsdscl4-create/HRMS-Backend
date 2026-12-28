@@ -8,6 +8,7 @@ import {
   distributorAgingAmount,
 } from "../../../utils/distributorCredit.js";
 import { getNextCode } from "../../../utils/nextCode.js";
+import { canUpdateSaleOrderStatus } from "../../../utils/saleOrderStatusChange.js";
 import { SaleOrderRepository } from "./saleOrder.repository.js";
 
 const saleOrderRepository = new SaleOrderRepository();
@@ -138,10 +139,8 @@ export const updateSaleOrderStatusService = async (data) => {
   const current = String(existing.PostStatus || "").trim();
   const next = String(data.PostStatus || "").trim();
 
-  // Accepted → Process | Cancelled; Process → Cancelled (Order Management)
-  const allowed =
-    (current === "Accepted" && (next === "Process" || next === "Cancelled")) ||
-    (current === "Process" && next === "Cancelled");
+  // Accepted → Process | Cancelled. Process / Partial Delivered → Off.
+  const allowed = canUpdateSaleOrderStatus(current, next);
 
   if (!allowed) {
     throw new AppError(

@@ -9,6 +9,7 @@ import {
   deliveryChallanDetailController,
   deliveryChallanListController,
   openOrdersForDeliveryController,
+  stockForDeliveryController,
   updateDeliveryChallanBiltyController,
   sendDeliveryChallanToSndController,
 } from "./deliveryChallan.controller.js";
@@ -59,6 +60,12 @@ deliveryChallanRoutes.get(
   "/open-orders/:distributorId",
   authMiddleware,
   openOrdersForDeliveryController,
+);
+
+deliveryChallanRoutes.get(
+  "/stock",
+  authMiddleware,
+  stockForDeliveryController,
 );
 
 deliveryChallanRoutes.get(
