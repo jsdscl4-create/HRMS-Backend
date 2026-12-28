@@ -25,15 +25,12 @@ const sameId = (a, b) => {
 };
 
 /**
- * Before-row store gate (old popup isAllowed).
- * Opening / adjustment before rows match on Store (ObjectId-safe via sameId).
+ * Before-row store gate — same as InventoryValutionReportPopup isAllowed.
+ * Opening and adjustment-before rows are not store-filtered here; the dump
+ * already applied the Store query. Transfers use StoreFrom / StoreTo.
  */
 const isBeforeAllowed = (item, selectedStoreId) => {
   if (!selectedStoreId) return true;
-
-  if (has(item, "opneingQty")) {
-    return sameId(item.Store, selectedStoreId);
-  }
 
   if (
     has(item, "totalSaleBoxBefore") ||
@@ -42,9 +39,7 @@ const isBeforeAllowed = (item, selectedStoreId) => {
     has(item, "totalBoxesToReplacementBefore") ||
     has(item, "totalPurchaseReturnBoxBefore") ||
     has(item, "totalRCBoxBefore") ||
-    has(item, "totalDCBoxBefore") ||
-    has(item, "totalAdjustmentLessBoxBefore") ||
-    has(item, "totalAdjustmentAddBoxBefore")
+    has(item, "totalDCBoxBefore")
   ) {
     return sameId(item.Store, selectedStoreId);
   }

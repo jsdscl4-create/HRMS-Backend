@@ -51,6 +51,24 @@ const matchesLocationFilter = (item, Location) => {
   );
 };
 
+/**
+ * Opening lines are mongoose subdocuments. Spreading them in collapseRows
+ * drops opneingQty / product / Store, so valuation misses opening stock.
+ * Live GetDataByDate stores InvoetoryData as plain objects.
+ */
+const plainOpeningRows = (rows) =>
+  (Array.isArray(rows) ? rows : []).map((row) => {
+    const src =
+      row && typeof row.toObject === "function"
+        ? row.toObject({ depopulate: true })
+        : row || {};
+    const plain = { ...src };
+    if (plain.product != null) plain.product = String(plain.product);
+    if (plain.Store != null) plain.Store = String(plain.Store);
+    if (plain.Location != null) plain.Location = String(plain.Location);
+    return plain;
+  });
+
 const collapseRows = (rows) => {
     const map = new Map();
     for (const row of rows) {
@@ -1035,7 +1053,7 @@ export const getSalesInvoiceByDate = async (req, res) => {
             },
         ], { allowDiskUse: true });
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
+        const YearOpening = plainOpeningRows(firstOpneing[0]?.InvoetoryData);
 
 
         if (status == "Post") {
@@ -2050,7 +2068,7 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
             },
         ], { allowDiskUse: true });
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
+        const YearOpening = plainOpeningRows(firstOpneing[0]?.InvoetoryData);
 
 
         if (status == "Post") {
@@ -3164,7 +3182,7 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
         ], { allowDiskUse: true });
 
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
+        const YearOpening = plainOpeningRows(firstOpneing[0]?.InvoetoryData);
 
 
            if (status == "Post") {

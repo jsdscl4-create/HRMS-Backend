@@ -900,6 +900,8 @@ export const labels = {
   inventoryValuationSummaryFetchedSuccessfully:
     "Inventory valuation summary fetched successfully",
   inventoryValuationAsOfRequired: "asOfDate is required",
+  inventoryValuationNoOpeningYear:
+    "No opening inventory year covers {date}",
   inventoryValuationDumpFailed:
     "Could not load stock movements for inventory valuation",
   inventoryValuationRatesUpdated: "Product rates updated",
