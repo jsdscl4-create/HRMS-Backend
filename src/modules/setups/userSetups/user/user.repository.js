@@ -93,7 +93,10 @@ export class UserRepository {
     const { userId, permissions, updatedBy } = data;
     return await Role.findOneAndUpdate(
       { userId },
-      { $set: { permissions, updatedBy }, $setOnInsert: { createdBy: updatedBy } },
+      {
+        $set: { userId, permissions, updatedBy },
+        $setOnInsert: { createdBy: updatedBy },
+      },
       { returnDocument: 'after', upsert: true, session },
     );
   }

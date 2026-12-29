@@ -74,8 +74,8 @@ const packSectionRows = (rows) => {
  * Build ready General Ledger sections (opening + period lines + running balance).
  * One backend call for all Stage-4 accounts in From/To range.
  *
- * Report permission gates the API. Account rows stay inside the user's
- * assigned ChartOfAccounts when that assignment is non-empty.
+ * Report permission gates the API. isBoss sees every account. Other users
+ * see only assigned ChartOfAccounts; empty assignment returns no accounts.
  */
 export const generalLedgerReportService = async (body, user) => {
   const {

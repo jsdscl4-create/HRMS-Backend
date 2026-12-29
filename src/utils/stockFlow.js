@@ -520,6 +520,17 @@ export const buildStockFlowRows = (mainMap, openMap, productMap) => {
   return rows;
 };
 
+/** DC statuses that reduce Distributor / PCL stock-flow remaining. Stock is cut on Pending create. */
+export const DC_STOCK_FLOW_STATUSES = [
+  "Pending",
+  "Invoiced",
+  "Deliverd",
+  "Delivered",
+];
+
+export const dcCountsInStockFlow = (status) =>
+  DC_STOCK_FLOW_STATUSES.includes(String(status || "").trim());
+
 export const sumStockFlowTotals = (rows) =>
   rows.reduce((acc, row) => {
     for (const key of Object.keys(row)) {

@@ -49,9 +49,8 @@ export class ChartOfAccountRepository {
   }
 
   /**
-   * Restricted users (non-empty ChartOfAccounts) must get new accounts
-   * on their assignment or the setup list hides them after create.
-   * Empty ChartOfAccounts = see all — do not start restricting.
+   * Users who already have ChartOfAccounts assigned must get new accounts
+   * on their assignment. Empty assignment stays empty.
    */
   async assignToUserChartOfAccounts(userId, accountId) {
     const uid = toObjectId(userId);

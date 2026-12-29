@@ -205,7 +205,7 @@ export const chartOfAccountListService = async () => {
 
 /**
  * Report COA dropdowns: assigned ChartOfAccounts only.
- * Empty assignment / Super Admin still sees the full non-deleted chart.
+ * isBoss sees the full non-deleted chart. Empty assignment sees none.
  * Active/inactive stays on the caller (`isSelectableAccount` / report queries).
  */
 export const chartOfAccountListForReportsService = async (user) => {

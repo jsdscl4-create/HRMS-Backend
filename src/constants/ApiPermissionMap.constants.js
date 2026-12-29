@@ -5,7 +5,7 @@
  * Default: gate write methods only so GET option lists stay usable on forms.
  * Reports and user admin list also gate GET.
  * Unmapped paths / GET option endpoints stay open for authenticated users.
- * COA list/stage4 stay open for forms. Report COA lists use assigned ChartOfAccounts.
+ * COA list/stage4 stay open for forms. Report COA lists use assigned ChartOfAccounts; empty assignment shows none; isBoss sees all.
  */
 
 const WRITE = ["POST", "PATCH", "PUT", "DELETE"];

@@ -174,6 +174,7 @@ export const loadUserAccess = async (userId) => {
         { userId: user._id },
         {
           $set: {
+            userId: user._id,
             permissions,
             updatedBy: user._id,
           },
@@ -228,18 +229,19 @@ export const userHasPermission = (userOrAccess, ...keys) => {
 
 /**
  * Report ChartOfAccounts scope.
- * Super Admin / empty assignment = no filter (`null`).
- * Non-empty assignment = only those account ids.
+ * isBoss = no filter (`null`, all accounts).
+ * Assigned ids = only those accounts.
+ * Empty assignment = no accounts (`[]`).
  */
 export const reportAssignedAccountIds = (userOrAccess) => {
-  if (!userOrAccess || isSuperAdminUser(userOrAccess)) return null;
-  const ids = idsOf(userOrAccess.ChartOfAccounts);
-  return ids.length ? ids : null;
+  if (!userOrAccess) return [];
+  if (userOrAccess.isBoss === true) return null;
+  return idsOf(userOrAccess.ChartOfAccounts);
 };
 
 export const isReportAccountAllowed = (accountId, userOrAccess) => {
   const allowed = reportAssignedAccountIds(userOrAccess);
-  if (!allowed) return true;
+  if (allowed == null) return true;
   return allowed.includes(String(accountId ?? "").trim());
 };
 
@@ -257,7 +259,7 @@ export const filterReportChartAccounts = (
 ) => {
   const list = Array.isArray(accounts) ? accounts : [];
   const allowed = reportAssignedAccountIds(userOrAccess);
-  if (!allowed) return list;
+  if (allowed == null) return list;
   const set = new Set(allowed);
   const parentIds = new Set();
   if (keepParents) {

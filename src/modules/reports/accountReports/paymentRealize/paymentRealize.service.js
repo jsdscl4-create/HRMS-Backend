@@ -125,7 +125,7 @@ export const buildPaymentRealizeRows = async (filters = {}) => {
       storeIds: filters.storeIds,
     })
   ).filter((line) => {
-    if (!assignedIds) return true;
+    if (assignedIds == null) return true;
     const accountId = String(
       line?.Account ?? line?.accountId ?? line?.account ?? "",
     ).trim();

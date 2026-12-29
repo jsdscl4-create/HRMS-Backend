@@ -14,6 +14,7 @@ import { InventoryTransferIn } from "../../../transactions/transferIn/transferIn
 import { InventoryTransferOut } from "../../../transactions/transferOut/transferOut.model.js";
 import { rcReportPostedValues } from "../../../../constants/RcReport.constants.js";
 import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
+import { DC_STOCK_FLOW_STATUSES } from "../../../../utils/stockFlow.js";
 import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG_OPTS = { allowDiskUse: true };
@@ -834,9 +835,9 @@ export const StockFlowRepository = {
     // Unpost stores boolean false. Legacy rows use string "false".
     // $ne: "false" still matches boolean false, so only posted values count.
     const rcPostedMatch = { PostStatus: { $in: rcReportPostedValues } };
-    // New controller: Invoiced + Deliverd (legacy typo). Keep Delivered too.
+    // Pending DC already cuts stock. Deliverd is the legacy spelling.
     const dcDeliveredMatch = {
-      PostStatus: { $in: ["Invoiced", "Deliverd", "Delivered"] },
+      PostStatus: { $in: DC_STOCK_FLOW_STATUSES },
     };
     const returnPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },
