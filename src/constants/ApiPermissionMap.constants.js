@@ -84,6 +84,8 @@ export const apiPermissionMap = [
     "Bounce Cheque",
   ]),
   entry("/api/fixed-asset/create", ["FIXED ASSET ADD"], ["POST"]),
+  entry("/api/fixed-asset/postDepreciation", ["FIXED ASSET ADD"], ["POST"]),
+  entry("/api/FixedAsset/postDepreciation", ["FIXED ASSET ADD"], ["POST"]),
   entry("/api/fixed-asset", [
     "FIXED ASSET LIST",
     "FIXED ASSET ADD",
@@ -715,6 +717,21 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/order-booker-target/create",
+    ["Add Order Booker Target"],
+    ["POST"],
+  ),
+  entry(
+    "/api/order-booker-target/updateTarget",
+    ["Edit Order Booker Target"],
+    ["PUT", "PATCH"],
+  ),
+  entry(
+    "/api/order-booker-target/deleteTarget",
+    ["Delete Order Booker Target"],
+    ["DELETE"],
+  ),
+  entry(
     "/api/order-booker-target",
     [
       "List Order Booker Target",
@@ -724,6 +741,17 @@ export const apiPermissionMap = [
       "View Order Booker Target",
     ],
     null,
+  ),
+  entry("/api/Target/create", ["Add Order Booker Target"], ["POST"]),
+  entry(
+    "/api/Target/updateTarget",
+    ["Edit Order Booker Target"],
+    ["PUT", "PATCH"],
+  ),
+  entry(
+    "/api/Target/deleteTarget",
+    ["Delete Order Booker Target"],
+    ["DELETE"],
   ),
   entry(
     "/api/Target",
