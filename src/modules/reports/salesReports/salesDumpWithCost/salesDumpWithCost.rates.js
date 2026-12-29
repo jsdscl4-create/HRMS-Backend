@@ -1,7 +1,12 @@
 import { salesDumpWithCostRatesTtlMs } from "../../../../constants/SalesDumpWithCost.constants.js";
 import { asNum } from "../../../../utils/number.js";
 import { oidList } from "../../../../utils/reportLookups.js";
+import {
+  buildProductMaps,
+  openingLineGrossValue,
+} from "../../../administrative/costing/costing.helpers.js";
 import { OpeningInventory } from "../../../setups/openings/openingInventory/openingInventory.model.js";
+import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
 import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
 import { num } from "../salesDump/salesDump.repository.js";
 
@@ -64,12 +69,13 @@ const buildTable = async (endDate, storeIds) => {
   const byKey = new Map();
   const byProduct = new Map();
 
-  // Opening stock: the stored rate is per box, so value = qty * rate.
+  // Same as Costing Option A: openingValue = boxes × TPPurchase (fallback OpeningRate / legacy).
+  const { tpMap } = await buildProductMaps(Sku);
   for (const line of financialYear.InvoetoryData || []) {
     const store = text(line.Store);
     if (wanted.size && !wanted.has(store)) continue;
     const qty = asNum(line.opneingQty);
-    const value = qty * asNum(line.opneingQtyValueExclGst);
+    const value = openingLineGrossValue(line, tpMap);
     addTo(byKey, keyOf(line.product, store), qty, value);
     addTo(byProduct, text(line.product), qty, value);
   }
@@ -94,6 +100,7 @@ const buildTable = async (endDate, storeIds) => {
     },
     byKey,
     byProduct,
+    tpMap,
   };
 };
 
@@ -126,7 +133,9 @@ export const getAverageRates = async ({ endDate, storeIds }) => {
         if (!built.available) return 0;
         const own = rateOf(built.byKey.get(keyOf(product, store)));
         if (own > 0) return own;
-        return rateOf(built.byProduct.get(text(product)));
+        const productRate = rateOf(built.byProduct.get(text(product)));
+        if (productRate > 0) return productRate;
+        return Number(built.tpMap?.[text(product)]) || 0;
       },
     }))
     .catch((error) => {

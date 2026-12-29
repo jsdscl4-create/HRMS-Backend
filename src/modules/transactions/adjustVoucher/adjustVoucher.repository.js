@@ -3,18 +3,20 @@ import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { DistrbutorInvoice } from "../../distributor/saleInvoice/saleInvoice.model.js";
 import { InvoiceOpening } from "../../setups/openings/invoiceOpening/invoiceOpening.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { loadPartyAdvanceLines } from "../../../utils/knockoff.js";
-import { toObjectId } from "../../../utils/objectId.js";
+import { refIdMatch } from "../../../utils/objectId.js";
+import { populateLean } from "../../../utils/safeRef.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
 import { PaymentReceived } from "../paymentReceived/paymentReceived.model.js";
 
-const withVoucherDetails = (query) =>
-  query
-    .populate("VoucherMainAccount", "AccountCode AccountName Stage Type")
-    .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
-    .populate("VoucharData.Client", "code CutomerName")
-    .populate("VoucharData.store", "code StoreName")
-    .populate("createdBy", "firstname lastname username");
+const voucherDetailPopulate = [
+  { path: "VoucherMainAccount", select: "AccountCode AccountName Stage Type" },
+  { path: "VoucharData.Account", select: "AccountCode AccountName Stage Type" },
+  { path: "VoucharData.Client", select: "code CutomerName" },
+  { path: "VoucharData.store", select: "code StoreName" },
+  { path: "createdBy", select: "firstname lastname username" },
+];
 
 export class AdjustVoucherRepository {
   async findUserCloseMonths(userId) {
@@ -35,7 +37,8 @@ export class AdjustVoucherRepository {
   }
 
   async findDetailedVoucherById(_id) {
-    return await withVoucherDetails(Voucher.findById(_id)).lean();
+    const doc = await Voucher.findById(_id).lean();
+    return populateLean(Voucher, doc, voucherDetailPopulate);
   }
 
   async findSalesInvoiceByNumber(invoiceNumber, session) {
@@ -49,7 +52,7 @@ export class AdjustVoucherRepository {
 
   async updateSalesInvoice(_id, data, session) {
     return await SalesInvoice.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -65,7 +68,7 @@ export class AdjustVoucherRepository {
     return await InvoiceOpening.findByIdAndUpdate(
       _id,
       { InvoiceData: invoiceData },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
   }
 
@@ -80,19 +83,11 @@ export class AdjustVoucherRepository {
   }
 
   async findLastJvNumberForMonth(prefix, session) {
-    const last = await Voucher.findOne(
-      {
-        VoucherType: "JV",
-        VoucherNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { VoucherNumber: 1 },
-    )
-      .sort({ VoucherNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.VoucherNumber;
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "JV" },
+      prefix,
+      session,
+    });
   }
 
   async createVoucher(data, session) {
@@ -108,11 +103,10 @@ export class AdjustVoucherRepository {
   }
 
   async findOpenSalesInvoicesByClient(clientId) {
-    const oid = toObjectId(clientId);
-    if (!oid) return [];
-    // Client must be ObjectId only — $in:[oid, string] / operators cast poorly on mongoose 9.
+    const client = refIdMatch(clientId);
+    if (!client) return [];
     return SalesInvoice.find({
-      Client: oid,
+      Client: client,
       PostStatus: true,
     })
       .select(
@@ -123,11 +117,11 @@ export class AdjustVoucherRepository {
   }
 
   async findOpenDistributorInvoicesByClient(clientId) {
-    const oid = toObjectId(clientId);
-    if (!oid) return [];
+    const distributor = refIdMatch(clientId);
+    if (!distributor) return [];
     // Remaining $gt cast-breaks on mongoose 9 — filter remaining in memory.
     const docs = await DistrbutorInvoice.find({
-      Distrbutor: oid,
+      Distrbutor: distributor,
       PostStatus: "Posted",
     })
       .select(
@@ -139,11 +133,11 @@ export class AdjustVoucherRepository {
   }
 
   async findOpenOpeningInvoicesByClient(clientId) {
-    const oid = toObjectId(clientId);
-    if (!oid) return [];
+    const client = refIdMatch(clientId);
+    if (!client) return [];
     return InvoiceOpening.find({
       softDelete: mongoose.trusted({ $ne: true }),
-      "InvoiceData.Client": oid,
+      "InvoiceData.Client": client,
     })
       .select("InvoiceData")
       .lean();

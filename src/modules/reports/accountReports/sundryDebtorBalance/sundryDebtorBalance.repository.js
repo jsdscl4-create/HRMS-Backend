@@ -9,13 +9,14 @@ import { Zone } from "../../../setups/distributorSetups/zone/zone.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
 import { DistributorZsm } from "../../../setups/distributorSetups/distributorZsm/distributorZsm.model.js";
+import {
+  resolveVoucherAmount,
+  voucherAmountExpr,
+} from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const money = (value) => {
-  const number = Number(String(value ?? "0").replace(/,/g, ""));
-  return Number.isFinite(number) ? number : 0;
-};
+const money = (value) => resolveVoucherAmount(value);
 
 /** Legacy: new Date(startDate); setDate(-1); toISOString().slice(0,10) */
 export const dayBefore = (startDate) => {
@@ -24,9 +25,7 @@ export const dayBefore = (startDate) => {
   return date.toISOString().slice(0, 10);
 };
 
-const moneyExpr = (field) => ({
-  $convert: {
-    input: {
+const moneyExpr = (field) => voucherAmountExpr({
       $replaceAll: {
         input: {
           $toString: { $ifNull: [field, "0"] },
@@ -34,12 +33,7 @@ const moneyExpr = (field) => ({
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const voucherLineStages = (dateFrom, dateTo, clientValues, type) => {
   const match = {

@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
-import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
+import {
+  idIn,
+  objectIdIn,
+  refIdMatch,
+  toObjectId,
+} from "../../../utils/objectId.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
@@ -8,9 +13,13 @@ import Voucher from "../../../model/voucher.model.js";
 import { Customer } from "../../setups/customerSetups/customer/customer.model.js";
 import { OrderBooker } from "../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { Location } from "../../setups/userSetups/location/location.model.js";
 import { Store } from "../../setups/userSetups/store/store.model.js";
 import { SalesInvoice } from "./salesInvoice.model.js";
+
+// Invoice numbers are numeric strings of varying length ("01" … "10000").
+const numericCollation = { locale: "en", numericOrdering: true };
 
 const withDetails = (query) =>
   query
@@ -20,7 +29,7 @@ const withDetails = (query) =>
     .populate("Location", "code LocationName")
     .populate(
       "SalesData.product",
-      "code ProductName mastercode BoxinCarton PcsinBox TPPurchase OpeningRate",
+      "code ProductName mastercode BoxinCarton PcsinBox TPSale TPPurchase OpeningRate",
     )
     .populate("createdBy", "firstname lastname username");
 
@@ -45,19 +54,21 @@ export class SalesInvoiceRepository {
     return await SalesInvoice.findOne({ SalesInvoice: invoiceNumber }).lean();
   }
 
+  async findBySalesFlowRef(salesFlowRef) {
+    const ref = String(salesFlowRef ?? "").trim();
+    if (!ref) return null;
+    return await SalesInvoice.findOne({ SalesFlowRef: ref }).lean();
+  }
+
   async updateById(_id, data, session) {
     return await SalesInvoice.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
 
   async findLastSalesInvoiceCode(session) {
-    const last = await SalesInvoice.findOne({}, { SalesInvoice: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.SalesInvoice;
+    return findMaxNumericCode(SalesInvoice, "SalesInvoice", { session });
   }
 
   async findCustomerById(_id) {
@@ -85,7 +96,7 @@ export class SalesInvoiceRepository {
 
   async findStoreById(_id) {
     return await Store.findOne({ _id, ...notDeleted })
-      .select("code StoreName Location")
+      .select("code StoreName Location StockWithoutTax")
       .lean();
   }
 
@@ -111,6 +122,10 @@ export class SalesInvoiceRepository {
     return await Voucher.findOneAndDelete({ VoucherNumber }).session(
       session ?? null,
     );
+  }
+
+  async deleteById(_id, session) {
+    return await SalesInvoice.findByIdAndDelete(_id).session(session ?? null);
   }
 
   async findDetailedById(_id) {
@@ -143,11 +158,13 @@ export class SalesInvoiceRepository {
   }
 
   listQuery(search, status) {
-    // List omits SalesData line items — full populate makes the JSON
-    // payload exceed V8's max string length (RangeError: Invalid string length).
-    // Use findDetailedById / findDetailedByIds for full invoice + lines.
+    // Keep only money fields on SalesData for list totals — full product
+    // populate blows the JSON payload (RangeError: Invalid string length).
+    // Use findDetailedById / findDetailedByIds for edit/view lines.
     return SalesInvoice.find(this.listFilter(search, status))
-      .select("-SalesData")
+      .select(
+        "SalesInvoice SalesFlowRef SalesInvoiceDate Client OrderBooker Store Location PostStatus StockDeducted VoucherRef TotalAmount RecivedAmount RemainingAmount TTS Shortage Remarks createdBy createdAt SalesData.TotalValueExclGst SalesData.Gst SalesData.netAmunt",
+      )
       .populate("Client", "code CutomerName ShopOwner")
       .populate("OrderBooker", "MasterCode OrderBookerName OrderBookerCode")
       .populate("Store", "code StoreName")
@@ -182,10 +199,10 @@ export class SalesInvoiceRepository {
 
   /** Posted open invoices for one client (customer cheque invoice picker). */
   async findOpenByClient(clientId) {
-    const id = toObjectId(clientId);
-    if (!id) return [];
+    const client = refIdMatch(clientId);
+    if (!client) return [];
     return await SalesInvoice.find({
-      Client: id,
+      Client: client,
       PostStatus: true,
       RemainingAmount: mongoose.trusted({ $gt: 0.009 }),
     })
@@ -194,6 +211,22 @@ export class SalesInvoiceRepository {
       )
       .sort({ SalesInvoiceDate: -1, createdAt: -1 })
       .limit(500)
+      .lean();
+  }
+
+  /** Posted open invoices for the clients on a receipt / JV picker. */
+  async findOpenByClients(clientIds = []) {
+    const clients = idIn(clientIds);
+    if (!clients) return [];
+    return await SalesInvoice.find({
+      Client: clients,
+      PostStatus: true,
+      RemainingAmount: mongoose.trusted({ $gt: 0.009 }),
+    })
+      .select(
+        "SalesInvoice SalesFlowRef RemainingAmount RecivedAmount TotalAmount SalesInvoiceDate Store Client PostStatus",
+      )
+      .sort({ SalesInvoiceDate: -1, createdAt: -1 })
       .lean();
   }
 
@@ -226,7 +259,7 @@ export class SalesInvoiceRepository {
    * Thin rows for Post / Unpost / Remarks pickers.
    * status: "draft" | "posted" | "all"
    */
-  async findOptions(status = "all") {
+  async findOptions(status = "all", { search, limit } = {}) {
     const filter =
       status === "draft"
         ? { PostStatus: false }
@@ -234,9 +267,109 @@ export class SalesInvoiceRepository {
           ? { PostStatus: true }
           : {};
 
-    return await SalesInvoice.find(filter)
-      .select("SalesInvoice PostStatus Remarks")
+    const text = String(search ?? "").trim();
+    const max = Number(limit) || 0;
+    if (!text && !max) {
+      return await SalesInvoice.find(filter)
+        .select("SalesInvoice SalesFlowRef PostStatus Remarks")
+        .sort({ SalesInvoice: 1 })
+        .lean();
+    }
+
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = mongoose.trusted({
+        $regex: escaped,
+        $options: "i",
+      });
+      filter.$or = [{ SalesInvoice: regex }, { SalesFlowRef: regex }];
+    }
+    const query = SalesInvoice.find(filter)
+      .select("SalesInvoice SalesFlowRef PostStatus Remarks")
+      .collation(numericCollation)
+      .sort({ SalesInvoice: 1 });
+    if (max) query.limit(max);
+    return await query.lean();
+  }
+
+  /** First and last invoice number, plus count, for one post status. */
+  async findRangeBounds(status = "posted") {
+    const filter =
+      status === "posted"
+        ? { PostStatus: true }
+        : { PostStatus: mongoose.trusted({ $ne: true }) };
+    const edge = (direction) =>
+      SalesInvoice.findOne(filter)
+        .select("SalesInvoice")
+        .collation(numericCollation)
+        .sort({ SalesInvoice: direction })
+        .lean();
+    const [first, last, count] = await Promise.all([
+      edge(1),
+      edge(-1),
+      SalesInvoice.countDocuments(filter),
+    ]);
+    return {
+      from: first?.SalesInvoice || "",
+      to: last?.SalesInvoice || "",
+      count,
+    };
+  }
+
+  /** Draft or posted ids between two invoice numbers, in numeric invoice order. */
+  async findIdsInRange(from, to, status = "draft") {
+    const [low, high] = [String(from), String(to)].sort((left, right) =>
+      left.localeCompare(right, undefined, { numeric: true }),
+    );
+    return await SalesInvoice.find({
+      PostStatus:
+        status === "posted" ? true : mongoose.trusted({ $ne: true }),
+      SalesInvoice: mongoose.trusted({ $gte: low, $lte: high }),
+    })
+      .select("_id SalesInvoice")
+      .collation(numericCollation)
       .sort({ SalesInvoice: 1 })
+      .lean();
+  }
+
+  /** First write of a post txn: only one concurrent txn can flip draft → posted. */
+  async claimForPost(_id, session) {
+    const result = await SalesInvoice.updateOne(
+      { _id, PostStatus: false },
+      { $set: { PostStatus: true } },
+      { session },
+    );
+    return result.matchedCount > 0;
+  }
+
+  async claimForUnpost(_id, session) {
+    const result = await SalesInvoice.updateOne(
+      { _id, PostStatus: true },
+      { $set: { PostStatus: false } },
+      { session },
+    );
+    return result.matchedCount > 0;
+  }
+
+  async findNumbersByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+    return await SalesInvoice.find({ _id: idFilter })
+      .select("SalesInvoice SalesFlowRef")
+      .lean();
+  }
+
+  async findBySalesFlowRefs(refs) {
+    const unique = [
+      ...new Set(
+        (Array.isArray(refs) ? refs : [])
+          .map((ref) => String(ref || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!unique.length) return [];
+    return await SalesInvoice.find({ SalesFlowRef: { $in: unique } })
+      .select("_id SalesFlowRef")
       .lean();
   }
 
@@ -262,7 +395,7 @@ export class SalesInvoiceRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

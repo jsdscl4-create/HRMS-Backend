@@ -93,7 +93,7 @@ const userSchema = new Schema(
     Subsection: {
       type: Array,
     },
-    ChartOfAccounts: refList(REFS.chartOfAccount, true),
+    ChartOfAccounts: { ...refList(REFS.chartOfAccount), default: [] },
     userCloseMonth: { type: [Schema.Types.Mixed], default: [] },
     refreshToken: { type: String, select: false }, // hashed token
     refreshTokenExpiresAt: { type: Date, select: false },

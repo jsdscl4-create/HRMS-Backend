@@ -44,6 +44,7 @@ const salesReturnLineSchema = z
     RpDrive: num("Rp drive"),
     WHOLESALEDEAL: num("Wholesale deal"),
     discount: num("Discount"),
+    // Legacy — Sales Return ignores TTS (FE always sends 0).
     TTS: num("TTS"),
     ValueAfterDis: num("Value after discount"),
     netAmunt: num("Net amount"),
@@ -141,9 +142,8 @@ const voucherLineSchema = z
 
 const postSalesInvoiceReturnBody = {
   salesInvoiceReturnId: objectId("Sales invoice return id"),
-  VoucharData: z
-    .array(voucherLineSchema, { message: "VoucharData is required!" })
-    .min(1, "VoucharData is required!"),
+  // Server rebuilds from Administrative — FE lines ignored / optional.
+  VoucharData: z.array(voucherLineSchema).optional(),
   VoucherDate: optStr,
   VoucherType: optStr,
   status: optStr,

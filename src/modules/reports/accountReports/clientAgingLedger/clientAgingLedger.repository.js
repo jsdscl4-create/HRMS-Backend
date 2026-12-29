@@ -23,17 +23,11 @@ import {
   ClientLedgerRepository,
   voucherDateRange,
 } from "../clientLedger/clientLedger.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const num = (field) => ({
-  $convert: {
-    input: { $ifNull: [field, 0] },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+const num = (field) => voucherAmountExpr({ $ifNull: [field, 0] });
 
 /**
  * Voucher line store, exactly as the old report read it: `store` first, `Store`
@@ -167,14 +161,15 @@ export class ClientAgingLedgerRepository {
       const total = asNum(doc.TotalAmount);
       const received = asNum(doc.RecivedAmount);
       if (total === received) continue;
-      const remaining =
-        doc.RemainingAmount != null
-          ? asNum(doc.RemainingAmount)
-          : total - received;
+      const remainingMissing = doc.RemainingAmount == null;
+      const remaining = remainingMissing
+        ? total - received
+        : asNum(doc.RemainingAmount);
       rows.push({
         clientId: text(doc.Client),
         storeId: text(doc.Store),
         remaining,
+        remainingMissing,
         refs: [
           ...new Set(
             [text(doc.SalesFlowRef), text(doc.SalesInvoice)].filter(Boolean),
@@ -218,6 +213,7 @@ export class ClientAgingLedgerRepository {
         clientId: text(doc.Distrbutor),
         storeId: text(doc.Store),
         remaining: doc.Remaining != null ? asNum(doc.Remaining) : total - received,
+        remainingMissing: doc.Remaining == null,
         refs: code ? [code] : [],
       });
     }
@@ -268,22 +264,13 @@ export class ClientAgingLedgerRepository {
                   10,
                 ],
               },
-              _total: {
-                $convert: {
-                  input: {
+              _total: voucherAmountExpr({
                     $ifNull: [
                       "$InvoiceData.Amount",
                       "$InvoiceData.TotalAmount",
                     ],
-                  },
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
-              _received: {
-                $convert: {
-                  input: {
+                  }),
+              _received: voucherAmountExpr({
                     $ifNull: [
                       "$InvoiceData.RecivedAmount",
                       {
@@ -293,12 +280,7 @@ export class ClientAgingLedgerRepository {
                         ],
                       },
                     ],
-                  },
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
+                  }),
             },
           },
           {
@@ -329,6 +311,9 @@ export class ClientAgingLedgerRepository {
         remaining: asNum(
           line.RemaingAmount ?? line.RemainingAmount ?? total - received,
         ),
+        remainingMissing:
+          (line.RemaingAmount == null || line.RemaingAmount === "") &&
+          (line.RemainingAmount == null || line.RemainingAmount === ""),
         refs: [
           ...new Set(
             [invoice, text(line.SalesInvoice), text(line.SalesFlowRef)].filter(

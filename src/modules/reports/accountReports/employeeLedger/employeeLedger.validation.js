@@ -13,7 +13,7 @@ const idText = (value) => {
   return String(value).trim();
 };
 
-const reportType = z.enum(["EBF", "Loan", "BadDebt", "All", "all"]);
+const reportType = z.enum(["EBF", "Loan", "Advance", "BadDebt", "All", "all"]);
 const subLedgerType = z.enum(["EBF", "Loan", "BadDebt", "Advance"]);
 
 export const employeeLedgerReportSchema = z

@@ -7,11 +7,13 @@ import {
   getCashPaymentMonthPrefix,
   getNextCashPaymentVoucherNumber,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { CashPaymentRepository } from "./cashPayment.repository.js";
 
 const cashPaymentRepository = new CashPaymentRepository();
 
 const isPosted = (status) => {
+  if (status === true || status === 1) return true;
   const value = String(status ?? "").trim().toLowerCase();
   return value === "post" || value === "true" || value === "1";
 };
@@ -89,7 +91,9 @@ const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit 
 });
 
 export const createCashPaymentService = async (data, userId) => {
-  const { TotalDebit, TotalCredit } = assertCpBalance(data);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertCpBalance(posted);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -102,7 +106,7 @@ export const createCashPaymentService = async (data, userId) => {
         lastNumber,
       );
       const doc = buildVoucherDoc({
-        data,
+        data: posted,
         userId,
         voucherNumber: VoucherNumber,
         TotalDebit,
@@ -160,7 +164,9 @@ export const updateCashPaymentService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? existing.VoucherMainAccount,
-        VoucharData: payload.VoucharData ?? existing.VoucharData,
+        VoucharData: await applyTransporterControlAccounts(
+          payload.VoucharData ?? existing.VoucharData,
+        ),
       };
       const { TotalDebit, TotalCredit } = assertCpBalance(next);
 
@@ -174,7 +180,7 @@ export const updateCashPaymentService = async (data, userId) => {
           VoucherMainAccount: payload.VoucherMainAccount
             ? String(payload.VoucherMainAccount)
             : "",
-          VoucharData: payload.VoucharData,
+          VoucharData: next.VoucharData,
           TotalDebit: toAmountString(TotalDebit),
           TotalCredit: toAmountString(TotalCredit),
           Remarks: payload.Remarks || "",
@@ -248,6 +254,72 @@ export const deleteCashPaymentService = async (data, userId) => {
   }
 };
 
+const setCashPaymentPosted = async ({ cashPaymentId, userId, posted }) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await cashPaymentRepository.findById(
+        cashPaymentId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "CP") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashPaymentNotFound);
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashPaymentAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashPaymentAlreadyUnposted,
+        );
+      }
+
+      const updated = await cashPaymentRepository.updateById(
+        cashPaymentId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CP" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await cashPaymentRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postCashPaymentService = async (data, userId) =>
+  setCashPaymentPosted({
+    cashPaymentId: data.cashPaymentId,
+    userId,
+    posted: true,
+  });
+
+export const unpostCashPaymentService = async (data, userId) =>
+  setCashPaymentPosted({
+    cashPaymentId: data.cashPaymentId,
+    userId,
+    posted: false,
+  });
+
 export const cashPaymentListService = async (query = {}) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
@@ -271,7 +343,11 @@ export const cashPaymentListService = async (query = {}) => {
 };
 
 export const cashPaymentDetailService = async (cashPaymentId) => {
-  const doc = await cashPaymentRepository.findDetailedById(cashPaymentId);
+  const raw = String(cashPaymentId ?? "").trim();
+  let doc = await cashPaymentRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await cashPaymentRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashPaymentNotFound);
   }

@@ -6,11 +6,15 @@ import {
   cashReceiptListController,
   createCashReceiptController,
   deleteCashReceiptController,
+  postCashReceiptController,
+  unpostCashReceiptController,
   updateCashReceiptController,
 } from "./cashReceipt.controller.js";
 import {
   createCashReceiptSchema,
   deleteCashReceiptSchema,
+  postCashReceiptSchema,
+  unpostCashReceiptSchema,
   updateCashReceiptSchema,
 } from "./cashReceipt.validation.js";
 
@@ -35,6 +39,20 @@ cashReceiptRoutes.delete(
   authMiddleware,
   validationPipe(deleteCashReceiptSchema),
   deleteCashReceiptController,
+);
+
+cashReceiptRoutes.patch(
+  "/post",
+  authMiddleware,
+  validationPipe(postCashReceiptSchema),
+  postCashReceiptController,
+);
+
+cashReceiptRoutes.patch(
+  "/unpost",
+  authMiddleware,
+  validationPipe(unpostCashReceiptSchema),
+  unpostCashReceiptController,
 );
 
 cashReceiptRoutes.get("/list", authMiddleware, cashReceiptListController);

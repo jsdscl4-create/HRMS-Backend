@@ -23,23 +23,16 @@ export class StoreRepository {
     return await Store.findByIdAndUpdate(
       _id,
       { ...fields, createdBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
   async deleteById(data) {
-    return await Store.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await Store.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await Store.find()
+    return await Store.find(notDeleted)
       .populate("Location", "code LocationName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

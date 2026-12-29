@@ -5,9 +5,13 @@ import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.
 import { DistributorSaleOrder } from "../../../distributor/saleOrder/saleOrder.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
+import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
+import { OrderBooker } from "../../../setups/customerSetups/orderBooker/orderBooker.model.js";
+import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { ClientOpening } from "../../../setups/openings/clientOpening/clientOpening.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -45,10 +49,21 @@ export class OrderBookerWiseInvoiceRepository {
   async findBooker(orderBookerId) {
     const ids = toMatchIds([orderBookerId]);
     if (!ids.length) return null;
-    return DistributorOrderBooker.collection.findOne(
+    const distributorBooker = await DistributorOrderBooker.collection.findOne(
       { _id: { $in: ids }, softDelete: { $ne: true } },
       { projection: { OrderBookerName: 1, code: 1 } },
     );
+    if (distributorBooker) {
+      return { ...distributorBooker, bookerKind: "distributor" };
+    }
+    const customerBooker = await OrderBooker.collection.findOne(
+      { _id: { $in: ids }, softDelete: { $ne: true } },
+      { projection: { OrderBookerName: 1, code: 1, salesFlowRef: 1 } },
+    );
+    if (customerBooker) {
+      return { ...customerBooker, bookerKind: "customer" };
+    }
+    return null;
   }
 
   async findDistributor(clientId) {
@@ -87,6 +102,48 @@ export class OrderBookerWiseInvoiceRepository {
         },
       )
       .sort({ DistrbutorName: 1 })
+      .toArray();
+  }
+
+  async findCustomersByIds(customerIds = []) {
+    const ids = toMatchIds(customerIds);
+    if (!ids.length) return [];
+    return Customer.collection
+      .find(
+        { _id: { $in: ids }, softDelete: { $ne: true } },
+        {
+          projection: {
+            CutomerName: 1,
+            CustomerName: 1,
+            SalesFlowRef: 1,
+            code: 1,
+          },
+        },
+      )
+      .sort({ CutomerName: 1 })
+      .toArray();
+  }
+
+  async findCustomerIdsBySalesBooker(orderBookerId) {
+    const ids = toMatchIds([orderBookerId]);
+    if (!ids.length) return [];
+    const clientIds = await SalesInvoice.collection.distinct("Client", {
+      OrderBooker: { $in: ids },
+    });
+    return [...new Set(clientIds.map((id) => String(id || "")).filter(Boolean))];
+  }
+
+  async findSalesInvoices({ startDate, endDate, orderBookerId, customerIds }) {
+    const bookerIds = toMatchIds([orderBookerId]);
+    const clientIds = toMatchIds(customerIds);
+    if (!bookerIds.length || !clientIds.length) return [];
+    return SalesInvoice.collection
+      .find({
+        SalesInvoiceDate: { $gte: String(startDate), $lte: String(endDate) },
+        OrderBooker: { $in: bookerIds },
+        Client: { $in: clientIds },
+      })
+      .sort({ SalesInvoiceDate: 1, SalesInvoice: 1 })
       .toArray();
   }
 
@@ -236,22 +293,8 @@ export class OrderBookerWiseInvoiceRepository {
           status: 1,
           VoucherDate: "$_voucherDay",
           Client: { $toString: { $ifNull: ["$VoucharData.Client", ""] } },
-          Credit: {
-            $convert: {
-              input: "$VoucharData.Credit",
-              to: "double",
-              onError: 0,
-              onNull: 0,
-            },
-          },
-          Debit: {
-            $convert: {
-              input: "$VoucharData.Debit",
-              to: "double",
-              onError: 0,
-              onNull: 0,
-            },
-          },
+          Credit: voucherAmountExpr("$VoucharData.Credit"),
+          Debit: voucherAmountExpr("$VoucharData.Debit"),
           Ref: {
             $ifNull: ["$VoucharData.ClientRef2", "$VoucharData.Ref"],
           },
@@ -273,7 +316,7 @@ export class OrderBookerWiseInvoiceRepository {
   }
 
   async findStoresByIds(ids = []) {
-    const oids = toMatchIds(ids).filter((id) => id instanceof mongoose.Types.ObjectId);
+    const oids = toMatchIds(ids);
     if (!oids.length) return [];
     return Store.collection
       .find({ _id: { $in: oids } }, { projection: { StoreName: 1 } })
@@ -281,7 +324,7 @@ export class OrderBookerWiseInvoiceRepository {
   }
 
   async findProductsByIds(ids = []) {
-    const oids = toMatchIds(ids).filter((id) => id instanceof mongoose.Types.ObjectId);
+    const oids = toMatchIds(ids);
     if (!oids.length) return [];
     return Sku.collection
       .find(

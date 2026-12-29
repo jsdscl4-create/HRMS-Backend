@@ -72,7 +72,7 @@ export class FixedAssetRepository {
           updatedBy: userId,
         },
       },
-      { new: true, session: session ?? null },
+      { returnDocument: 'after', session: session ?? null },
     ).lean();
   }
 }

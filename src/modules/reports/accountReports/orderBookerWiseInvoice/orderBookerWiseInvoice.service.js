@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 import {
   OrderBookerWiseInvoiceRepository,
   asNumOf,
@@ -31,7 +32,12 @@ const buildClientLedgers = (clients, rows) => {
   const nameById = new Map(
     clients.map((c) => [
       String(c._id),
-      textOf(c.DistrbutorName) || textOf(c.DistrbutorSystemCode) || String(c._id),
+      textOf(c.DistrbutorName) ||
+        textOf(c.CutomerName) ||
+        textOf(c.CustomerName) ||
+        textOf(c.DistrbutorSystemCode) ||
+        textOf(c.SalesFlowRef) ||
+        String(c._id),
     ]),
   );
 
@@ -220,6 +226,7 @@ const shapeInvoice = (invoice, lookups) => {
     invoiceCode: textOf(invoice.DitributorInvoiceCode),
     invoiceDate: textOf(invoice.InvoiceDate),
     clientId,
+    clientKind: "distributor",
     clientName:
       textOf(client?.DistrbutorName) ||
       textOf(client?.DistrbutorSystemCode) ||
@@ -239,6 +246,74 @@ const shapeInvoice = (invoice, lookups) => {
     lessAdvanceDis: textOf(invoice.LessAdvanceDis),
     addAmount: textOf(invoice.AddAmount),
     lessAmount: textOf(invoice.LessAmount),
+    lines,
+  };
+};
+
+const salesLineDiscount = (line) =>
+  asNumOf(line.diBspass) +
+  asNumOf(line.RToffer) +
+  asNumOf(line.WToffer) +
+  asNumOf(line.RpDrive) +
+  asNumOf(line.WHOLESALEDEAL) +
+  asNumOf(line.RTWholeSale) +
+  asNumOf(line.SubDisTPromotion) +
+  asNumOf(line.TradeOffer) +
+  asNumOf(line.HOTZONEDRIVE) +
+  asNumOf(line.SPECIALDISCOUNT);
+
+const shapeSalesInvoice = (invoice, lookups) => {
+  const clientId = String(invoice.Client || "");
+  const storeId = String(invoice.Store || "");
+  const client = lookups.clientById.get(clientId);
+  const store = lookups.storeById.get(storeId);
+  const lines = (invoice.SalesData || []).map((line, index) => {
+    const productId = String(line.product || "");
+    const product = lookups.productById.get(productId);
+    const totalBox = asNumOf(line.totalBox ?? line.box);
+    const amount = asNumOf(line.TotalValueExclGst);
+    return {
+      index: index + 1,
+      productId,
+      productCode: textOf(product?.code),
+      productName: textOf(product?.ProductName) || productId,
+      carton: asNumOf(line.carton),
+      box: asNumOf(line.totalBox ?? line.box),
+      totalBox,
+      rate: totalBox > 0 ? amount / totalBox : amount,
+      amount,
+      discount: salesLineDiscount(line),
+      gst: asNumOf(line.Gst),
+      specialTo: asNumOf(line.SPECIALDISCOUNT),
+      netAmount: asNumOf(line.netAmunt ?? line.ValueAfterDis ?? amount),
+    };
+  });
+
+  return {
+    id: String(invoice._id || ""),
+    invoiceCode: textOf(invoice.SalesFlowRef) || textOf(invoice.SalesInvoice),
+    invoiceDate: textOf(invoice.SalesInvoiceDate).slice(0, 10),
+    clientId,
+    clientKind: "customer",
+    clientName:
+      textOf(client?.CutomerName) ||
+      textOf(client?.CustomerName) ||
+      textOf(client?.SalesFlowRef) ||
+      clientId,
+    clientCode: textOf(client?.SalesFlowRef) || textOf(client?.code),
+    storeId,
+    storeName: textOf(store?.StoreName) || storeId,
+    dcNumber: "",
+    biltyNumber: "",
+    remarks: textOf(invoice.Remarks),
+    postStatus: invoice.PostStatus,
+    totalAmount: asNumOf(invoice.TotalAmount),
+    remaining: asNumOf(invoice.RemainingAmount),
+    receivedAmount: asNumOf(invoice.RecivedAmount),
+    advance: 0,
+    lessAdvanceDis: "",
+    addAmount: "",
+    lessAmount: "",
     lines,
   };
 };
@@ -263,6 +338,7 @@ export const orderBookerWiseInvoiceService = async (body = {}) => {
   let clients = [];
   let booker = null;
   let selectedClient = null;
+  let customerBooker = false;
 
   if (wise === "Client") {
     selectedClient = await repo.findDistributor(clientId);
@@ -281,22 +357,39 @@ export const orderBookerWiseInvoiceService = async (body = {}) => {
         labels.orderBookerWiseInvoiceBookerNotFound,
       );
     }
-    clients = await repo.findDistributorsByBooker(orderBookerId);
+    if (booker.bookerKind === "customer") {
+      customerBooker = true;
+      const customerIds = await repo.findCustomerIdsBySalesBooker(orderBookerId);
+      clients = await repo.findCustomersByIds(customerIds);
+    } else {
+      clients = await repo.findDistributorsByBooker(orderBookerId);
+    }
   }
 
-  const distributorIds = clients.map((c) => String(c._id));
+  const clientIds = clients.map((c) => String(c._id));
   const [rawInvoices, ledgerRows] = await Promise.all([
-    repo.findInvoices({ startDate, endDate, distributorIds }),
-    loadLedgerRows(distributorIds, startDate, endDate),
+    customerBooker
+      ? repo.findSalesInvoices({
+          startDate,
+          endDate,
+          orderBookerId,
+          customerIds: clientIds,
+        })
+      : repo.findInvoices({ startDate, endDate, distributorIds: clientIds }),
+    loadLedgerRows(clientIds, startDate, endDate),
   ]);
 
-  const invoicesWithRemarks = await repo.withOrderRemarks(rawInvoices);
+  const invoicesWithRemarks = (
+    customerBooker
+      ? rawInvoices
+      : await repo.withOrderRemarks(rawInvoices)
+  ).filter((invoice) => rowMatchesReportStores(invoice.Store, body));
 
   const productIds = new Set();
   const storeIds = new Set();
   for (const invoice of invoicesWithRemarks) {
     if (invoice.Store) storeIds.add(String(invoice.Store));
-    for (const line of invoice.InvoiceData || []) {
+    for (const line of invoice.InvoiceData || invoice.SalesData || []) {
       if (line.product) productIds.add(String(line.product));
     }
   }
@@ -313,7 +406,9 @@ export const orderBookerWiseInvoiceService = async (body = {}) => {
   };
 
   const invoices = invoicesWithRemarks.map((invoice) =>
-    shapeInvoice(invoice, lookups),
+    customerBooker
+      ? shapeSalesInvoice(invoice, lookups)
+      : shapeInvoice(invoice, lookups),
   );
   const clientLedgers = buildClientLedgers(clients, ledgerRows);
 

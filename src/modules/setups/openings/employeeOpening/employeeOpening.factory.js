@@ -95,7 +95,7 @@ export const createEmployeeOpeningModule = ({
           $push: { EmployeesData: { $each: data?.EmployeesData || [] } },
           $set: { createdBy: data?.userId },
         },
-        { new: true },
+        { returnDocument: 'after' },
       ),
     updateById: async (data) =>
       OpeningModel.findByIdAndUpdate(
@@ -107,14 +107,10 @@ export const createEmployeeOpeningModule = ({
           Status: data?.Status,
           createdBy: data?.userId,
         },
-        { new: true },
+        { returnDocument: 'after' },
       ),
     deleteById: async (data) =>
-      OpeningModel.findByIdAndUpdate(
-        data?._id,
-        { softDelete: true, createdBy: data?.userId },
-        { new: true },
-      ),
+      OpeningModel.findByIdAndDelete(data?._id).lean(),
     findAll: async () =>
       withCreator(OpeningModel.find(notDeleted).sort({ _id: -1 })).lean(),
   };

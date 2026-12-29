@@ -1,5 +1,6 @@
 import { idOf, productIdOf, toObjectId } from "./objectId.js";
 import { asNum, round2 } from "./number.js";
+import { voucherAmountExpr } from "./voucherAmount.js";
 
 export { productIdOf };
 
@@ -48,9 +49,7 @@ export const periodFilter = (
   return { [dateField]: { $gte: dateFrom, $lte: dateTo } };
 };
 
-export const toDouble = (path) => ({
-  $convert: { input: path, to: "double", onError: 0, onNull: 0 },
-});
+export const toDouble = (path) => voucherAmountExpr(path);
 
 /** product | productId | productFrom on an unwound line array. */
 export const lineProductId = (arr) => ({
@@ -520,6 +519,17 @@ export const buildStockFlowRows = (mainMap, openMap, productMap) => {
 
   return rows;
 };
+
+/** DC statuses that reduce Distributor / PCL stock-flow remaining. Stock is cut on Pending create. */
+export const DC_STOCK_FLOW_STATUSES = [
+  "Pending",
+  "Invoiced",
+  "Deliverd",
+  "Delivered",
+];
+
+export const dcCountsInStockFlow = (status) =>
+  DC_STOCK_FLOW_STATUSES.includes(String(status || "").trim());
 
 export const sumStockFlowTotals = (rows) =>
   rows.reduce((acc, row) => {

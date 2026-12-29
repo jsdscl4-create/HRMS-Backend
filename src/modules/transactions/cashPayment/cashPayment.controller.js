@@ -7,6 +7,8 @@ import {
   cashPaymentListService,
   createCashPaymentService,
   deleteCashPaymentService,
+  postCashPaymentService,
+  unpostCashPaymentService,
   updateCashPaymentService,
 } from "./cashPayment.service.js";
 
@@ -24,6 +26,24 @@ export const updateCashPaymentController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.cashPaymentUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const postCashPaymentController = catchAsync(async (req, res) => {
+  const data = await postCashPaymentService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.cashPaymentPostedSuccessfully,
+    data,
+  });
+});
+
+export const unpostCashPaymentController = catchAsync(async (req, res) => {
+  const data = await unpostCashPaymentService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.cashPaymentUnpostedSuccessfully,
     data,
   });
 });

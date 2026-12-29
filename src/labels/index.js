@@ -1,5 +1,7 @@
 export const labels = {
   userNotFound: "User not found",
+  userFirstnameExists: "A user with this first name already exists",
+  userEmailExists: "A user with this email already exists",
   invalidPassword: "Invalid password",
   passwordChangedSuccessfully: "Password changed successfully",
   passwordsDoNotMatch: "Passwords do not match",
@@ -140,6 +142,7 @@ export const labels = {
   orderBookerUpdatedSuccessfully: "Order booker updated successfully",
   orderBookerDeletedSuccessfully: "Order booker deleted successfully",
   orderBookerNotFound: "Order booker not found",
+  orderBookerRequired: "Order booker is required",
   orderBookerFetchedSuccessfully: "Order booker fetched successfully",
 
   customerCreatedSuccessfully: "Customer created successfully",
@@ -269,6 +272,8 @@ export const labels = {
   chartOfAccountCreatedSuccessfully: "Chart of account created successfully",
   chartOfAccountUpdatedSuccessfully: "Chart of account updated successfully",
   chartOfAccountDeletedSuccessfully: "Chart of account deleted successfully",
+  chartOfAccountUsedInAdministrative:
+    "Cannot delete account. It is used in Administrative",
   chartOfAccountNotFound: "Chart of account not found",
   chartOfAccountFetchedSuccessfully: "Chart of account fetched successfully",
   chartOfAccountStage4FetchedSuccessfully:
@@ -331,7 +336,11 @@ export const labels = {
   totalProductIdRequired: "Total product id is required",
   totalProductRateInvalid: "Average rate must be a non-negative number",
   insufficientStock: "Insufficient stock",
+  insufficientMonthStock: "Insufficient month stock",
   insufficientStockToReturn: "Insufficient stock to return",
+  salesInvoiceDateInvalid: "Sales invoice date is invalid",
+  monthRemaining: "Month remaining",
+  totalProductQty: "Total product qty",
   openingInventoryFetchedSuccessfully: "Opening inventory fetched successfully",
   openingInventoryYearsFetchedSuccessfully:
     "Opening inventory years fetched successfully",
@@ -395,6 +404,29 @@ export const labels = {
   badDebtOpeningFetchedSuccessfully: "Bad debt opening fetched successfully",
 
   employeeAccountsFetchedSuccessfully: "Employee accounts fetched successfully",
+  employeeAccountCreatedSuccessfully: "Employee account created successfully",
+  employeeAccountUpdatedSuccessfully: "Employee account updated successfully",
+  employeeAccountFetchedSuccessfully: "Employee account fetched successfully",
+  employeeAccountNotFound: "Employee account not found",
+  employeeAccountNameRequired: "Name is required",
+  employeeAccountNamePrefix: "Name must start with",
+  employeeAccountOnlyOne:
+    "A voucher line may have only one of EBF, Loan, or Advance",
+  employeeControlAccountMissing:
+    "control account is not set in Administrative",
+  voucherUploadPostedSuccessfully: "Vouchers uploaded successfully",
+  voucherUploadEmpty: "No vouchers to upload",
+  voucherUploadDateInvalid: "Voucher date is invalid",
+  voucherUploadTypeInvalid: "Voucher type is invalid",
+  voucherUploadLinesRequired: "Voucher lines are required",
+  voucherUploadDebitCreditBoth: "A line cannot have both debit and credit",
+  voucherUploadDebitCreditEmpty: "A line must have debit or credit",
+  voucherUploadAccountMissing: "Account was not found",
+  voucherUploadStoreMissing: "Store was not found",
+  voucherUploadVendorMissing: "Vendor was not found",
+  voucherUploadEmployeeMissing: "Employee account was not found",
+  voucherUploadBalanceInvalid: "Voucher debit and credit must match",
+  voucherUploadNumberExists: "Voucher number already exists",
 
   invoiceOpeningCreatedSuccessfully: "Invoice opening created successfully",
   invoiceOpeningAppendedSuccessfully:
@@ -409,12 +441,15 @@ export const labels = {
 
   rcCreatedSuccessfully: "RC created successfully",
   rcUpdatedSuccessfully: "RC updated successfully",
+  rcPostedSuccessfully: "RC posted successfully",
   rcUnpostedSuccessfully: "RC unposted successfully",
   rcFetchedSuccessfully: "RC fetched successfully",
   rcAlreadyExists: "RC already exists",
   rcNotFound: "RC not found",
+  rcDateOutOfRange: "RC date must be today or one of the previous 2 days",
   rcCannotUpdatePosted: "Posted RC cannot be updated",
   rcNotPosted: "RC is not posted",
+  rcAlreadyPosted: "RC is already posted",
   rcProductNotFound: "One or more products not found",
   rcProductPackingInvalid:
     "Product packing is invalid (BoxinCarton is required)",
@@ -435,6 +470,10 @@ export const labels = {
   purchaseInvoiceVoucherExists: "Voucher already exists for this purchase invoice",
   purchaseInvoiceVoucherNotFound: "Voucher not found",
   purchaseInvoiceVoucherRefRequired: "VoucherRef is required",
+  purchaseInvoiceZeroAmount:
+    "Cannot post purchase invoice with zero amount. Add products and quantities first",
+  purchaseInvoiceAdminAccountsMissing:
+    "Voucher cannot be created because account is not selected on Administrative",
   monthIsClosed: "This month is closed. Voucher cannot be created",
 
   administrativeFetchedSuccessfully: "Administrative settings fetched successfully",
@@ -463,16 +502,34 @@ export const labels = {
     "Sales invoice remarks updated successfully",
   salesInvoicePostedSuccessfully: "Sales invoice posted successfully",
   salesInvoiceBulkPostedSuccessfully: "Sales invoices posted successfully",
+  salesInvoiceBulkPostedPartial:
+    "Sales invoices posted ({posted}), skipped ({skipped})",
+  salesInvoiceBulkPostAllFailed: "Could not post any sales invoices in range",
+  salesInvoiceBulkPostMaxExceeded:
+    "You can post at most {max} sales invoices per request",
+  salesInvoiceBulkUnpostMaxExceeded:
+    "You can unpost at most {max} sales invoices per request",
+  salesInvoiceRangeRequired: "From and To invoice numbers are required",
   salesInvoiceUnpostedSuccessfully: "Sales invoice unposted successfully",
   salesInvoiceBulkUnpostedSuccessfully:
     "Sales invoices unposted successfully",
+  salesInvoiceBulkUnpostedPartial:
+    "Sales invoices unposted ({unposted}), skipped ({skipped})",
+  salesInvoiceBulkUnpostAllFailed:
+    "Could not unpost any sales invoices in range",
   salesInvoiceFetchedSuccessfully: "Sales invoice fetched successfully",
   salesInvoiceAlreadyExists: "Sales invoice already exists",
   salesInvoiceNotFound: "Sales invoice not found",
   salesInvoiceAlreadyPosted: "Sales invoice is already posted",
   salesInvoiceNotPosted: "Sales invoice is not posted",
+  salesInvoiceCannotUnpostPartialPayment:
+    "Sales invoice can be unposted only when total amount equals remaining amount",
   salesInvoiceCannotUpdatePosted: "Posted sales invoice cannot be updated",
+  salesInvoiceCannotDeletePosted: "Posted sales invoice cannot be deleted",
+  salesInvoiceDeletedSuccessfully: "Sales invoice deleted successfully",
   salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
+  salesInvoiceVoucherRoundingTooLarge:
+    "Sales invoice voucher rounding difference exceeds 0.55 — check NetSales / amounts",
 
   salesInvoiceReturnCreatedSuccessfully:
     "Sales invoice return created successfully",
@@ -601,6 +658,10 @@ export const labels = {
   bankPaymentNotFound: "Bank payment not found",
   bankPaymentCannotUpdatePosted: "Posted bank payment cannot be updated",
   bankPaymentCannotDeletePosted: "Posted bank payment cannot be deleted",
+  bankPaymentAlreadyPosted: "Bank payment is already posted",
+  bankPaymentAlreadyUnposted: "Bank payment is already unposted",
+  bankPaymentPostedSuccessfully: "Bank payment posted successfully",
+  bankPaymentUnpostedSuccessfully: "Bank payment unposted successfully",
   bankPaymentBalanceInvalid:
     "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
@@ -612,6 +673,10 @@ export const labels = {
   cashPaymentNotFound: "Cash payment not found",
   cashPaymentCannotUpdatePosted: "Posted cash payment cannot be updated",
   cashPaymentCannotDeletePosted: "Posted cash payment cannot be deleted",
+  cashPaymentAlreadyPosted: "Cash payment is already posted",
+  cashPaymentAlreadyUnposted: "Cash payment is already unposted",
+  cashPaymentPostedSuccessfully: "Cash payment posted successfully",
+  cashPaymentUnpostedSuccessfully: "Cash payment unposted successfully",
   cashPaymentBalanceInvalid:
     "Debit must be greater than Credit; Debit minus Credit goes to the credit account",
 
@@ -620,6 +685,11 @@ export const labels = {
   bankReceiptFetchedSuccessfully: "Bank receipt fetched successfully",
   bankReceiptAlreadyExists: "Bank receipt already exists",
   bankReceiptNotFound: "Bank receipt not found",
+  bankReceiptCannotUpdatePosted: "Posted bank receipt cannot be updated",
+  bankReceiptAlreadyPosted: "Bank receipt is already posted",
+  bankReceiptAlreadyUnposted: "Bank receipt is already unposted",
+  bankReceiptPostedSuccessfully: "Bank receipt posted successfully",
+  bankReceiptUnpostedSuccessfully: "Bank receipt unposted successfully",
   bankReceiptBalanceInvalid:
     "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
@@ -631,6 +701,10 @@ export const labels = {
   cashReceiptNotFound: "Cash receipt not found",
   cashReceiptCannotUpdatePosted: "Posted cash receipt cannot be updated",
   cashReceiptCannotDeletePosted: "Posted cash receipt cannot be deleted",
+  cashReceiptAlreadyPosted: "Cash receipt is already posted",
+  cashReceiptAlreadyUnposted: "Cash receipt is already unposted",
+  cashReceiptPostedSuccessfully: "Cash receipt posted successfully",
+  cashReceiptUnpostedSuccessfully: "Cash receipt unposted successfully",
   cashReceiptBalanceInvalid:
     "Credit must be greater than Debit; Credit minus Debit goes to the debit account",
 
@@ -644,9 +718,23 @@ export const labels = {
   journalVoucherUpdatedSuccessfully: "Journal voucher updated successfully",
   journalVoucherFetchedSuccessfully: "Journal voucher fetched successfully",
   journalVoucherAlreadyExists: "Journal voucher already exists",
+  transporterControlAccountMissing:
+    "Set the Transporter account in Administrative before posting a transporter",
+  customerControlAccountMissing:
+    "Set the Customers account in Administrative before posting a client or distributor",
+  vendorControlAccountMissing:
+    "Set the Vendors account in Administrative before posting a vendor",
+  ebfControlAccountMissing:
+    "Set the EBF account in Administrative before posting an EBF party",
   journalVoucherNotFound: "Journal voucher not found",
+  journalVoucherCannotUpdatePosted: "Posted journal voucher cannot be updated",
+  journalVoucherAlreadyPosted: "Journal voucher is already posted",
+  journalVoucherAlreadyUnposted: "Journal voucher is already unposted",
+  journalVoucherPostedSuccessfully: "Journal voucher posted successfully",
+  journalVoucherUnpostedSuccessfully: "Journal voucher unposted successfully",
   journalVoucherBalanceInvalid:
-    "Journal voucher total debit must equal total credit and be greater than 0",
+    "Journal voucher total debit must equal total credit",
+  journalVoucherAmountNegative: "Debit and Credit cannot be negative",
 
   paymentReceivedCreatedSuccessfully: "Payment received created successfully",
   paymentReceivedAcceptedSuccessfully:
@@ -660,6 +748,17 @@ export const labels = {
     "Payment received is already accepted or rejected",
   paymentReceivedVoucherExists:
     "Voucher already exists for this payment received",
+  paymentReceivedNotPosted: "Payment received is not posted",
+  paymentReceivedUnpostedSuccessfully:
+    "Payment received unposted successfully",
+  paymentReceivedDeletedSuccessfully: "Payment received deleted successfully",
+  paymentReceivedCannotDeletePosted:
+    "Posted payment receipt cannot be deleted",
+  paymentReceivedUpdatedSuccessfully: "Payment received updated successfully",
+  paymentReceivedCannotEditPosted:
+    "Posted payment receipt cannot be edited",
+  paymentReceivedCannotEditRejected:
+    "Rejected payment receipt cannot be edited",
 
   adjustVoucherSuccessfully: "Voucher adjusted successfully",
   adjustVoucherKnockoffDataFetched: "Knockoff data fetched successfully",
@@ -696,6 +795,9 @@ export const labels = {
   customerChequeVoucherExists: "Bank receipt voucher already exists",
   customerChequeSalesInvoiceUnresolved:
     "SalesInvoice number could not be resolved from SalesFlowRef",
+  customerChequeInvalidInvoices: "Cheque amount exceeds invoice remaining",
+  customerChequeDeletedSuccessfully: "Customer cheque deleted successfully",
+  customerChequeUpdatedSuccessfully: "Customer cheque updated successfully",
 
   salesFlowRefRequired: "SalesFlowRef is required",
   salesFlowRefAlreadyExists: "SalesFlowRef already exists",
@@ -705,15 +807,27 @@ export const labels = {
   saleOrderAlreadyExists: "Sale order already exists",
   saleOrderNotFound: "Sale order not found",
   saleOrderStatusUpdatedSuccessfully: "Sale order status updated successfully",
-  saleOrderStatusLocked: "Only Accepted sale orders can change status",
-  saleOrderStatusInvalid: "Status must be Process or Cancelled",
+  saleOrderStatusLocked: "This sale order status cannot be changed",
+  saleOrderStatusInvalid: "Status change is not allowed",
   saleOrderCreditCheckedSuccessfully: "Sale order credit checked successfully",
+  saleOrderSndProductRequired: "Sale order products must be SND products",
+  saleOrderDeletedSuccessfully: "Sale order deleted successfully",
+  saleOrderCannotDeleteLinkedDc:
+    "Sale order cannot be deleted while a delivery challan is linked",
+  saleOrderCannotDeleteNotAccepted:
+    "Only Accepted sale orders can be deleted",
   creditLimitExceeded: "Credit limit exceeded",
 
   deliveryChallanCreatedSuccessfully: "Delivery challan created successfully",
   deliveryChallanFetchedSuccessfully: "Delivery challan fetched successfully",
   deliveryChallanOpenOrdersFetchedSuccessfully:
     "Open sale orders fetched successfully",
+  deliveryChallanStockFetchedSuccessfully:
+    "Delivery challan stock fetched successfully",
+  deliveryChallanStoreRequired: "Store is required",
+  deliveryChallanLocationRequired: "Location is required",
+  deliveryChallanQtyRequired:
+    "Each delivery line needs total boxes greater than zero",
   deliveryChallanBiltyUpdatedSuccessfully:
     "Delivery challan bilty updated successfully",
   deliveryChallanAlreadyExists: "Delivery challan already exists",
@@ -732,25 +846,42 @@ export const labels = {
     "Delivery challan cancelled successfully",
   deliveryChallanCancelOnlyDelivered:
     "Only Pending delivery challans can be marked pending / cancelled",
+  deliveryChallanDeletedSuccessfully: "Delivery challan deleted successfully",
+  deliveryChallanCannotDeleteNotPending:
+    "Only Pending delivery challans can be deleted",
   deliveryChallanStockNotAvailable:
     "Stock not available for delivery challan",
+  deliveryChallanDateInvalid: "Delivery challan date is invalid",
   deliveryChallanProductNotFound: "One or more products not found",
   deliveryChallanProductPackingInvalid:
     "Product packing (BoxinCarton) is invalid",
+  deliveryChallanSentToSndSuccessfully:
+    "Delivery challan sent to SND successfully",
+  deliveryChallanAlreadySentToSnd:
+    "This delivery challan is already sent to SND",
+  deliveryChallanSndDistributorOnly:
+    "SND send is only for distributor DCs",
+  deliveryChallanSndCancelled:
+    "Cancelled delivery challans cannot be sent to SND",
+  deliveryChallanSndSendFailed: "Could not send delivery challan to SND",
 
   distributorSaleInvoiceCreatedSuccessfully:
     "Distributor sale invoice created successfully",
+  distributorSaleInvoiceDeletedSuccessfully:
+    "Distributor sale invoice deleted successfully",
   distributorSaleInvoiceFetchedSuccessfully:
     "Distributor sale invoice fetched successfully",
   distributorSaleInvoiceAlreadyExists:
     "Distributor sale invoice already exists",
   distributorSaleInvoiceNotFound: "Distributor sale invoice not found",
+  distributorSaleInvoiceCannotDeletePaid:
+    "Cannot delete distributor sale invoice. Payment has been received",
   distributorSaleInvoiceVoucherBalanceInvalid:
     "DSL voucher total debit must equal total credit and be greater than 0",
   distributorSaleInvoiceAdminNotFound:
-    "Administrative accounts not configured",
+    "Voucher cannot be created because account is not selected on Administrative",
   distributorSaleInvoiceAdminAccountsMissing:
-    "Required administrative accounts missing for DSL voucher — set them in Administrative (e.g. Customers / Sales Revenue)",
+    "Voucher cannot be created because account is not selected on Administrative",
   distributorSaleInvoiceDcCancelled:
     "Cannot invoice a Cancelled delivery challan",
   distributorSaleInvoiceDcAlreadyInvoiced:
@@ -776,6 +907,8 @@ export const labels = {
   inventoryValuationSummaryFetchedSuccessfully:
     "Inventory valuation summary fetched successfully",
   inventoryValuationAsOfRequired: "asOfDate is required",
+  inventoryValuationNoOpeningYear:
+    "No opening inventory year covers {date}",
   inventoryValuationDumpFailed:
     "Could not load stock movements for inventory valuation",
   inventoryValuationRatesUpdated: "Product rates updated",
@@ -794,6 +927,9 @@ export const labels = {
   generalLedgerReport: "General Ledger",
   generalLedgerReportFetchedSuccessfully:
     "General ledger report fetched successfully",
+  generalLedgerContraReportFetchedSuccessfully:
+    "General ledger contra account report fetched successfully",
+  generalLedgerContraDatesRequired: "startDate and endDate are required.",
   generalLedgerDatesRequired: "startDate and endDate are required",
   generalLedgerLocationRequired: "Location is required",
   generalLedgerNoStoresForLocation:
@@ -805,7 +941,7 @@ export const labels = {
   employeeSubLedgerFetchedSuccessfully:
     "Employee sub-ledger fetched successfully",
   employeeLedgerDatesRequired: "startDate and endDate are required",
-  employeeLedgerInvalidType: "type must be EBF, Loan, BadDebt, or All.",
+  employeeLedgerInvalidType: "type must be EBF, Loan, Advance, BadDebt, or All.",
   employeeSubLedgerInvalidType:
     "Type must be EBF, Loan, Advance, or BadDebt.",
 

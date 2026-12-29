@@ -1,12 +1,19 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../utils/notDeleted.js";
-import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
+import {
+  objectIdIn,
+  refIdMatch,
+  toObjectId,
+  toObjectIds,
+} from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { Vendor } from "../../setups/productSetup/vendor/vendor.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { fillVoucherLinesWithSalesInvoiceStore } from "../../../utils/salesInvoiceVoucherStore.js";
 import { PurchaseInvoice } from "./purchaseInvoice.model.js";
 
 const withDetails = (query) =>
@@ -43,14 +50,13 @@ export class PurchaseInvoiceRepository {
   }
 
   async findLastInvoiceCode(vendorId, session) {
-    const last = await PurchaseInvoice.findOne(
-      { Vendor: vendorId },
-      { invoiceCode: 1 },
-    )
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.invoiceCode;
+    const vendor = refIdMatch(vendorId);
+    if (!vendor) return null;
+    // Max numeric invoiceCode for this vendor (not newest `_id`).
+    return findMaxNumericCode(PurchaseInvoice, "invoiceCode", {
+      filter: { Vendor: vendor },
+      session,
+    });
   }
 
   async findByRCNumber(RCNumber, excludeId) {
@@ -67,7 +73,7 @@ export class PurchaseInvoiceRepository {
 
   async updateById(_id, data, session) {
     return await PurchaseInvoice.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -82,7 +88,11 @@ export class PurchaseInvoiceRepository {
     return await Voucher.findOneAndUpdate(
       { VoucherNumber },
       { $set: rest },
-      { new: true, session: session ?? null },
+      {
+        returnDocument: 'after',
+        session: session ?? null,
+        runValidators: true,
+      },
     );
   }
 
@@ -90,6 +100,12 @@ export class PurchaseInvoiceRepository {
     return await Voucher.findOneAndDelete({ VoucherNumber }).session(
       session ?? null,
     );
+  }
+
+  async findByPurchaseInvoiceNumber(invoiceNumber) {
+    const code = String(invoiceNumber ?? "").trim();
+    if (!code) return null;
+    return await PurchaseInvoice.findOne({ PurchaseInvoice: code }).lean();
   }
 
   async findDetailedById(_id) {
@@ -103,15 +119,18 @@ export class PurchaseInvoiceRepository {
   }
 
   async findVoucherByNumber(VoucherNumber) {
-    return await Voucher.findOne({ VoucherNumber })
-      .populate("VoucharData.Account", "AccountCode AccountName Stage Type")
-      .populate({
+    const doc = await Voucher.findOne({ VoucherNumber }).lean();
+    if (!doc) return null;
+    await fillVoucherLinesWithSalesInvoiceStore(doc);
+    return await Voucher.populate(doc, [
+      { path: "VoucharData.Account", select: "AccountCode AccountName Stage Type" },
+      {
         path: "VoucharData.store",
         select: "code StoreName Location",
         populate: { path: "Location", select: "code LocationName" },
-      })
-      .populate("createdBy", "firstname lastname username")
-      .lean();
+      },
+      { path: "createdBy", select: "firstname lastname username" },
+    ]);
   }
 
   async findProductsByIds(ids) {
@@ -134,7 +153,7 @@ export class PurchaseInvoiceRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

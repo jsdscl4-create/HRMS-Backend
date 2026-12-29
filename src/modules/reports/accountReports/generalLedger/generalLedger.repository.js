@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
-import { toObjectIds } from "../../../../utils/objectId.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
@@ -13,6 +13,7 @@ import {
   collectSlSalesInvoiceNumbers,
   isSlVoucher,
 } from "./generalLedgerInvoiceRef.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -36,20 +37,13 @@ const toMatchIds = (ids = []) => {
   return out;
 };
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const isBlankStore = (fieldPath) => ({
   $or: [
@@ -124,6 +118,27 @@ const matchVoucherDateDayStages = (fromDay, toDay) => [
   },
 ];
 
+/**
+ * Push VoucherDate into the first $match so { VoucherDate, Account } indexes apply.
+ * Dates are mostly YYYY-MM-DD strings; a few rows are BSON Date — cover both.
+ */
+const voucherDateRangeClause = (fromDay, toDay) => {
+  const from = String(fromDay || "").trim();
+  const to = String(toDay || "").trim();
+  if (!from || !to) return null;
+  const fromDate = new Date(`${from}T00:00:00.000Z`);
+  const toDate = new Date(`${to}T23:59:59.999Z`);
+  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+    return null;
+  }
+  return {
+    $or: [
+      { VoucherDate: { $gte: from, $lte: to } },
+      { VoucherDate: { $gte: fromDate, $lte: toDate } },
+    ],
+  };
+};
+
 export const normalizeStoreId = (value) => {
   const s = value == null ? "" : String(value).trim();
   if (!s || s === "0" || s === "null" || s === "undefined") return "0";
@@ -171,14 +186,14 @@ export class GeneralLedgerRepository {
     }
 
     if (accountIds.length) {
-      const oidIn = toObjectIds(accountIds);
+      const oidIn = idMatchList(accountIds);
       if (!oidIn.length) return [];
       // sanitizeFilter requires trusted() for $in
       filter._id = mongoose.trusted({ $in: oidIn });
     }
 
     if (Array.isArray(allowedAccountIds)) {
-      const allowed = toObjectIds(allowedAccountIds);
+      const allowed = idMatchList(allowedAccountIds);
       if (!allowed.length) return [];
       if (filter._id?.$in) {
         const allowedSet = new Set(allowed.map(String));
@@ -192,19 +207,29 @@ export class GeneralLedgerRepository {
       }
     }
 
+    const fromCode = String(fromAccountCode || "").trim();
+    const toCode = String(toAccountCode || "").trim();
+    const exactCode = Boolean(fromCode && toCode && fromCode === toCode);
+
+    // Exact From=To → filter in Mongo (avoids loading every Stage account).
+    if (exactCode) {
+      filter.AccountCode = fromCode;
+    }
+
     const accounts = await ChartOfAccount.find(filter)
       .select({ AccountCode: 1, AccountName: 1, Stage: 1 })
       .lean();
 
-    const fromCode = String(fromAccountCode || "").trim();
-    const toCode = String(toAccountCode || "").trim();
-
     let filtered = accounts;
-    if (fromCode || toCode) {
+    if ((fromCode || toCode) && !exactCode) {
       filtered = accounts.filter((acc) => {
         const code = String(acc.AccountCode || "");
         if (fromCode && toCode) {
-          const prefixLen = Math.min(fromCode.length, toCode.length, code.length);
+          const prefixLen = Math.min(
+            fromCode.length,
+            toCode.length,
+            code.length,
+          );
           const codePrefix = code.substring(0, prefixLen);
           return (
             codePrefix >= fromCode.substring(0, prefixLen) &&
@@ -213,11 +238,15 @@ export class GeneralLedgerRepository {
         }
         if (fromCode) {
           const prefixLen = Math.min(fromCode.length, code.length);
-          return code.substring(0, prefixLen) >= fromCode.substring(0, prefixLen);
+          return (
+            code.substring(0, prefixLen) >= fromCode.substring(0, prefixLen)
+          );
         }
         if (toCode) {
           const prefixLen = Math.min(toCode.length, code.length);
-          return code.substring(0, prefixLen) <= toCode.substring(0, prefixLen);
+          return (
+            code.substring(0, prefixLen) <= toCode.substring(0, prefixLen)
+          );
         }
         return true;
       });
@@ -234,7 +263,7 @@ export class GeneralLedgerRepository {
 
   async findStoresByIds(storeIds = []) {
     const realIds = storeIds.filter((id) => id && id !== "0");
-    const oids = toObjectIds(realIds);
+    const oids = idMatchList(realIds);
     if (!oids.length) return [];
     return Store.find({ _id: { $in: oids }, ...notDeleted })
       .select({ StoreName: 1 })
@@ -275,14 +304,13 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
-    // Old GernalLager includes ALL vouchers (posted + unposted / status "false").
-    // Filtering to posted-only dropped opening by unposted before-period lines
-    // and hid period CPs like CP2026110017 (status stored as string "false").
+    const dateRange = voucherDateRangeClause(startDate, endDate);
     const pipeline = [
       {
         $match: {
           softDelete: { $ne: true },
           "VoucharData.Account": { $in: accountMatchIds },
+          ...(dateRange || {}),
         },
       },
       ...matchVoucherDateDayStages(startDate, endDate),
@@ -299,8 +327,6 @@ export class GeneralLedgerRepository {
     });
 
     if (storeIds.length) {
-      // Only the selected departments. Head Office / blank-store lines ("0")
-      // appear only when Head Office itself is selected.
       const storeMatchIds = [...new Set(storeIds.map(String))];
       pipeline.push({
         $match: { $expr: { $in: [storeExpr, storeMatchIds] } },
@@ -339,12 +365,13 @@ export class GeneralLedgerRepository {
     const accountMatchIds = toMatchIds(accountIds);
     if (!accountIdStrings.length) return [];
 
-    // Same as period lines: include unposted (legacy status "false" / false).
+    const dateRange = voucherDateRangeClause(from, to);
     const pipeline = [
       {
         $match: {
           softDelete: { $ne: true },
           "VoucharData.Account": { $in: accountMatchIds },
+          ...(dateRange || {}),
         },
       },
       ...matchVoucherDateDayStages(from, to),
@@ -381,23 +408,35 @@ export class GeneralLedgerRepository {
     return agg(Voucher, pipeline);
   }
 
+  async #findByChunks(Model, field, values, projection) {
+    const list = [...new Set((values || []).map(String).filter(Boolean))];
+    if (!list.length) return [];
+    const chunkSize = 4000;
+    const out = [];
+    for (let i = 0; i < list.length; i += chunkSize) {
+      const chunk = list.slice(i, i + chunkSize);
+      const docs = await Model.find(
+        { [field]: { $in: chunk } },
+        projection,
+      ).lean();
+      out.push(...docs);
+    }
+    return out;
+  }
+
   async withPrAndSlInvoiceRefs(rows = []) {
     const purchaseNumbers = collectPrPurchaseInvoiceNumbers(rows);
     const salesNumbers = collectSlSalesInvoiceNumbers(rows);
 
     const [purchaseInvoices, salesInvoices] = await Promise.all([
-      purchaseNumbers.length
-        ? PurchaseInvoice.find(
-            { PurchaseInvoice: { $in: purchaseNumbers } },
-            { PurchaseInvoice: 1, InvoiceRef: 1 },
-          ).lean()
-        : [],
-      salesNumbers.length
-        ? SalesInvoice.find(
-            { SalesInvoice: { $in: salesNumbers } },
-            { SalesInvoice: 1, SalesFlowRef: 1 },
-          ).lean()
-        : [],
+      this.#findByChunks(PurchaseInvoice, "PurchaseInvoice", purchaseNumbers, {
+        PurchaseInvoice: 1,
+        InvoiceRef: 1,
+      }),
+      this.#findByChunks(SalesInvoice, "SalesInvoice", salesNumbers, {
+        SalesInvoice: 1,
+        SalesFlowRef: 1,
+      }),
     ]);
 
     const invoiceRefByPurchaseInvoice = {};

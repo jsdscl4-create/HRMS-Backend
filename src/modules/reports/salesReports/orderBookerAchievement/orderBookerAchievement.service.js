@@ -98,7 +98,12 @@ const addQty = (map, key, carton, amount = 0) => {
 export const buildOrderBookerAchievementRows = async (filters = {}) => {
   await repo.ensureIndexes();
   const { startDate, endDate } = periodFromMonth(filters.month);
-  const storeId = filters.storeId || orderBookerAchievementDefaultStoreId;
+  const scopedStores = Array.isArray(filters.storeIds)
+    ? filters.storeIds.map(String).filter(Boolean)
+    : [];
+  const storeId =
+    filters.storeId ||
+    (scopedStores.length ? scopedStores : orderBookerAchievementDefaultStoreId);
 
   const [products, bookers, distributors, targets, orderLines, dcLines] =
     await Promise.all([

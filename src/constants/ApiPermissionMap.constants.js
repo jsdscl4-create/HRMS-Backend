@@ -5,7 +5,7 @@
  * Default: gate write methods only so GET option lists stay usable on forms.
  * Reports and user admin list also gate GET.
  * Unmapped paths / GET option endpoints stay open for authenticated users.
- * COA list/stage4 stay open and are filtered by assigned ChartOfAccounts.
+ * COA list/stage4 stay open for forms. Report COA lists use assigned ChartOfAccounts; empty assignment shows none; isBoss sees all.
  */
 
 const WRITE = ["POST", "PATCH", "PUT", "DELETE"];
@@ -84,6 +84,8 @@ export const apiPermissionMap = [
     "Bounce Cheque",
   ]),
   entry("/api/fixed-asset/create", ["FIXED ASSET ADD"], ["POST"]),
+  entry("/api/fixed-asset/postDepreciation", ["FIXED ASSET ADD"], ["POST"]),
+  entry("/api/FixedAsset/postDepreciation", ["FIXED ASSET ADD"], ["POST"]),
   entry("/api/fixed-asset", [
     "FIXED ASSET LIST",
     "FIXED ASSET ADD",
@@ -102,10 +104,17 @@ export const apiPermissionMap = [
     ["Year End Procedure", "Costing", "Administrative"],
     ["GET", "POST"],
   ),
+  entry("/api/costing", ["Costing"], ["GET", "POST"]),
+  entry("/api/Costing", ["Costing"], ["GET", "POST"]),
   entry(
-    "/api/financial-year",
+    "/api/financial-year/set-active",
     ["Financial Year", "Administrative"],
-    ["GET", "PUT", "POST"],
+    ["PUT"],
+  ),
+  entry(
+    "/api/financial-year/validate-date",
+    ["Financial Year", "Administrative"],
+    ["POST"],
   ),
 
   entry("/api/vendor", [
@@ -328,6 +337,20 @@ export const apiPermissionMap = [
     "Add Loan Opening",
     "Edit Loan Opening",
   ]),
+  entry("/api/advance-account", ["Administrative"]),
+  entry("/api/EmployeeEBFAccount", [
+    "List EBF Opening",
+    "Add EBF Opening",
+    "Edit EBF Opening",
+    "Administrative",
+  ]),
+  entry("/api/EmployeeLoanAccount", [
+    "List Loan Opening",
+    "Add Loan Opening",
+    "Edit Loan Opening",
+    "Administrative",
+  ]),
+  entry("/api/EmployeeAdvanceAccount", ["Administrative"]),
   entry("/api/bad-debt-account", [
     "List Bad Debt Opening",
     "Add Bad Debt Opening",
@@ -435,6 +458,11 @@ export const apiPermissionMap = [
   entry("/api/sales-invoice/bulk-post", ["Post Sales"], ["PATCH"]),
   entry("/api/sales-invoice/unpost", ["UnPost Sales"], ["PATCH"]),
   entry("/api/sales-invoice/bulk-unpost", ["UnPost Sales"], ["PATCH"]),
+  entry(
+    "/api/sales-invoice/delete",
+    ["Delete Sales Invoice", "Delete Sales"],
+    ["PATCH"],
+  ),
   entry("/api/sales-invoice/remarks", withRealize("Add Remarks", "Edit Sales"), [
     "PATCH",
   ]),
@@ -689,6 +717,21 @@ export const apiPermissionMap = [
     null,
   ),
   entry(
+    "/api/order-booker-target/create",
+    ["Add Order Booker Target"],
+    ["POST"],
+  ),
+  entry(
+    "/api/order-booker-target/updateTarget",
+    ["Edit Order Booker Target"],
+    ["PUT", "PATCH"],
+  ),
+  entry(
+    "/api/order-booker-target/deleteTarget",
+    ["Delete Order Booker Target"],
+    ["DELETE"],
+  ),
+  entry(
     "/api/order-booker-target",
     [
       "List Order Booker Target",
@@ -698,6 +741,17 @@ export const apiPermissionMap = [
       "View Order Booker Target",
     ],
     null,
+  ),
+  entry("/api/Target/create", ["Add Order Booker Target"], ["POST"]),
+  entry(
+    "/api/Target/updateTarget",
+    ["Edit Order Booker Target"],
+    ["PUT", "PATCH"],
+  ),
+  entry(
+    "/api/Target/deleteTarget",
+    ["Delete Order Booker Target"],
+    ["DELETE"],
   ),
   entry(
     "/api/Target",
@@ -727,6 +781,16 @@ export const apiPermissionMap = [
     ["PATCH", "DELETE"],
   ),
   entry(
+    "/api/cash-receipt/post",
+    withRealize("Post Cash Receipt"),
+    ["PATCH"],
+  ),
+  entry(
+    "/api/cash-receipt/unpost",
+    withRealize("UnPost Cash Receipt"),
+    ["PATCH"],
+  ),
+  entry(
     "/api/cash-receipt/list",
     withRealize("List Cash Receipt Voucher", "View Cash Receipt"),
     ["GET"],
@@ -751,6 +815,8 @@ export const apiPermissionMap = [
     ["Delete Cash Payment"],
     ["DELETE"],
   ),
+  entry("/api/cash-payment/post", ["Post Cash Payment"], ["PATCH"]),
+  entry("/api/cash-payment/unpost", ["UnPost Cash Payment"], ["PATCH"]),
   entry(
     "/api/cash-payment/list",
     ["List Cash Payment Voucher", "View Cash Payment"],
@@ -771,6 +837,8 @@ export const apiPermissionMap = [
     ["Edit Bank Receipt", "Post Bank Receipt", "UnPost Bank Receipt"],
     ["PATCH"],
   ),
+  entry("/api/bank-receipt/post", ["Post Bank Receipt"], ["PATCH"]),
+  entry("/api/bank-receipt/unpost", ["UnPost Bank Receipt"], ["PATCH"]),
   entry(
     "/api/bank-receipt/list",
     ["List Bank Receipt Voucher", "View Bank Receipt"],
@@ -796,6 +864,8 @@ export const apiPermissionMap = [
     ["Delete Bank Payment"],
     ["DELETE"],
   ),
+  entry("/api/bank-payment/post", ["Post Bank Payment"], ["PATCH"]),
+  entry("/api/bank-payment/unpost", ["UnPost Bank Payment"], ["PATCH"]),
   entry(
     "/api/bank-payment/list",
     ["List Bank Payment Voucher", "View Bank Payment"],
@@ -816,6 +886,8 @@ export const apiPermissionMap = [
     ["Edit Journal Voucher", "Post Journal Voucher", "UnPost Journal Voucher"],
     ["PATCH"],
   ),
+  entry("/api/journal-voucher/post", ["Post Journal Voucher"], ["PATCH"]),
+  entry("/api/journal-voucher/unpost", ["UnPost Journal Voucher"], ["PATCH"]),
   entry(
     "/api/journal-voucher/list",
     ["List Journal Voucher", "View Journal Voucher"],
@@ -836,6 +908,28 @@ export const apiPermissionMap = [
   ),
   entry(
     "/api/payment-received/post-voucher",
+    withRealize(
+      "Add Payment Receipt",
+      "Edit Payment Receipt",
+      "Payment Recipt Edit",
+      "Add Distributor Payment Receipt",
+      "Edit Distributor Payment Receipt",
+      "Distributor Realize Payment",
+    ),
+    ["POST"],
+  ),
+  entry(
+    "/api/payment-received/update",
+    ["Edit Payment Receipt", "Payment Recipt Edit"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/payment-received/delete",
+    ["Delete Payment Receipt"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/payment-received/unpost-voucher",
     withRealize(
       "Add Payment Receipt",
       "Edit Payment Receipt",
@@ -932,15 +1026,90 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry(
-    "/api/customer-cheque/",
+    "/api/customer-cheque/unused",
     withRealize(
       "List Customer Cheque",
       "View Customer Cheque",
+      "Invoice Aging",
       "Cheque register",
       "Cheque Deposit",
       "Chq Cleare",
     ),
     ["GET"],
+  ),
+  entry(
+    "/api/customer-cheque/Allunused",
+    withRealize(
+      "List Customer Cheque",
+      "View Customer Cheque",
+      "Invoice Aging",
+      "Cheque register",
+      "Cheque Deposit",
+      "Chq Cleare",
+    ),
+    ["GET"],
+  ),
+  entry(
+    "/api/customer-cheque/allunused",
+    withRealize(
+      "List Customer Cheque",
+      "View Customer Cheque",
+      "Invoice Aging",
+    ),
+    ["GET"],
+  ),
+  entry(
+    "/api/customer-cheque/open-invoices",
+    withRealize("Add Customer Cheque", "List Customer Cheque"),
+    ["GET"],
+  ),
+  entry(
+    "/api/customer-cheque/delete",
+    ["Delete Customer Cheque"],
+    ["DELETE"],
+  ),
+  entry(
+    "/api/customer-cheque/",
+    withRealize(
+      "List Customer Cheque",
+      "View Customer Cheque",
+      "Delete Customer Cheque",
+      "Cheque register",
+      "Cheque Deposit",
+      "Chq Cleare",
+      "ChangeStatus",
+    ),
+    null,
+  ),
+  entry(
+    "/api/CustomerChqRecived",
+    withRealize(
+      "Add Customer Cheque",
+      "List Customer Cheque",
+      "View Customer Cheque",
+      "Delete Customer Cheque",
+      "Invoice Aging",
+      "Cheque register",
+      "Cheque Deposit",
+      "Chq Cleare",
+      "ChangeStatus",
+    ),
+    null,
+  ),
+  entry(
+    "/CustomerChqRecived",
+    withRealize(
+      "Add Customer Cheque",
+      "List Customer Cheque",
+      "View Customer Cheque",
+      "Delete Customer Cheque",
+      "Invoice Aging",
+      "Cheque register",
+      "Cheque Deposit",
+      "Chq Cleare",
+      "ChangeStatus",
+    ),
+    null,
   ),
   entry(
     "/api/rc/create",
@@ -950,6 +1119,11 @@ export const apiPermissionMap = [
   entry(
     "/api/rc/update",
     ["Edit RC", "Edit Distributor RC", "Post RC", "Post Distributor RC"],
+    ["PATCH"],
+  ),
+  entry(
+    "/api/rc/post",
+    ["Post RC", "Post Distributor RC"],
     ["PATCH"],
   ),
   entry(
@@ -980,6 +1154,11 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry(
+    "/api/distributor-sale-order/delete",
+    ["Delete Distributor SaleOrder"],
+    ["PATCH"],
+  ),
+  entry(
     "/api/distributor-sale-order",
     [
       "Distributor SaleOrder List",
@@ -987,12 +1166,24 @@ export const apiPermissionMap = [
       "Distributor SaleOrder Bulk Add",
       "Distributor SaleOrder View",
       "Distributor Sale Order Edit",
+      "Delete Distributor SaleOrder",
     ],
     null,
   ),
   entry(
+    "/api/distributor-delivery-challan/delete",
+    ["Delete Order DC"],
+    ["PATCH"],
+  ),
+  entry(
     "/api/distributor-delivery-challan",
-    ["Order DC List", "Add Order DC", "Edit Order DC", "View Order DC"],
+    [
+      "Order DC List",
+      "Add Order DC",
+      "Edit Order DC",
+      "View Order DC",
+      "Delete Order DC",
+    ],
     null,
   ),
   // Sale Order / Invoice forms both load TPSale from this GET.
@@ -1015,11 +1206,17 @@ export const apiPermissionMap = [
     ["GET"],
   ),
   entry(
+    "/api/distributor-sale-invoice/delete",
+    ["Delete Distributor Invoice"],
+    ["PATCH"],
+  ),
+  entry(
     "/api/distributor-sale-invoice",
     [
       "Distributor Invoice List",
       "Add Distributor Invoice",
       "View Distributor Invoice",
+      "Delete Distributor Invoice",
     ],
     null,
   ),
@@ -1134,6 +1331,13 @@ export const apiPermissionMap = [
     ["Tax Report"],
     ["POST"],
   ),
+  entry(
+    "/api/reports/account-reports/general-ledger/ContraAccount",
+    ["General Ledger"],
+    ["GET"],
+  ),
+  entry("/api/GernalLager/ContraAccount", ["General Ledger"], ["GET"]),
+  entry("/GernalLager/ContraAccount", ["General Ledger"], ["GET"]),
   entry(
     "/api/reports/account-reports/cash-book",
     ["Cash Book"],

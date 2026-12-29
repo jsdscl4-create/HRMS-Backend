@@ -6,6 +6,8 @@ import {
   createJournalVoucherService,
   journalVoucherDetailService,
   journalVoucherListService,
+  postJournalVoucherService,
+  unpostJournalVoucherService,
   updateJournalVoucherService,
 } from "./journalVoucher.service.js";
 
@@ -23,6 +25,24 @@ export const updateJournalVoucherController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.journalVoucherUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const postJournalVoucherController = catchAsync(async (req, res) => {
+  const data = await postJournalVoucherService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.journalVoucherPostedSuccessfully,
+    data,
+  });
+});
+
+export const unpostJournalVoucherController = catchAsync(async (req, res) => {
+  const data = await unpostJournalVoucherService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.journalVoucherUnpostedSuccessfully,
     data,
   });
 });

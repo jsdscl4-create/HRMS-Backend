@@ -8,6 +8,8 @@ import {
   buildKnockoffFromVoucharData,
 } from "../../../utils/knockoff.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
+import { applyPartyControlAccounts } from "../../../utils/applyPartyControlAccounts.js";
+import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -15,6 +17,13 @@ import {
 import { PaymentReceivedRepository } from "./paymentReceived.repository.js";
 
 const paymentReceivedRepository = new PaymentReceivedRepository();
+
+/** JS-ERP receipt numbers are 6-digit sequences: 010502 → 010503. */
+const nextReceiptNumber = (lastNumber) =>
+  String((Number(String(lastNumber ?? "").replace(/\D/g, "")) || 0) + 1).padStart(
+    6,
+    "0",
+  );
 
 const assertMonthOpen = async (reciptDate, userId) => {
   const closeMonths =
@@ -35,6 +44,30 @@ const knockoffMeta = (doc) => ({
   VoucherDate: doc.ReciptDate,
 });
 
+const paymentReceivedStatusKey = (status) =>
+  String(status ?? "")
+    .trim()
+    .toLowerCase();
+
+const isPaymentReceivedPosted = (status) => {
+  if (status === true || status === 1) return true;
+  const value = paymentReceivedStatusKey(status);
+  return (
+    value === "accepted" ||
+    value === "true" ||
+    value === "1" ||
+    value === "post"
+  );
+};
+
+const isPaymentReceivedRejected = (status) => {
+  const value = paymentReceivedStatusKey(status);
+  return value === "rejected" || value === "reject";
+};
+
+const isPaymentReceivedOpen = (status) =>
+  !isPaymentReceivedPosted(status) && !isPaymentReceivedRejected(status);
+
 const totalsFromLines = (rows = []) => {
   let TotalDebit = 0;
   let TotalCredit = 0;
@@ -48,23 +81,20 @@ const totalsFromLines = (rows = []) => {
 export const createPaymentReceivedService = async (data, userId) => {
   await assertMonthOpen(data.ReciptDate, userId);
 
-  const isAdvance = isAdvanceReceipt(data.ReciptData);
+  const ReciptData = await applyPartyControlAccounts(data.ReciptData);
+  const isAdvance = isAdvanceReceipt(ReciptData);
   const knockoffRows = isAdvance
     ? []
-    : buildKnockoffFromVoucharData(data.ReciptData);
+    : buildKnockoffFromVoucharData(ReciptData);
 
   const session = await mongoose.startSession();
   try {
     let created;
     await session.withTransaction(async () => {
-      const prefix = getReceiptMonthPrefix("PRC", data.ReciptDate);
+      await stampSalesInvoiceStoreOnLines(ReciptData, session);
       const lastNumber =
-        await paymentReceivedRepository.findLastReciptNumber(prefix, session);
-      const ReciptNumber = getNextReceiptVoucherNumber(
-        "PRC",
-        data.ReciptDate,
-        lastNumber,
-      );
+        await paymentReceivedRepository.findLastReciptNumber(session);
+      const ReciptNumber = nextReceiptNumber(lastNumber);
 
       created = await paymentReceivedRepository.create(
         {
@@ -73,7 +103,7 @@ export const createPaymentReceivedService = async (data, userId) => {
           ReciptDate: data.ReciptDate,
           PaidTo: data.PaidTo || "",
           ReciptMainAccount: data.ReciptMainAccount,
-          ReciptData: data.ReciptData,
+          ReciptData,
           Type: data.Type || "",
           forDis: data.forDis || "No",
           status: "Pending",
@@ -127,7 +157,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
   try {
     let resultId;
     await session.withTransaction(async () => {
-      const doc = await paymentReceivedRepository.findById(
+      const doc = await paymentReceivedRepository.findLeanById(
         paymentReceivedId,
         session,
       );
@@ -137,7 +167,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           labels.paymentReceivedNotFound,
         );
       }
-      if (doc.status !== "Pending") {
+      if (!isPaymentReceivedOpen(doc.status)) {
         throw new AppError(
           HTTP_STATUS.BAD_REQUEST,
           labels.paymentReceivedAlreadyProcessed,
@@ -181,30 +211,60 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
       }
 
       // Accepted → voucher create (knockoff pehle create pe ho chuka / advance pe skip)
-      const { TotalDebit, TotalCredit } = totalsFromLines(doc.ReciptData);
-      const voucher = await paymentReceivedRepository.createVoucher(
-        {
-          VoucherType: "PRC",
-          VoucherNumber: doc.ReciptNumber,
-          VoucherDate: doc.ReciptDate,
-          PaidTo: doc.PaidTo || "",
-          Ref: doc.Ref || "",
-          Type: doc.Type || "",
-          VoucherMainAccount: doc.ReciptMainAccount,
-          VoucharData: doc.ReciptData,
-          TotalDebit,
-          TotalCredit,
-          status: true,
-          createdBy: userId,
-        },
-        session,
-      );
+      const existingVoucher =
+        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
+        (await paymentReceivedRepository.findVoucherByNumber(
+          doc.ReciptNumber,
+          session,
+        ));
+      let voucher = existingVoucher;
+      if (voucher?._id) {
+        voucher = await paymentReceivedRepository.setVoucherPosted(
+          voucher._id,
+          true,
+          session,
+        );
+      } else if (!doc.Voucher) {
+        const VoucharData = await stampSalesInvoiceStoreOnLines(
+          await applyPartyControlAccounts(doc.ReciptData),
+          session,
+        );
+        const { TotalDebit, TotalCredit } = totalsFromLines(VoucharData);
+        const prefix = getReceiptMonthPrefix("PRC", doc.ReciptDate);
+        const lastVoucherNumber =
+          await paymentReceivedRepository.findLastPrcNumberForMonth(
+            prefix,
+            session,
+          );
+        const VoucherNumber = getNextReceiptVoucherNumber(
+          "PRC",
+          doc.ReciptDate,
+          lastVoucherNumber,
+        );
+        voucher = await paymentReceivedRepository.createVoucher(
+          {
+            VoucherType: "PRC",
+            VoucherNumber,
+            VoucherDate: doc.ReciptDate,
+            PaidTo: doc.PaidTo || "",
+            Ref: doc.Ref || "",
+            Type: doc.Type || "",
+            VoucherMainAccount: doc.ReciptMainAccount,
+            VoucharData,
+            TotalDebit,
+            TotalCredit,
+            status: true,
+            createdBy: userId,
+          },
+          session,
+        );
+      }
 
       await paymentReceivedRepository.updateById(
         doc._id,
         {
           status: "Accepted",
-          Voucher: voucher._id,
+          ...(voucher?._id ? { Voucher: voucher._id } : {}),
           RejectReson: "",
         },
         session,
@@ -214,7 +274,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           userId,
           action: "Post",
           page: "PaymentReciept",
-          refNumber: voucher.VoucherNumber || doc.ReciptNumber,
+          refNumber: voucher?.VoucherNumber || doc.ReciptNumber,
           responseStatus: 200,
           payload: { ReciptNumber: doc.ReciptNumber },
         },
@@ -238,6 +298,85 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
   }
 };
 
+export const unpostPaymentReceivedVoucherService = async (data, userId) => {
+  const { paymentReceivedId } = data;
+  const session = await mongoose.startSession();
+  try {
+    let resultId;
+    await session.withTransaction(async () => {
+      const doc = await paymentReceivedRepository.findLeanById(
+        paymentReceivedId,
+        session,
+      );
+      if (!doc) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.paymentReceivedNotFound,
+        );
+      }
+      if (!isPaymentReceivedPosted(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.paymentReceivedNotPosted,
+        );
+      }
+
+      await assertMonthOpen(doc.ReciptDate, userId);
+
+      const voucher =
+        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
+        (await paymentReceivedRepository.findVoucherByNumber(
+          doc.ReciptNumber,
+          session,
+        ));
+      if (voucher?._id) {
+        await paymentReceivedRepository.setVoucherPosted(
+          voucher._id,
+          false,
+          session,
+        );
+      }
+
+      await paymentReceivedRepository.updateById(
+        doc._id,
+        {
+          $set: {
+            status: "Pending",
+            RejectReson: "",
+          },
+        },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId,
+          action: "Unpost",
+          page: "PaymentReciept",
+          refNumber: doc.ReciptNumber,
+          responseStatus: 200,
+          payload: { ReciptNumber: doc.ReciptNumber },
+        },
+        session,
+      );
+      resultId = doc._id;
+    });
+
+    return await paymentReceivedRepository.findDetailedById(resultId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+const wantsOpenOnly = (query = {}) => {
+  const status = String(query.status || query.openOnly || "")
+    .trim()
+    .toLowerCase();
+  return ["unposted", "open", "pending", "1", "true", "yes"].includes(status);
+};
+
 export const paymentReceivedListService = async (query = {}) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
@@ -259,17 +398,196 @@ export const paymentReceivedListService = async (query = {}) => {
     limit: limitRaw,
     forDis: query.forDis,
     search: query.search,
+    openOnly: wantsOpenOnly(query),
   });
 };
 
-export const paymentReceivedDetailService = async (paymentReceivedId) => {
-  let doc =
-    await paymentReceivedRepository.findDetailedById(paymentReceivedId);
-  if (!doc) {
-    doc =
-      await paymentReceivedRepository.findDetailedByVoucherId(
-        paymentReceivedId,
+export const updatePaymentReceivedService = async (data, userId) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const doc = await paymentReceivedRepository.findLeanById(
+        data.paymentReceivedId,
+        session,
       );
+      if (!doc) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.paymentReceivedNotFound,
+        );
+      }
+      if (isPaymentReceivedPosted(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.paymentReceivedCannotEditPosted,
+        );
+      }
+      if (isPaymentReceivedRejected(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.paymentReceivedCannotEditRejected,
+        );
+      }
+
+      await assertMonthOpen(doc.ReciptDate, userId);
+      await assertMonthOpen(data.ReciptDate, userId);
+
+      if (!doc.isAdvance) {
+        const oldKnockoff = buildKnockoffFromVoucharData(doc.ReciptData);
+        if (oldKnockoff.length) {
+          await applyInvoiceKnockoff({
+            invoiceData: oldKnockoff,
+            meta: knockoffMeta(doc),
+            reverse: true,
+            session,
+          });
+        }
+      }
+
+      const ReciptData = await stampSalesInvoiceStoreOnLines(
+        await applyPartyControlAccounts(data.ReciptData),
+        session,
+      );
+      const isAdvance = isAdvanceReceipt(ReciptData);
+      const knockoffRows = isAdvance
+        ? []
+        : buildKnockoffFromVoucharData(ReciptData);
+
+      await paymentReceivedRepository.updateById(
+        doc._id,
+        {
+          Ref: data.Ref || "",
+          ReciptDate: data.ReciptDate,
+          PaidTo: data.PaidTo || "",
+          ReciptMainAccount: data.ReciptMainAccount,
+          ReciptData,
+          Type: data.Type || "",
+          isAdvance,
+        },
+        session,
+      );
+
+      if (!isAdvance && knockoffRows.length) {
+        await applyInvoiceKnockoff({
+          invoiceData: knockoffRows,
+          meta: {
+            VoucherNumber: doc.ReciptNumber,
+            VoucherType: "PRC",
+            VoucherDate: data.ReciptDate,
+          },
+          reverse: false,
+          session,
+        });
+      }
+
+      await writeActivityLog(
+        {
+          userId,
+          action: "update",
+          page: "PaymentReciept",
+          refNumber: doc.ReciptNumber,
+          responseStatus: 200,
+          payload: { ReciptNumber: doc.ReciptNumber },
+        },
+        session,
+      );
+      updatedId = doc._id;
+    });
+
+    return await paymentReceivedRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const deletePaymentReceivedService = async (data, user) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const doc = await paymentReceivedRepository.findLeanById(
+        data.paymentReceivedId,
+        session,
+      );
+      if (!doc) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.paymentReceivedNotFound,
+        );
+      }
+      if (isPaymentReceivedPosted(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.paymentReceivedCannotDeletePosted,
+        );
+      }
+
+      await assertMonthOpen(doc.ReciptDate, user?.userId);
+
+      const voucher =
+        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
+        (await paymentReceivedRepository.findVoucherByNumber(
+          doc.ReciptNumber,
+          session,
+        ));
+      if (voucher?.status === true) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.paymentReceivedCannotDeletePosted,
+        );
+      }
+
+      if (isPaymentReceivedOpen(doc.status) && !doc.isAdvance) {
+        const knockoffRows = buildKnockoffFromVoucharData(doc.ReciptData);
+        if (knockoffRows.length) {
+          await applyInvoiceKnockoff({
+            invoiceData: knockoffRows,
+            meta: knockoffMeta(doc),
+            reverse: true,
+            session,
+          });
+        }
+      }
+
+      if (voucher?._id) {
+        await paymentReceivedRepository.deleteVoucherById(voucher._id, session);
+      }
+
+      await paymentReceivedRepository.deleteById(doc._id, session);
+      await writeActivityLog(
+        {
+          userId: user?.userId,
+          action: "Delete",
+          page: "PaymentReciept",
+          refNumber: doc.ReciptNumber,
+          responseStatus: 200,
+          payload: { ReciptNumber: doc.ReciptNumber },
+        },
+        session,
+      );
+      deletedId = doc._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const paymentReceivedDetailService = async (paymentReceivedId) => {
+  const raw = String(paymentReceivedId ?? "").trim();
+  let doc = await paymentReceivedRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await paymentReceivedRepository.findDetailedByVoucherId(raw);
+  }
+  if (!doc && raw) {
+    doc = await paymentReceivedRepository.findDetailedByReciptNumber(raw);
   }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.paymentReceivedNotFound);

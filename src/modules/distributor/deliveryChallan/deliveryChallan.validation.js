@@ -91,3 +91,9 @@ export const cancelDeliveryChallanSchema = z
     deliveryChallanId: objectId("deliveryChallanId"),
   })
   .strict();
+
+export const deleteDeliveryChallanSchema = z
+  .object({
+    deliveryChallanId: objectId("deliveryChallanId"),
+  })
+  .strict();

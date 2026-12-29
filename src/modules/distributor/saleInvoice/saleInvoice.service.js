@@ -7,11 +7,13 @@ import { getNextCode } from "../../../utils/nextCode.js";
 import { money } from "../../../utils/number.js";
 import { idHex as idOf, toObjectId } from "../../../utils/objectId.js";
 import {
+  normalizeAdministrativeAccounts,
   resolveAdminAccountId,
-  withCoaAccountFallbacks,
 } from "../../../utils/administrativeAccounts.js";
+import { assertVoucherLinesHaveAccounts } from "../../../utils/assertAdminVoucherAccounts.js";
 import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.js";
 import { loadClientLedger } from "../../../utils/knockoff.js";
+import { withComputedPriceList } from "../../../utils/priceListSchemeNet.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 
 const repository = new DistributorSaleInvoiceRepository();
@@ -223,6 +225,8 @@ const buildDslVoucher = ({
   TotalDebit = money(TotalDebit);
   TotalCredit = money(TotalCredit);
 
+  assertVoucherLinesHaveAccounts(VoucharData);
+
   return {
     VoucherType: "DSL",
     VoucherNumber: buildDistributorSalesVoucherNumber(invoiceCode),
@@ -254,18 +258,8 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
       labels.distributorSaleInvoiceAdminNotFound,
     );
   }
-  // FE Administrative form also name-matches COA when saved fields are empty —
-  // use the same fallback so DSL create doesn't fail on unset customers/etc.
-  const chartAccounts = await repository.findChartAccountsForAdmin();
-  const admin = withCoaAccountFallbacks(adminRaw, chartAccounts, [
-    "customers",
-    "salesRevenue",
-    "tradeOffer",
-    "specialDiscount",
-    "specialTradeOffer",
-    "transporter",
-    "distributorDiscount",
-  ]);
+  // Strict: only accounts saved on Administrative (no COA name-guess).
+  const admin = normalizeAdministrativeAccounts(adminRaw);
 
   const totalFromBody = Number(data.TotalAmount);
   const TotalAmount =
@@ -371,6 +365,17 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
   }
 };
 
+const withSaleOrderNumbers = async (rows = []) => {
+  const list = Array.isArray(rows) ? rows : [];
+  const byDc = await repository.findSaleOrderNumbersByDcCodes(
+    list.map((row) => row?.DcNumber),
+  );
+  return list.map((row) => ({
+    ...row,
+    SaleOrderNumbers: byDc.get(String(row?.DcNumber || "")) || [],
+  }));
+};
+
 export const distributorSaleInvoiceListService = async (query = {}) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
@@ -384,18 +389,38 @@ export const distributorSaleInvoiceListService = async (query = {}) => {
 
   // No page/limit → full list (payment receipt picker, etc.)
   if (!hasPaging) {
-    return await repository.findAll();
+    return await withSaleOrderNumbers(await repository.findAll());
   }
 
-  return await repository.findPage({
+  const page = await repository.findPage({
     page: pageRaw,
     limit: limitRaw,
     search: query.search,
   });
+  return {
+    ...page,
+    data: await withSaleOrderNumbers(page?.data),
+  };
+};
+
+export const distributorSaleInvoiceByDistributorsService = async (body = {}) => {
+  const distributorIds = Array.isArray(body.distributorIds)
+    ? body.distributorIds
+    : [];
+  return await repository.findByDistributors(distributorIds);
 };
 
 export const distributorSaleInvoiceDetailService = async (invoiceId) => {
-  const doc = await repository.findDetailedById(invoiceId);
+  const raw = String(invoiceId ?? "").trim();
+  let doc = await repository.findDetailedById(raw);
+  // GL / voucher links open /DistrbutorInvoiceView/{DitributorInvoiceCode}.
+  if (!doc && raw) {
+    const code = raw.replace(/^DSL/i, "");
+    const byCode = await repository.findByInvoiceCode(code);
+    if (byCode?._id) {
+      doc = await repository.findDetailedById(byCode._id);
+    }
+  }
   if (!doc) {
     throw new AppError(
       HTTP_STATUS.NOT_FOUND,
@@ -403,6 +428,53 @@ export const distributorSaleInvoiceDetailService = async (invoiceId) => {
     );
   }
   return doc;
+};
+
+export const deleteDistributorSaleInvoiceService = async (data) => {
+  const session = await mongoose.startSession();
+  try {
+    let deletedId;
+    await session.withTransaction(async () => {
+      const invoice = await repository.findById(
+        data.distributorSaleInvoiceId,
+        session,
+      );
+      if (!invoice) {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.distributorSaleInvoiceNotFound,
+        );
+      }
+
+      if (money(invoice.RecivedAmount) > 0) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.distributorSaleInvoiceCannotDeletePaid,
+        );
+      }
+
+      const voucherNumber =
+        String(invoice.VoucherRef || "").trim() ||
+        buildDistributorSalesVoucherNumber(invoice.DitributorInvoiceCode);
+      if (voucherNumber) {
+        await repository.deleteVoucherByNumber(voucherNumber, session);
+      }
+
+      const dcCode = String(invoice.DcNumber || "").trim();
+      if (dcCode) {
+        await repository.updateDcStatusByCode(dcCode, "Delivered", session);
+      }
+
+      await repository.deleteById(invoice._id, session);
+      deletedId = invoice._id;
+    });
+    return { _id: deletedId };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };
 
 export const distributorLedgerService = async (distributorId, asOfDate) => {
@@ -450,6 +522,8 @@ export const distributorPriceListService = async (distributorId) => {
   // No assigned price list → still 200 so FE can fall back to product rates
   return {
     distributor: result.distributor,
-    priceList: result.priceList || null,
+    priceList: result.priceList
+      ? withComputedPriceList(result.priceList)
+      : null,
   };
 };

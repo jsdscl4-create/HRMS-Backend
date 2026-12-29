@@ -1,3 +1,4 @@
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { PhysicalVsSystemStock } from "./physicalVsSystemStock.model.js";
 
 export class PhysicalVsSystemStockRepository {
@@ -18,10 +19,7 @@ export class PhysicalVsSystemStockRepository {
   }
 
   async findLastDocumentNumber() {
-    const last = await PhysicalVsSystemStock.findOne({}, { DocumentNumber: 1 })
-      .sort({ _id: -1 })
-      .lean();
-    return last?.DocumentNumber;
+    return findMaxNumericCode(PhysicalVsSystemStock, "DocumentNumber");
   }
 
   /** One physical stock per calendar date (excludeId for update). */

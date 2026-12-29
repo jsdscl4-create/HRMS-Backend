@@ -40,16 +40,12 @@ export class AllowanceTypeRepository {
     return await AllowanceType.findByIdAndUpdate(
       data?._id,
       pickEditable(data),
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
   async deleteById(data) {
-    return await AllowanceType.findByIdAndUpdate(
-      data?._id,
-      { softDelete: true },
-      { new: true },
-    );
+    return await AllowanceType.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

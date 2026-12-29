@@ -10,12 +10,11 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { PaymentReceived } from "../../../transactions/paymentReceived/paymentReceived.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const numExpr = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const numExpr = (field) => voucherAmountExpr(field);
 
 let indexesReady = false;
 
@@ -97,7 +96,7 @@ export class PaymentRealizeRepository {
     );
   }
 
-  async findRawLines({ startDate, endDate, accountId, storeId }) {
+  async findRawLines({ startDate, endDate, accountId, storeId, storeIds }) {
     const match = {
       ReciptDate: { $gte: startDate, $lte: endDate },
     };
@@ -106,6 +105,12 @@ export class PaymentRealizeRepository {
     }
 
     const storeMatch = (() => {
+      const scoped = Array.isArray(storeIds) && storeIds.length ? storeIds : null;
+      if (scoped) {
+        const values = oidList(scoped.filter((id) => id !== "0"));
+        if (scoped.map(String).includes("0")) values.push("0");
+        return values.length ? { "ReciptData.store": { $in: values } } : { "ReciptData.store": { $in: [] } };
+      }
       if (storeId == null) return null;
       if (storeId === paymentRealizeHeadOfficeStoreId) {
         return { "ReciptData.store": "0" };

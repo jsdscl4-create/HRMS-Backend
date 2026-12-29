@@ -3,7 +3,6 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { labels } from "../../../../labels/index.js";
 import { catchAsync } from "../../../../utils/catchAsync.js";
 import { sendResponse } from "../../../../utils/sendResponse.js";
-import { isSuperAdminUser } from "../../../../utils/userAccess.js";
 import { distributorStockFlowReportService } from "./distributorStockFlow.service.js";
 
 const toFilters = (body = {}) => {
@@ -26,27 +25,6 @@ const toFilters = (body = {}) => {
   };
 };
 
-/** Restrict storeIds to logged-in user's Store assignments (non–super-admin). */
-const scopeStoreIdsForUser = (storeIds = [], user) => {
-  if (!user || isSuperAdminUser(user)) return storeIds;
-  const allowed = (Array.isArray(user.Store) ? user.Store : [])
-    .map((id) => String(id?._id ?? id ?? "").trim())
-    .filter(Boolean);
-  if (!allowed.length) return storeIds;
-
-  const allowSet = new Set(allowed);
-  if (!storeIds.length) return allowed;
-
-  const scoped = storeIds.filter((id) => allowSet.has(String(id)));
-  if (!scoped.length) {
-    throw new AppError(
-      HTTP_STATUS.FORBIDDEN,
-      labels.unauthorized || "You do not have access to the selected stores",
-    );
-  }
-  return scoped;
-};
-
 export const distributorStockFlowReportController = catchAsync(
   async (req, res) => {
     const body = { ...(req.filters || {}), ...(req.body || {}) };
@@ -63,7 +41,7 @@ export const distributorStockFlowReportController = catchAsync(
         labels.departmentRequired || "Store is required",
       );
     }
-    filters.storeIds = scopeStoreIdsForUser(filters.storeIds, req.user);
+    // Report leaf permission already gates this API — do not narrow by user.Store.
     const data = await distributorStockFlowReportService(filters);
 
     const storeNames = [

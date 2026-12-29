@@ -1,16 +1,23 @@
 import mongoose from "mongoose";
 import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
-import { toObjectId } from "../../../../utils/objectId.js";
+import { idMatchList, toObjectId } from "../../../../utils/objectId.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 /**
  * Legacy purchase invoices store Vendor/Store/Location as id strings.
  * Newer docs may store ObjectIds. Match both.
  */
 const idEq = (field, value) => {
-  const text = String(value || "").trim();
-  if (!text) return null;
-  const objectId = toObjectId(text);
-  const values = objectId ? [text, objectId] : [text];
+  const list = Array.isArray(value) ? value : [value];
+  const values = [];
+  for (const item of list) {
+    const text = String(item || "").trim();
+    if (!text) continue;
+    values.push(text);
+    const objectId = toObjectId(text);
+    if (objectId) values.push(objectId);
+  }
+  if (!values.length) return null;
   return { [field]: mongoose.trusted({ $in: values }) };
 };
 
@@ -19,6 +26,7 @@ const buildMatch = ({
   endDate,
   vendor,
   store,
+  storeIds,
   location,
   postStatus,
   type,
@@ -33,7 +41,7 @@ const buildMatch = ({
   Object.assign(
     match,
     idEq("Vendor", vendor),
-    idEq("Store", store),
+    idEq("Store", storeIds?.length ? storeIds : store),
     idEq("Location", location)
   );
   if (typeof postStatus === "boolean") match.PostStatus = postStatus;
@@ -44,20 +52,13 @@ const buildMatch = ({
 // $sum ignores strings -> $convert keeps totals correct if amounts are stored as strings.
 // Trim first: legacy header Discount/GST values sometimes have leading spaces
 // (e.g. " 133265.666"), which make $convert fail and return 0.
-const num = (path) => ({
-  $convert: {
-    input: {
+const num = (path) => voucherAmountExpr({
       $cond: [
         { $eq: [{ $type: path }, "string"] },
         { $trim: { input: path } },
         path,
       ],
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 // total key -> field inside PurchaseData (real schema names, typos included)
 const SUM_FIELDS = {
@@ -149,7 +150,7 @@ const attachDimensions = async (lines) => {
 
       const docs = await db
         .collection(collection)
-        .find({ _id: { $in: [...unique.values()] } }, { projection })
+        .find({ _id: { $in: idMatchList([...unique.keys()]) } }, { projection })
         .toArray();
       const byId = new Map(docs.map((d) => [String(d._id), d]));
 

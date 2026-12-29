@@ -58,23 +58,16 @@ export class BrandRepository {
     return await Brand.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
   async deleteById(data) {
-    return await Brand.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await Brand.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await Brand.find()
+    return await Brand.find(notDeleted)
       .populate({
         path: "category",
         select: "code CategoryName mastercode vendor",

@@ -6,6 +6,7 @@ import { OrderDc } from "../../../distributor/deliveryChallan/deliveryChallan.mo
 import { DistributorSaleOrder } from "../../../distributor/saleOrder/saleOrder.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
@@ -13,9 +14,7 @@ const text = (value) => String(value ?? "").trim();
 export const num = (field) => ({
   $let: {
     vars: {
-      value: {
-        $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-      },
+      value: voucherAmountExpr(field),
     },
     // Mongo (unlike JS) treats NaN as equal to NaN in $eq.
     in: { $cond: [{ $eq: ["$$value", { $literal: NaN }] }, 0, "$$value"] },
@@ -84,6 +83,8 @@ const saleFields = (line) => ({
   SpecialTO: num(`${line}.SpecialTO`),
   TTS: num(`${line}.TTS`),
   discount: zero,
+  FreeBox: zero,
+  Rate: zero,
 });
 
 const distributorFields = (line) => ({
@@ -115,6 +116,8 @@ const distributorFields = (line) => ({
   SpecialTO: num(`${line}.SpecialTO`),
   TTS: zero,
   discount: num(`${line}.discount`),
+  FreeBox: num(`${line}.FreeBox`),
+  Rate: num(`${line}.Rate`),
 });
 
 const returnFields = (line) => ({
@@ -146,6 +149,8 @@ const returnFields = (line) => ({
   SpecialTO: zero,
   TTS: negative(`${line}.TTS`),
   discount: zero,
+  FreeBox: zero,
+  Rate: zero,
 });
 
 /** Totals: every amount summed, trade offer falls back to discount line by line. */
@@ -153,11 +158,32 @@ const tradeOfferExpr = {
   $cond: [{ $ne: ["$TradeOffer", 0] }, "$TradeOffer", "$discount"],
 };
 
+const freeBoxValueExpr = { $multiply: ["$FreeBox", "$Rate"] };
+
+/** New returns keep lines in SalesData; older documents used SalesReturnData. */
+const returnLinesExpr = {
+  $let: {
+    vars: {
+      modern: {
+        $cond: [{ $isArray: "$SalesData" }, "$SalesData", []],
+      },
+      legacy: {
+        $cond: [{ $isArray: "$SalesReturnData" }, "$SalesReturnData", []],
+      },
+    },
+    in: {
+      $cond: [{ $gt: [{ $size: "$$modern" }, 0] }, "$$modern", "$$legacy"],
+    },
+  },
+};
+
 const totalsGroup = {
   _id: null,
   salesBox: { $sum: "$carton" },
   totalBox: { $sum: "$totalBox1" },
   box: { $sum: "$box" },
+  freeBox: { $sum: "$FreeBox" },
+  freeBoxValue: { $sum: freeBoxValueExpr },
   grossAmount: { $sum: "$GrossAmount" },
   gst: { $sum: "$Gst" },
   advanceTax: { $sum: "$Advancetax" },
@@ -186,19 +212,31 @@ export class SalesDumpRepository {
    * Branch = invoice header match → one document per line → common line shape
    * → line filters. Headers are filtered first so the indexes do the work.
    */
-  branch({ type, lines, build, header, filters, tail }) {
+  branch({ type, lines, build, header, filters, tail, linesExpr = null }) {
     const clientClause = filters.clientField && filters.clientValues
       ? { [filters.clientField]: { $in: filters.clientValues } }
       : {};
-    const productClause = filters.productPrefilter
-      ? { [`${lines}.product`]: { $in: filters.productValues } }
-      : {};
-    return [
+    const productClause =
+      filters.productPrefilter && !linesExpr
+        ? { [`${lines}.product`]: { $in: filters.productValues } }
+        : {};
+    const stages = [
       { $match: { ...header, ...clientClause, ...productClause } },
+    ];
+    if (linesExpr) {
+      stages.push({ $addFields: { [lines]: linesExpr } });
+      if (filters.productPrefilter) {
+        stages.push({
+          $match: { [`${lines}.product`]: { $in: filters.productValues } },
+        });
+      }
+    }
+    stages.push(
       { $unwind: `$${lines}` },
       { $project: shape({ type, prefix: `$${lines}`, fields: build(`$${lines}`) }) },
       ...tail,
-    ];
+    );
+    return stages;
   }
 
   /** The three line sources chained with $unionWith: sales, distributor, returns. */
@@ -251,7 +289,8 @@ export class SalesDumpRepository {
 
     const returned = this.branch({
       type: salesDumpType.returned,
-      lines: "SalesReturnData",
+      lines: "ReturnLines",
+      linesExpr: returnLinesExpr,
       build: (line) => ({
         ...returnFields(line),
         ...(spec.withCost ? costFields.returned(line) : {}),
@@ -284,6 +323,8 @@ export class SalesDumpRepository {
           pipeline: returned,
         },
       },
+      // Returns are unioned last; sort so they appear with the same dates as sales.
+      { $sort: { SalesInvoiceDate: 1, SalesInvoice: 1, SaleType: 1 } },
     ];
   }
 

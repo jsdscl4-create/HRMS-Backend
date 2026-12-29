@@ -1,25 +1,44 @@
 import StockModal from "../../../../model/stock.model.js";
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
+import { OpeningInventory } from "../../../setups/openings/openingInventory/openingInventory.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
-import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
-import { callGetDataByDate } from "../shared/jsErpGetDataByDate.js";
+import { objectIdIn, refIdMatch, toObjectId } from "../../../../utils/objectId.js";
+import { callLiveGetDataByDate } from "../shared/liveGetDataByDate.js";
 
 export class InventoryValuationSummaryRepository {
+  async listStoreIds() {
+    const stores = await Store.find({}).select("_id").lean();
+    return stores.map((store) => String(store._id)).filter(Boolean);
+  }
+
+  async findOpeningYear(asOfDate) {
+    const date = String(asOfDate || "").slice(0, 10);
+    if (!date) return null;
+    return OpeningInventory.findOne({
+      DateStart: { $lte: date },
+      DateEnd: { $gte: date },
+    })
+      .select("DateStart DateEnd")
+      .lean();
+  }
+
   async fetchStockDump({
     asOfDate,
     storeId,
     status = "Post",
     damage = "Fresh",
   }) {
+    const selected = storeId ? String(storeId) : "";
+    const storeParam = selected || (await this.listStoreIds()).join(",");
     const query = {
       startDate: String(asOfDate),
       endDate: String(asOfDate),
       status,
       damage,
-      Store: storeId ? String(storeId) : "",
+      Store: storeParam,
     };
-    const rows = await callGetDataByDate(query);
+    const rows = await callLiveGetDataByDate(query);
     return Array.isArray(rows) ? rows : [];
   }
 
@@ -40,8 +59,8 @@ export class InventoryValuationSummaryRepository {
   }
 
   async findTotalProduct(productId, storeId) {
-    const product = toObjectId(productId);
-    const store = toObjectId(storeId);
+    const product = refIdMatch(productId);
+    const store = refIdMatch(storeId);
     if (!product || !store) return null;
     return StockModal.findOne({
       Product: product,
@@ -55,7 +74,7 @@ export class InventoryValuationSummaryRepository {
     return StockModal.findByIdAndUpdate(
       id,
       { $set: { AvgRate, Amount } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
   }
 }

@@ -7,6 +7,7 @@ import { ClientOpening } from "../../../setups/openings/clientOpening/clientOpen
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -24,20 +25,13 @@ export const dayBefore = (dateStr) => {
   return `${yy}-${mm}-${dd}`;
 };
 
-export const ledgerAmount = (path) => ({
-  $convert: {
-    input: {
+export const ledgerAmount = (path) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [path, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const voucherDateKey = {
   $substrBytes: [{ $toString: { $ifNull: ["$VoucherDate", ""] } }, 0, 10],

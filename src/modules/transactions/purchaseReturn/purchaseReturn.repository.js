@@ -1,6 +1,11 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../utils/notDeleted.js";
-import { objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
+import {
+  objectIdIn,
+  refIdMatch,
+  toObjectId,
+  toObjectIds,
+} from "../../../utils/objectId.js";
 import StockModal from "../../../model/stock.model.js";
 import DamageProduct from "../../../model/damageProduct.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
@@ -9,6 +14,7 @@ import Voucher from "../../../model/voucher.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { Vendor } from "../../setups/productSetup/vendor/vendor.model.js";
 import { PurchaseInvoice } from "../purchaseInovice/purchaseInvoice.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { PurchaseReturn } from "./purchaseReturn.model.js";
 
 const withDetails = (query) =>
@@ -66,14 +72,12 @@ export class PurchaseReturnRepository {
   }
 
   async findLastReturnCode(vendorId, session) {
-    const last = await PurchaseReturn.findOne(
-      { Vendor: vendorId },
-      { returnCode: 1 },
-    )
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.returnCode;
+    const vendor = refIdMatch(vendorId);
+    if (!vendor) return null;
+    return findMaxNumericCode(PurchaseReturn, "returnCode", {
+      filter: { Vendor: vendor },
+      session,
+    });
   }
 
   async findById(_id, session) {
@@ -91,7 +95,7 @@ export class PurchaseReturnRepository {
 
   async updateById(_id, data, session) {
     return await PurchaseReturn.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -116,6 +120,12 @@ export class PurchaseReturnRepository {
 
   async findDetailedById(_id) {
     return await withDetails(PurchaseReturn.findById(_id)).lean();
+  }
+
+  async findByPurchaseReturnNumber(returnNumber) {
+    const number = String(returnNumber ?? "").trim();
+    if (!number) return null;
+    return await PurchaseReturn.findOne({ PurchaseReturn: number }).lean();
   }
 
   async findDetailedByIds(ids) {
@@ -149,7 +159,7 @@ export class PurchaseReturnRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -170,7 +180,7 @@ export class PurchaseReturnRepository {
 
   async updateDamageById(_id, data, session) {
     return await DamageProduct.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

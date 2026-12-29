@@ -8,7 +8,7 @@ export const getNextSequence = async (key, session) => {
   const counter = await EmployeeCode.findOneAndUpdate(
     { _id: key },
     { $inc: { seq: 1 } },
-    { new: true, upsert: true, setDefaultsOnInsert: true, session },
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, session },
   );
   return counter.seq;
 };

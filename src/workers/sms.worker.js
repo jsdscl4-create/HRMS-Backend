@@ -66,10 +66,6 @@ const processRealizeCreditSms = async (job) => {
     creditAmount: data.creditAmount,
   });
 
-  console.log(
-    `[sms] job=${job.id} sending to customer ${phone} invoice=${data.SalesFlowRef || "-"} credit=${data.creditAmount}`,
-  );
-
   try {
     const result = await sendSms({ recipients: [phone], message });
     return {
@@ -98,7 +94,6 @@ export const startSmsWorker = () => {
       if (job.name === SALES_INVOICE_REALIZE_CREDIT_SMS_JOB) {
         return processRealizeCreditSms(job);
       }
-      console.log(`[sms] job=${job.id} skip unknown name=${job.name}`);
       return { skipped: true, reason: "unknown_job" };
     },
     {
@@ -106,10 +101,6 @@ export const startSmsWorker = () => {
       concurrency: 5,
     },
   );
-
-  worker.on("completed", (job) => {
-    console.log(`[sms] job=${job.id} completed name=${job.name}`);
-  });
 
   worker.on("failed", (job, err) => {
     console.error(
@@ -122,6 +113,5 @@ export const startSmsWorker = () => {
     console.error("[sms] worker error:", err?.message || err);
   });
 
-  console.log(`[sms] worker listening on queue "${SMS_QUEUE_NAME}"`);
   return worker;
 };

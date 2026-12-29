@@ -45,6 +45,10 @@ export const errorHandler = (err, req, res, _next) => {
         statusCode = 400;
         message = err.issues?.map((i) => `${i.path.join(".")}: ${i.message}`).join(", ");
     }
+    if (err.type === "entity.too.large" || err.status === 413) {
+        statusCode = 413;
+        message = "Request body is too large";
+    }
 
     if (statusCode === 500) console.error(err);
 
@@ -54,8 +58,12 @@ export const errorHandler = (err, req, res, _next) => {
         ...(Array.isArray(err.errors) ? { errors: err.errors } : {}),
         ...(Array.isArray(err.reasons) ? { reasons: err.reasons } : {}),
         ...(Array.isArray(err.details) ? { details: err.details } : {}),
+        ...(Array.isArray(err.skipped) ? { skipped: err.skipped } : {}),
         ...(err.pending !== undefined ? { pending: err.pending } : {}),
         ...(err.daysUsed !== undefined ? { daysUsed: err.daysUsed } : {}),
+        ...(Array.isArray(err.invalidInvoices)
+            ? { invalidInvoices: err.invalidInvoices }
+            : {}),
         ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
     });
 };

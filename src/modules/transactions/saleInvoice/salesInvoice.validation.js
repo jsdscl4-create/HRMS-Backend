@@ -1,4 +1,5 @@
 import z from "zod";
+import { labels } from "../../../labels/index.js";
 
 const objectId = (label) =>
   z
@@ -52,7 +53,7 @@ const salesInvoiceBody = {
     .string({ message: "SalesFlowRef is required!" })
     .trim()
     .min(1, "SalesFlowRef is required!"),
-  OrderBooker: objectId("Order booker").optional(),
+  OrderBooker: objectId("Order booker"),
   PostStatus: z.union([z.boolean(), z.string().trim()]).optional(),
   SalesData: z
     .array(salesLineSchema, { message: "SalesData is required!" })
@@ -71,9 +72,17 @@ export const createSalesInvoiceSchema = z.object(salesInvoiceBody).strict();
 export const bulkCreateSalesInvoiceSchema = z
   .object({
     salesInvoices: z
-      .array(z.object(salesInvoiceBody).strict(), {
-        message: "salesInvoices is required!",
-      })
+      .array(
+        z
+          .object({
+            ...salesInvoiceBody,
+            OrderBooker: objectId("Order booker"),
+          })
+          .strict(),
+        {
+          message: "salesInvoices is required!",
+        },
+      )
       .min(1, "salesInvoices is required!"),
   })
   .strict();
@@ -98,9 +107,8 @@ const voucherLineSchema = z
 
 const postSalesInvoiceBody = {
   salesInvoiceId: objectId("Sales invoice id"),
-  VoucharData: z
-    .array(voucherLineSchema, { message: "VoucharData is required!" })
-    .min(1, "VoucharData is required!"),
+  // Server rebuilds from Administrative — FE lines ignored / optional.
+  VoucharData: z.array(voucherLineSchema).optional(),
   VoucherDate: optStr,
   VoucherType: optStr,
   status: optStr,
@@ -112,15 +120,40 @@ const postSalesInvoiceBody = {
 
 export const postSalesInvoiceSchema = z.object(postSalesInvoiceBody).strict();
 
+export const SALES_INVOICE_BULK_POST_MAX = 50;
+
 export const bulkPostSalesInvoiceSchema = z
   .object({
     salesInvoices: z
       .array(z.object(postSalesInvoiceBody).strict(), {
         message: "salesInvoices is required!",
       })
-      .min(1, "salesInvoices is required!"),
+      .min(1, "salesInvoices is required!")
+      .max(
+        SALES_INVOICE_BULK_POST_MAX,
+        labels.salesInvoiceBulkPostMaxExceeded.replace(
+          "{max}",
+          String(SALES_INVOICE_BULK_POST_MAX),
+        ),
+      ),
   })
   .strict();
+
+export const salesInvoiceRangeBoundsSchema = z.object({
+  status: z.enum(["draft", "posted"]).default("posted"),
+});
+
+export const salesInvoiceRangeIdsSchema = z.object({
+  from: z
+    .string({ message: labels.salesInvoiceRangeRequired })
+    .trim()
+    .min(1, labels.salesInvoiceRangeRequired),
+  to: z
+    .string({ message: labels.salesInvoiceRangeRequired })
+    .trim()
+    .min(1, labels.salesInvoiceRangeRequired),
+  status: z.enum(["draft", "posted"]).default("draft"),
+});
 
 export const unpostSalesInvoiceSchema = z
   .object({
@@ -134,22 +167,44 @@ export const bulkUnpostSalesInvoiceSchema = z
       .array(objectId("Sales invoice id"), {
         message: "salesInvoiceIds is required!",
       })
-      .min(1, "salesInvoiceIds is required!"),
+      .min(1, "salesInvoiceIds is required!")
+      .max(
+        SALES_INVOICE_BULK_POST_MAX,
+        labels.salesInvoiceBulkUnpostMaxExceeded.replace(
+          "{max}",
+          String(SALES_INVOICE_BULK_POST_MAX),
+        ),
+      ),
+  })
+  .strict();
+
+export const deleteSalesInvoiceSchema = z
+  .object({
+    salesInvoiceId: objectId("Sales invoice id"),
   })
   .strict();
 
 export const addSalesInvoiceRemarksSchema = z
   .object({
-    SalesInvoice: z
-      .string({ message: "SalesInvoice is required!" })
-      .trim()
-      .min(1, "SalesInvoice is required!"),
+    SalesInvoice: z.string().trim().optional(),
+    SalesFlowRef: z.string().trim().optional(),
     Remarks: z
       .string({ message: "Remarks is required!" })
       .trim()
       .min(1, "Remarks is required!"),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    const invoiceNumber = String(value.SalesInvoice || "").trim();
+    const salesFlowRef = String(value.SalesFlowRef || "").trim();
+    if (!invoiceNumber && !salesFlowRef) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "SalesInvoice is required!",
+        path: ["SalesInvoice"],
+      });
+    }
+  });
 
 export const salesInvoiceByIdsSchema = z
   .object({
@@ -158,6 +213,16 @@ export const salesInvoiceByIdsSchema = z
         message: "salesInvoiceIds is required!",
       })
       .min(1, "salesInvoiceIds is required!"),
+  })
+  .strict();
+
+export const salesInvoiceOpenByClientsSchema = z
+  .object({
+    clientIds: z
+      .array(objectId("Client id"), {
+        message: "clientIds is required!",
+      })
+      .max(1000, "Too many clients"),
   })
   .strict();
 

@@ -10,6 +10,7 @@ export const chequeTransactionExportColumns = [
   { key: "depositOrReturnDate", header: "Deposit Date" },
   { key: "realizeDate", header: "Realize Date" },
   { key: "chqNumber", header: "Cheque No" },
+  { key: "status", header: "Chq Status" },
   { key: "bank", header: "BANK" },
   { key: "mainBank", header: "Main Bank" },
   { key: "amount", header: "Amount", numeric: true },

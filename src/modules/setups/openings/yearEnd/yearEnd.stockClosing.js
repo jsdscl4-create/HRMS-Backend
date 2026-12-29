@@ -3,10 +3,9 @@ import { callGetDataByDateFrYearEnd } from "../../../reports/stockReports/shared
 import { primaryStoreLocationId } from "../../../../utils/storeLocations.js";
 import { pickStoreId, toYmd } from "./yearEnd.dates.js";
 
-const num = (value) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
+import { resolveVoucherAmount } from "../../../../utils/voucherAmount.js";
+
+const num = (value) => resolveVoucherAmount(value);
 
 const productIdOf = (row) =>
   String(row?.product?._id ?? row?.product ?? row?.productFrom?._id ?? row?.productFrom ?? "")

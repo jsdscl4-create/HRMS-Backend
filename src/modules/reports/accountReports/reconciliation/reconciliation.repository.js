@@ -1,11 +1,12 @@
 import mongoose from "mongoose";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
-import { toObjectIds } from "../../../../utils/objectId.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { Administrative } from "../../../setups/accountSetups/administrative/administrative.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -29,20 +30,13 @@ const toMatchIds = (ids = []) => {
   return out;
 };
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 export const normalizeStoreId = (value) => {
   const s = value == null ? "" : String(value).trim();
@@ -160,7 +154,7 @@ export class ReconciliationRepository {
 
   async findStoresByIds(storeIds = []) {
     const realIds = storeIds.filter((id) => id && id !== "0");
-    const oids = toObjectIds(realIds);
+    const oids = idMatchList(realIds);
     if (!oids.length) return [];
     return Store.find({ _id: { $in: oids }, ...notDeleted })
       .select({ StoreName: 1 })

@@ -13,7 +13,11 @@ const physicalVsSystemStockRoutes = Router();
 
 const stockImages = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+  limits: {
+    fieldSize: 50 * 1024 * 1024,
+    fileSize: 10 * 1024 * 1024,
+    files: 5,
+  },
   fileFilter: (_req, file, callback) => {
     const type = file.mimetype || "";
     if (!type || type === "application/octet-stream" || type.startsWith("image/")) {

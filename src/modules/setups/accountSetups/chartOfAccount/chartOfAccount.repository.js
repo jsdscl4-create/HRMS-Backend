@@ -1,10 +1,12 @@
 import mongoose from "mongoose";
+import UserModel from "../../../../model/user.model.js";
 import { Voucher } from "../../../../model/voucher.model.js";
 import { asNum, money } from "../../../../utils/number.js";
 import { toObjectId } from "../../../../utils/objectId.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import { AccountOpening } from "../../openings/accountOpening/accountOpening.model.js";
 import { ChartOfAccount } from "./chartOfAccount.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const accountMatchIds = (accountId) => {
   const str = String(accountId || "").trim();
@@ -20,20 +22,13 @@ const accountMatchIds = (accountId) => {
   return ids;
 };
 
-const amountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const amountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const withParents = (query) =>
   query
@@ -51,6 +46,24 @@ const withParents = (query) =>
 export class ChartOfAccountRepository {
   async create(data) {
     return await ChartOfAccount.create({ ...data, createdBy: data?.userId });
+  }
+
+  /**
+   * Users who already have ChartOfAccounts assigned must get new accounts
+   * on their assignment. Empty assignment stays empty.
+   */
+  async assignToUserChartOfAccounts(userId, accountId) {
+    const uid = toObjectId(userId);
+    const aid = toObjectId(accountId);
+    if (!uid || !aid) return;
+    const user = await UserModel.findById(uid).select("ChartOfAccounts").lean();
+    if (!user) return;
+    const list = Array.isArray(user.ChartOfAccounts) ? user.ChartOfAccounts : [];
+    if (!list.length) return;
+    await UserModel.updateOne(
+      { _id: uid },
+      { $addToSet: { ChartOfAccounts: aid } },
+    );
   }
 
   async findById(_id) {
@@ -74,20 +87,24 @@ export class ChartOfAccountRepository {
         AccountName: data?.AccountName,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
-  async deleteById(data) {
-    const objectId = toObjectId(data?._id);
+  /** Permanent remove from chartofaccounts collection. */
+  async hardDeleteById(_id) {
+    const objectId = toObjectId(_id);
     if (!objectId) return null;
-    return await ChartOfAccount.findByIdAndUpdate(
-      objectId,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
+    return await ChartOfAccount.findByIdAndDelete(objectId).lean();
+  }
+
+  /** Drop deleted id from every user's assigned ChartOfAccounts. */
+  async pullFromUserAssignments(accountId) {
+    const objectId = toObjectId(accountId);
+    if (!objectId) return;
+    await UserModel.updateMany(
+      { ChartOfAccounts: objectId },
+      { $pull: { ChartOfAccounts: objectId } },
     );
   }
 
@@ -124,7 +141,7 @@ export class ChartOfAccountRepository {
         isActive: Boolean(isActive),
         createdBy: userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 

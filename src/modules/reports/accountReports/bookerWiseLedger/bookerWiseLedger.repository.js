@@ -4,12 +4,11 @@ import { City } from "../../../setups/distributorSetups/city/city.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
 import { ClientOpening } from "../../../setups/openings/clientOpening/clientOpening.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
-const numExpr = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const numExpr = (field) => voucherAmountExpr(field);
 
 /** Coerce mixed Ref/Narration types (string|number|array) to trimmed string. */
 const stringExpr = (field) => ({

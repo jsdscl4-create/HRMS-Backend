@@ -6,13 +6,17 @@ import { DistributorOrderBooker } from "../../../setups/distributorSetups/distri
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
-import { CustomerChqReceived } from "../../../transactions/customerCheque/customerCheque.model.js";
+import {
+  unusedChequeLines,
+  unusedChequesForInvoice,
+} from "../../../../utils/customerChequeLifecycle.js";
 import {
   asNum,
   loadByIds,
   oidCache,
   oidList,
 } from "../../../../utils/reportLookups.js";
+import { money } from "../../../../utils/number.js";
 
 const clientMatch = (clients = []) => {
   const values = oidList(clients);
@@ -20,13 +24,10 @@ const clientMatch = (clients = []) => {
   return { Client: { $in: values } };
 };
 
-/**
- * Live getOnlyInvoiceAging uses string Store ids only (comma list).
- * Mixing ObjectIds changes the match set vs JS-ERP.
- */
+/** Store refs may be legacy strings or ObjectIds — match both. */
 const stringStoreMatch = (stores = []) => {
-  const ids = (stores || []).map((id) => String(id || "").trim()).filter(Boolean);
-  return ids.length ? { Store: { $in: ids } } : {};
+  const values = oidList(stores);
+  return values.length ? { Store: { $in: values } } : {};
 };
 
 /** withRemarks=true → only non-empty Remarks; false → only blank; null → no filter */
@@ -35,10 +36,6 @@ const remarksOk = (remarks, withRemarks) => {
   const text = String(remarks ?? "").trim();
   return withRemarks ? text.length > 0 : text.length === 0;
 };
-
-const toDoubleExpr = (path) => ({
-  $convert: { input: { $ifNull: [path, 0] }, to: "double", onError: 0, onNull: 0 },
-});
 
 const SALES_PROJECTION = {
   SalesInvoice: 1,
@@ -67,17 +64,35 @@ const DISTRIBUTOR_PROJECTION = {
   Remarks: 1,
 };
 
-/** Live InvoiceAgingPopup: RemainingAmount ?? RemaingAmount ?? Remaining ?? Amount-Recived. */
-const lineRemaining = (row) => {
+const totalOf = (row) =>
+  asNum(row?.TotalAmount ?? row?.totalAmount ?? row?.Amount);
+
+const receivedOf = (row) =>
+  asNum(
+    row?.RecivedAmount ??
+      row?.ReceivedAmount ??
+      row?.receivedAmount,
+  );
+
+/** Unpaid when received amount is not equal to total amount. */
+export const isUnpaidInvoice = (row) =>
+  money(totalOf(row)) !== money(receivedOf(row));
+
+/**
+ * Remaining field if present, including 0.
+ * Fallback Amount - RecivedAmount is applied later with pending cheque
+ * so a missing remaining is not double-counted.
+ */
+export const lineRemaining = (row) => {
   const raw =
     row?.RemainingAmount ?? row?.RemaingAmount ?? row?.Remaining;
-  if (raw != null && raw !== "") return asNum(raw);
-  return asNum(row?.Amount ?? row?.TotalAmount) - asNum(row?.RecivedAmount);
+  if (raw != null && raw !== "") return { remaining: asNum(raw), missing: false };
+  return { remaining: totalOf(row) - receivedOf(row), missing: true };
 };
 
 export class InvoiceAgingRepository {
   /**
-   * Posted sales in range — unpaid = TotalAmount !== RecivedAmount (live loose).
+   * Posted sales in range — unpaid = RecivedAmount !== TotalAmount.
    */
   async findSalesRows({ startDate, endDate, stores, clients, withRemarks }) {
     const match = {
@@ -94,8 +109,7 @@ export class InvoiceAgingRepository {
 
     const rows = [];
     for (const doc of docs) {
-      // Live: TotalAmount !== RecivedAmount (no Number() — openings rely on this too).
-      if (doc?.TotalAmount === doc?.RecivedAmount) continue;
+      if (!isUnpaidInvoice(doc)) continue;
       if (!remarksOk(doc.Remarks, withRemarks)) continue;
       rows.push({
         source: "sales",
@@ -105,9 +119,10 @@ export class InvoiceAgingRepository {
         clientId: doc.Client,
         orderBookerId: doc.OrderBooker,
         storeId: doc.Store,
-        totalAmount: asNum(doc.TotalAmount),
-        receivedAmount: asNum(doc.RecivedAmount),
-        remainingAmount: lineRemaining(doc),
+        totalAmount: totalOf(doc),
+        receivedAmount: receivedOf(doc),
+        remainingAmount: lineRemaining(doc).remaining,
+        remainingMissing: lineRemaining(doc).missing,
         remarks: doc.Remarks || "",
       });
     }
@@ -115,7 +130,7 @@ export class InvoiceAgingRepository {
   }
 
   /**
-   * Distributor invoices — live: date + store + $expr Total != Recived (no PostStatus).
+   * Distributor invoices — date + store + RecivedAmount !== TotalAmount (no PostStatus).
    */
   async findDistributorRows({
     startDate,
@@ -131,9 +146,6 @@ export class InvoiceAgingRepository {
       ...(distributorValues.length
         ? { Distrbutor: { $in: distributorValues } }
         : {}),
-      $expr: {
-        $ne: [toDoubleExpr("$TotalAmount"), toDoubleExpr("$RecivedAmount")],
-      },
     };
 
     const docs = await DistrbutorInvoice.collection
@@ -143,6 +155,7 @@ export class InvoiceAgingRepository {
 
     const rows = [];
     for (const doc of docs) {
+      if (!isUnpaidInvoice(doc)) continue;
       if (!remarksOk(doc.Remarks, withRemarks)) continue;
       rows.push({
         source: "distributor",
@@ -152,9 +165,10 @@ export class InvoiceAgingRepository {
         clientId: doc.Distrbutor,
         orderBookerId: null,
         storeId: doc.Store,
-        totalAmount: asNum(doc.TotalAmount),
-        receivedAmount: asNum(doc.RecivedAmount),
-        remainingAmount: lineRemaining(doc),
+        totalAmount: totalOf(doc),
+        receivedAmount: receivedOf(doc),
+        remainingAmount: lineRemaining(doc).remaining,
+        remainingMissing: lineRemaining(doc).missing,
         remarks: doc.Remarks || "",
         isDistributor: true,
       });
@@ -163,7 +177,7 @@ export class InvoiceAgingRepository {
   }
 
   /**
-   * Opening invoice lines — live: date in range + Amount !== RecivedAmount.
+   * Opening invoice lines — date in range + RecivedAmount !== TotalAmount.
    */
   async findOpeningRows({ startDate, endDate, clients, withRemarks }) {
     const start = new Date(startDate);
@@ -187,7 +201,7 @@ export class InvoiceAgingRepository {
         const d = new Date(dateRaw);
         if (!Number.isFinite(d.getTime()) || d < start || d > end) continue;
 
-        if (Number(line?.Amount) === Number(line?.RecivedAmount)) continue;
+        if (!isUnpaidInvoice(line)) continue;
 
         const clientId = line.Client || null;
         const clientKey = clientId ? String(clientId) : "";
@@ -196,10 +210,8 @@ export class InvoiceAgingRepository {
         const remarks = line.Remarks || line.remarks || "";
         if (!remarksOk(remarks, withRemarks)) continue;
 
-        const totalAmount = asNum(line.Amount ?? line.TotalAmount);
-        const receivedAmount = asNum(
-          line.RecivedAmount ?? line.ReceivedAmount ?? line.receivedAmount,
-        );
+        const totalAmount = totalOf(line);
+        const receivedAmount = receivedOf(line);
 
         rows.push({
           source: "opening",
@@ -215,7 +227,12 @@ export class InvoiceAgingRepository {
             ...line,
             Amount: totalAmount,
             RecivedAmount: receivedAmount,
-          }),
+          }).remaining,
+          remainingMissing: lineRemaining({
+            ...line,
+            Amount: totalAmount,
+            RecivedAmount: receivedAmount,
+          }).missing,
           remarks,
         });
       }
@@ -223,60 +240,16 @@ export class InvoiceAgingRepository {
     return rows;
   }
 
-  /**
-   * Exact JS-ERP getOnlyUnused → invoice amount map (legacy collection).
-   * Keeps Pending / Deposit / Received; drops Bounce, Realize, Clear, Reject, Return.
-   */
-  async unusedChequeAmountByInvoice() {
-    const db = CustomerChqReceived.db;
-    const docs = await db
-      .collection("customerchqreciveds")
-      .find({})
-      .project({ grouped: 1 })
-      .toArray();
+  /** Pending cheque lines from both JS-ERP and current collections. */
+  async unusedChequeLines() {
+    return unusedChequeLines();
+  }
 
-    const allItems = docs.flatMap((doc) =>
-      (doc.grouped || []).flatMap((group) =>
-        (group.items || []).map((item) => ({
-          ...item,
-          status: item.status,
-          staus: item.staus,
-        })),
-      ),
-    );
-
-    const onlyPending = allItems
-      .filter((item) => {
-        const status = item.status || item.staus;
-        return (
-          status !== "Bounce" &&
-          status !== "Realize" &&
-          status !== "Reject" &&
-          status !== "Clear" &&
-          status !== "ReturntoCustomer" &&
-          status !== "Return to customer"
-        );
-      })
-      .filter((val) => val.staus !== "Return to customer")
-      .filter((chq) => chq.staus !== "Bounce")
-      .filter((re) => re.staus !== "Realize")
-      .filter((ret) => ret.staus !== "ReturntoCustomer")
-      .filter((val) => val.staus !== "Clear")
-      .filter((val) => val.staus !== "Reject");
-
-    const map = {};
-    for (const item of onlyPending) {
-      if (
-        item.Invoice === undefined ||
-        item.Invoice === null ||
-        item.Invoice === ""
-      ) {
-        continue;
-      }
-      const inv = String(item.Invoice);
-      map[inv] = (map[inv] || 0) + (Number(item.Amount) || 0);
-    }
-    return map;
+  chequesForInvoice(lines, row) {
+    return unusedChequesForInvoice(lines, [
+      row?.invoice,
+      row?.salesFlowRef,
+    ]);
   }
 
   async attachLookups(rows = []) {

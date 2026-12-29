@@ -3,6 +3,8 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
+import { applyPartyControlAccounts } from "../../../utils/applyPartyControlAccounts.js";
+import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
 import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
@@ -54,13 +56,22 @@ const assertBrBalance = (data) => {
   return { TotalDebit: totalDebit, TotalCredit: totalCredit };
 };
 
+const isPosted = (status) => {
+  if (status === true || status === 1) return true;
+  const value = String(status ?? "").trim().toLowerCase();
+  return value === "post" || value === "true" || value === "1";
+};
+
 export const createBankReceiptService = async (data, userId) => {
-  const { TotalDebit, TotalCredit } = assertBrBalance(data);
+  const VoucharData = await applyPartyControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertBrBalance(posted);
 
   const session = await mongoose.startSession();
   try {
     let created;
     await session.withTransaction(async () => {
+      await stampSalesInvoiceStoreOnLines(VoucharData, session);
       const prefix = getReceiptMonthPrefix("BR", data.VoucherDate);
       const lastNumber =
         await bankReceiptRepository.findLastBrNumberForMonth(prefix, session);
@@ -79,7 +90,7 @@ export const createBankReceiptService = async (data, userId) => {
           // Bank Receipt saves as posted (same as Cash Receipt create).
           status: true,
           VoucherMainAccount: data.VoucherMainAccount,
-          VoucharData: data.VoucharData,
+          VoucharData,
           TotalDebit,
           TotalCredit,
           createdBy: data.createdBy || userId,
@@ -119,11 +130,19 @@ export const updateBankReceiptService = async (data, userId) => {
   if (!doc || doc.VoucherType !== "BR") {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.bankReceiptNotFound);
   }
+  if (isPosted(doc.status)) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.bankReceiptCannotUpdatePosted,
+    );
+  }
 
   const next = {
     VoucherMainAccount:
       payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-    VoucharData: payload.VoucharData ?? doc.VoucharData,
+    VoucharData: await stampSalesInvoiceStoreOnLines(
+      await applyPartyControlAccounts(payload.VoucharData ?? doc.VoucharData),
+    ),
   };
   const { TotalDebit, TotalCredit } = assertBrBalance(next);
 
@@ -133,7 +152,7 @@ export const updateBankReceiptService = async (data, userId) => {
   if (payload.VoucherMainAccount !== undefined) {
     doc.VoucherMainAccount = payload.VoucherMainAccount;
   }
-  if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+  if (payload.VoucharData !== undefined) doc.VoucharData = next.VoucharData;
   doc.TotalDebit = TotalDebit;
   doc.TotalCredit = TotalCredit;
 
@@ -148,6 +167,72 @@ export const updateBankReceiptService = async (data, userId) => {
   });
   return await bankReceiptRepository.findDetailedById(doc._id);
 };
+
+const setBankReceiptPosted = async ({ bankReceiptId, userId, posted }) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await bankReceiptRepository.findById(
+        bankReceiptId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "BR") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.bankReceiptNotFound);
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.bankReceiptAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.bankReceiptAlreadyUnposted,
+        );
+      }
+
+      const updated = await bankReceiptRepository.updateById(
+        bankReceiptId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "BR" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await bankReceiptRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postBankReceiptService = async (data, userId) =>
+  setBankReceiptPosted({
+    bankReceiptId: data.bankReceiptId,
+    userId,
+    posted: true,
+  });
+
+export const unpostBankReceiptService = async (data, userId) =>
+  setBankReceiptPosted({
+    bankReceiptId: data.bankReceiptId,
+    userId,
+    posted: false,
+  });
 
 export const bankReceiptListService = async (query = {}) => {
   const pageRaw = query.page;
@@ -172,7 +257,11 @@ export const bankReceiptListService = async (query = {}) => {
 };
 
 export const bankReceiptDetailService = async (bankReceiptId) => {
-  const doc = await bankReceiptRepository.findDetailedById(bankReceiptId);
+  const raw = String(bankReceiptId ?? "").trim();
+  let doc = await bankReceiptRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await bankReceiptRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.bankReceiptNotFound);
   }

@@ -46,10 +46,16 @@ const buildSpec = async (filters, user, variant) => {
   ]);
 
   // Distributor users only ever see their own department.
+  const assignedStores = Array.isArray(filters.storeIds)
+    ? filters.storeIds.map(String).filter(Boolean)
+    : [];
+  const distributorStores = rules.stores.length
+    ? rules.stores
+    : [salesDumpDistributorStoreId];
   const storeIds = rules.isDistributor
-    ? rules.stores.length
-      ? rules.stores
-      : [salesDumpDistributorStoreId]
+    ? assignedStores.length
+      ? distributorStores.filter((id) => assignedStores.includes(String(id)))
+      : distributorStores
     : filters.storeIds;
 
   const productIds = allowedProductIds(masters, filters);
@@ -121,11 +127,17 @@ const figures = (line, product) => {
   const grossAmount = asNum(line.GrossAmount);
   const gst = asNum(line.Gst);
   const advanceTax = asNum(line.Advancetax);
+  const freeBox = asNum(line.FreeBox);
+  const rate = asNum(line.Rate);
+  // Free goods value at line TPSale / Rate (scheme box free qty).
+  const freeBoxValue = freeBox * rate;
 
   return {
     salesBox: carton,
     totalBox: asNum(line.totalBox1),
     box: asNum(line.box),
+    freeBox,
+    freeBoxValue,
     salesCarton: carton / boxInCarton,
     salesUnit: carton * pcsInBox,
     kg: (pcsInBox * carton * gram) / 1000,
@@ -217,6 +229,8 @@ const toTotals = (sums, byProduct, masters, variant, cost) => {
     "salesBox",
     "totalBox",
     "box",
+    "freeBox",
+    "freeBoxValue",
     "grossAmount",
     "gst",
     "advanceTax",
@@ -405,9 +419,18 @@ export const salesDumpLookupsService = async () => {
       )
       .sort(byLabel),
     skus: masters.productList
-      .map((doc) =>
-        option(doc, `${text(doc.ProductName)} ${text(doc.mastercode)}`, text(doc.mastercode)),
-      )
+      .map((doc) => {
+        const base = [text(doc.code) || text(doc.mastercode), text(doc.ProductName)]
+          .filter(Boolean)
+          .join(" ");
+        const salesFlowRef = text(doc.salesFlowRef);
+        const label = salesFlowRef
+          ? base
+            ? `${base} · ${salesFlowRef}`
+            : salesFlowRef
+          : base || text(doc._id);
+        return option(doc, label, text(doc.mastercode));
+      })
       .sort(byLabel),
   };
 };

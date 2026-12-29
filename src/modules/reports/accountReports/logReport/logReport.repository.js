@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { REFS } from "../../../../model/user.model.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 import { PaymentReceived } from "../../../transactions/paymentReceived/paymentReceived.model.js";
 import { ActivityLog } from "./activityLog.model.js";
 
@@ -331,7 +332,7 @@ class LogReportRepository {
     if (voucherOids.length) {
       try {
         const Voucher = mongoose.model(REFS.voucher);
-        const vouchers = await Voucher.find({ _id: { $in: voucherOids } })
+        const vouchers = await Voucher.find({ _id: { $in: idMatchList(voucherOids) } })
           .select({ VoucherNumber: 1 })
           .lean();
         voucherNumberById = new Map(

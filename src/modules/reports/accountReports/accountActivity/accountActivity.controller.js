@@ -9,7 +9,7 @@ import {
 } from "./accountActivity.service.js";
 
 export const accountActivityLookupsController = catchAsync(async (req, res) => {
-  const data = await accountActivityLookupsService(req.query || {});
+  const data = await accountActivityLookupsService(req.query || {}, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message:
@@ -20,7 +20,7 @@ export const accountActivityLookupsController = catchAsync(async (req, res) => {
 });
 
 export const accountActivityQueryController = catchAsync(async (req, res) => {
-  const data = await accountActivityService(req.body);
+  const data = await accountActivityService(req.body, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message:
@@ -32,7 +32,10 @@ export const accountActivityQueryController = catchAsync(async (req, res) => {
 
 export const accountActivityExportController = catchAsync(async (req, res) => {
   try {
-    await accountActivityExportService(req.filters || req.body || {}, res);
+    await accountActivityExportService(
+      { ...(req.filters || req.body || {}), user: req.user },
+      res,
+    );
   } catch (error) {
     if (res.headersSent) {
       res.destroy(error);

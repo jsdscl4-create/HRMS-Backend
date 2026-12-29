@@ -25,23 +25,16 @@ export class SlabRepository {
     return await Slab.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
   async deleteById(data) {
-    return await Slab.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await Slab.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await Slab.find()
+    return await Slab.find(notDeleted)
       .populate("priceList", "PriceListName PriceListNumber")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

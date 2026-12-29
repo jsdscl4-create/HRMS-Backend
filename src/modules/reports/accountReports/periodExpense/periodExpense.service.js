@@ -6,6 +6,8 @@ import {
   periodExpenseMonthLabels,
 } from "../../../../constants/PeriodExpense.constants.js";
 import { money } from "../../../../utils/number.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
 import { PeriodExpenseRepository } from "./periodExpense.repository.js";
 
 const repo = new PeriodExpenseRepository();
@@ -76,7 +78,10 @@ export const buildPeriodExpenseGroups = async (filters = {}) => {
     printedBy: textOf(filters.printedBy),
   };
 
-  const accounts = await repo.findExpenseAccounts(prefix);
+  const accounts = filterReportChartAccounts(
+    await repo.findExpenseAccounts(prefix),
+    filters.user,
+  );
   if (!accounts.length) {
     return { groups: [], meta };
   }
@@ -107,6 +112,7 @@ export const buildPeriodExpenseGroups = async (filters = {}) => {
   for (const row of aggRows || []) {
     const accountId = String(row?._id?.Account || "").trim();
     if (!accountId || !accountSet.has(accountId)) continue;
+    if (!rowMatchesReportStores(row?._id?.store, filters)) continue;
 
     const storeName = normalizeStoreName(row?._id?.store, storeLookup);
     const fiscalMonth = Number(row?._id?.fiscalMonth);
@@ -240,8 +246,8 @@ export const periodExpenseLookupsService = async () => {
   };
 };
 
-export const periodExpenseService = async (body = {}) => {
-  const built = await buildPeriodExpenseGroups(body);
+export const periodExpenseService = async (body = {}, user) => {
+  const built = await buildPeriodExpenseGroups({ ...body, user });
   const paged = applySearchSortPage(built.groups, body);
 
   return {

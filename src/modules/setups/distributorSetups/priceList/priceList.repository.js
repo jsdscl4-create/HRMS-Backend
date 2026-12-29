@@ -2,6 +2,7 @@ import { notDeleted } from "../../../../utils/notDeleted.js";
 import { idOf, objectIdIn, toObjectId } from "../../../../utils/objectId.js";
 import { Sku } from "../../productSetup/sku/sku.model.js";
 import { PriceList } from "./priceList.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const objectIdHex = /^[a-fA-F0-9]{24}$/;
 
@@ -13,7 +14,8 @@ const isPopulatedProduct = (product) =>
       typeof product === "object" &&
       (product.ProductName != null ||
         product.code != null ||
-        product.CodeRef != null),
+        product.CodeRef != null) &&
+      (product.salesFlowRef != null || product.SalesFlowRef != null),
   );
 
 const rowNeedsProductHydrate = (row) => {
@@ -22,14 +24,7 @@ const rowNeedsProductHydrate = (row) => {
   return !isPopulatedProduct(product);
 };
 
-const numExpr = (field) => ({
-  $convert: {
-    input: `$$line.${field}`,
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+const numExpr = (field) => voucherAmountExpr(`$$line.${field}`);
 
 const hydrateProducts = async (records) => {
   const list = (Array.isArray(records) ? records : [records]).filter(Boolean);
@@ -47,7 +42,7 @@ const hydrateProducts = async (records) => {
   const products = await Sku.find({
     _id: objectIdIn(ids) ?? undefined,
   })
-    .select("ProductName code CodeRef")
+    .select("ProductName code CodeRef salesFlowRef")
     .lean();
   const productMap = new Map(products.map((doc) => [String(doc._id), doc]));
 
@@ -71,7 +66,7 @@ const withCreator = (query) =>
   query
     .populate("createdBy", "firstname")
     .populate("updatedBy", "firstname")
-    .populate("PriceListData.Product", "ProductName code CodeRef");
+    .populate("PriceListData.Product", "ProductName code CodeRef salesFlowRef");
 
 export class PriceListRepository {
   async create(data, userId) {
@@ -83,6 +78,15 @@ export class PriceListRepository {
     const id = toObjectId(_id);
     if (!id) return null;
     return await PriceList.findOne({ _id: id, ...notDeleted });
+  }
+
+  /** Raw document so scheme keys stay exactly as stored, without schema defaults. */
+  async findStoredById(_id) {
+    const id = toObjectId(_id);
+    if (!id) return null;
+    const record = await PriceList.collection.findOne({ _id: id });
+    if (!record || record.softDelete === true) return null;
+    return record;
   }
 
   async findDetailedById(_id) {
@@ -121,7 +125,25 @@ export class PriceListRepository {
     await PriceList.findByIdAndUpdate(
       id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
+    );
+    return await this.findDetailedById(id);
+  }
+
+  /** Writes stored lines as-is so missing scheme keys are not filled with defaults. */
+  async updateStoredById(_id, data, userId) {
+    const id = toObjectId(_id);
+    if (!id) return null;
+    const updatedBy = toObjectId(userId);
+    await PriceList.collection.updateOne(
+      { _id: id, softDelete: { $ne: true } },
+      {
+        $set: {
+          ...data,
+          ...(updatedBy ? { updatedBy } : {}),
+          updatedAt: new Date(),
+        },
+      },
     );
     return await this.findDetailedById(id);
   }

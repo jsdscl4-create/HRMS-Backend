@@ -16,9 +16,13 @@ export const inventoryValuationSummaryService = async (filters = {}) => {
   const {
     asOfDate,
     storeId,
+    storeIds,
     status = "Post",
     damage = "Fresh",
   } = filters;
+  const scopedStoreId =
+    storeId ||
+    (Array.isArray(storeIds) && storeIds.length ? storeIds.join(",") : "");
 
   if (!asOfDate) {
     throw new AppError(
@@ -27,11 +31,19 @@ export const inventoryValuationSummaryService = async (filters = {}) => {
     );
   }
 
+  const openingYear = await repo.findOpeningYear(asOfDate);
+  if (!openingYear) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.inventoryValuationNoOpeningYear.replace("{date}", asOfDate),
+    );
+  }
+
   let dump;
   try {
     dump = await repo.fetchStockDump({
       asOfDate,
-      storeId,
+      storeId: scopedStoreId,
       status,
       damage,
     });
@@ -99,9 +111,7 @@ export const inventoryValuationSummaryService = async (filters = {}) => {
       balanceQty: totalBalanceQty,
       balanceCost: totalBalanceCost,
       weightedAvgCost:
-        totalBalanceQty > 0
-          ? money(totalBalanceCost / totalBalanceQty)
-          : 0,
+        totalBalanceQty > 0 ? totalBalanceCost / totalBalanceQty : 0,
     },
     meta: {
       ms: Date.now() - t0,

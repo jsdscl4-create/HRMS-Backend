@@ -6,11 +6,12 @@ import { Distributor } from "../../../setups/distributorSetups/distributor/distr
 import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { ClientOpening } from "../../../setups/openings/clientOpening/clientOpening.model.js";
+import { CUSTOMER_CHEQUE_COLLECTIONS } from "../../../../utils/customerChequeLifecycle.js";
 import { notDeleted } from "../../../../utils/notDeleted.js";
 import {
+  idMatchList,
   objectIdIn,
   toObjectId,
-  toObjectIds,
 } from "../../../../utils/objectId.js";
 
 const dayStart = (day) => {
@@ -141,7 +142,7 @@ export class ClientLedgerRepository {
   }
 
   async findAccountsByIds(accountIds) {
-    const ids = toObjectIds(accountIds);
+    const ids = idMatchList(accountIds);
     if (!ids.length) return [];
     return ChartOfAccount.find({
       _id: mongoose.trusted({ $in: ids }),
@@ -223,9 +224,32 @@ export class ClientLedgerRepository {
     ];
     if (!list.length) return [];
     return SalesInvoice.find({
-      SalesInvoice: mongoose.trusted({ $in: list }),
+      $or: [
+        { SalesInvoice: mongoose.trusted({ $in: list }) },
+        { SalesFlowRef: mongoose.trusted({ $in: list }) },
+      ],
     })
       .select("SalesInvoice SalesInvoiceDate SalesFlowRef")
       .lean();
+  }
+
+  async findCustomerChequesByCodes(codes = []) {
+    const list = [
+      ...new Set(codes.map((c) => String(c || "").trim()).filter(Boolean)),
+    ];
+    if (!list.length) return [];
+    const match = {
+      $or: [{ Code1: { $in: list } }, { code: { $in: list } }],
+    };
+    const rows = [];
+    for (const name of CUSTOMER_CHEQUE_COLLECTIONS) {
+      const found = await mongoose.connection.db
+        .collection(name)
+        .find(match)
+        .project({ Code1: 1, code: 1, table: 1, grouped: 1 })
+        .toArray();
+      rows.push(...found);
+    }
+    return rows;
   }
 }

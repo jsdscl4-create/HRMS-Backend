@@ -14,7 +14,8 @@ export const isSlVoucher = (type, voucherNumber = "") => {
 
 export const purchaseInvoiceNumberFromVoucher = (voucherNumber = "") => {
   const value = String(voucherNumber || "").trim();
-  if (!value.toLowerCase().startsWith("pr")) return "";
+  const lower = value.toLowerCase();
+  if (!lower.startsWith("pr") || lower.startsWith("prr")) return "";
   return value.slice(2);
 };
 

@@ -4,6 +4,7 @@ import {
   stageNumberOf,
 } from "../../../../constants/AccountActivity.constants.js";
 import { money } from "../../../../utils/number.js";
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
 import { AccountSummaryRepository } from "../accountSummary/accountSummary.repository.js";
 
 const repo = new AccountSummaryRepository();
@@ -55,11 +56,14 @@ export const buildAccountActivityRows = async (filters = {}) => {
     ? filters.storeIds.map(String).filter(Boolean)
     : [];
 
-  const accounts = await repo.findAccounts({
-    stageNumber,
-    fromAccountCode,
-    toAccountCode,
-  });
+  const accounts = filterReportChartAccounts(
+    await repo.findAccounts({
+      stageNumber,
+      fromAccountCode,
+      toAccountCode,
+    }),
+    filters.user,
+  );
 
   if (!accounts.length) {
     return {
@@ -163,15 +167,16 @@ const applySearchSortPage = (allRows, filters = {}) => {
   return { rows: pageRows, total, totals, page, limit };
 };
 
-export const accountActivityLookupsService = async (query = {}) => {
+export const accountActivityLookupsService = async (query = {}, user) => {
   await repo.ensureIndexes();
   const stage = normalizeAccountActivityStage(query.stage || "StageAll");
   const stageNumber = stageNumberOf(stage);
 
-  const [years, accounts] = await Promise.all([
+  const [years, rawAccounts] = await Promise.all([
     repo.findYears(),
     repo.findAccountsForSelect(stageNumber),
   ]);
+  const accounts = filterReportChartAccounts(rawAccounts, user);
 
   return {
     stage,
@@ -199,8 +204,8 @@ export const accountActivityLookupsService = async (query = {}) => {
   };
 };
 
-export const accountActivityService = async (body = {}) => {
-  const built = await buildAccountActivityRows(body);
+export const accountActivityService = async (body = {}, user) => {
+  const built = await buildAccountActivityRows({ ...body, user });
   const paged = applySearchSortPage(built.rows, body);
 
   return {

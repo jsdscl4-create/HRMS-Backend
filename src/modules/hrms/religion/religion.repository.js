@@ -17,14 +17,7 @@ export class ReligionRepository {
     });
   }
   async deleteById(data) {
-    return await Religion.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await Religion.findByIdAndDelete(data?._id).lean();
   }
   async findAll() {
     return await Religion.find(notDeleted)

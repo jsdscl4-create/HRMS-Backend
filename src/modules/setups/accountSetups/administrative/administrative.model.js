@@ -1,10 +1,12 @@
 import mongoose from "mongoose";
 import { REFS } from "../../../../model/user.model.js";
 
+/** Stored as ObjectId hex string, or "" when cleared on Administrative. */
 const accountRef = {
-  type: mongoose.Schema.Types.ObjectId,
+  type: String,
+  trim: true,
+  default: "",
   ref: REFS.chartOfAccount,
-  default: null,
 };
 
 const administrativeSchema = new mongoose.Schema(
@@ -18,6 +20,7 @@ const administrativeSchema = new mongoose.Schema(
     pettyCashAccount: accountRef,
     advanceAccount: accountRef,
     advanceTax: accountRef,
+    advanceTaxForSale: accountRef,
     tts: accountRef,
     distributorDiscount: accountRef,
     withholdingTax: accountRef,

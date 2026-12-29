@@ -15,23 +15,11 @@ export const getProductPacking = (product) => {
     boxInCtn: Number.isFinite(boxInCtn) && boxInCtn > 0 ? boxInCtn : 0,
     pcsInBox: Number.isFinite(pcsInBox) && pcsInBox > 0 ? pcsInBox : 0,
   };
-  console.log("[getProductPacking]", {
-    productId: idOf(product),
-    ProductName: product?.ProductName,
-    rawBoxinCarton: product?.BoxinCarton,
-    rawPcsinBox: product?.PcsinBox,
-    ...packing,
-  });
   return packing;
 };
 
 export const hasValidPacking = (product) => {
   const { boxInCtn } = getProductPacking(product);
-  console.log("[hasValidPacking]", {
-    productId: idOf(product),
-    ProductName: product?.ProductName,
-    boxInCtn,
-  });
   return boxInCtn > 0;
 };
 
@@ -51,7 +39,7 @@ export const calcTotalBoxes = (row, product) => {
     totalBoxes = explicitTotal;
   }
 
-  const result = {
+  return {
     boxInCtn,
     pcsInBox,
     ctn,
@@ -59,13 +47,6 @@ export const calcTotalBoxes = (row, product) => {
     boxesFromCtn,
     totalBoxes,
   };
-  console.log("[calcTotalBoxes]", {
-    productId: idOf(product),
-    ProductName: product?.ProductName,
-    formula: "(ctn * boxInCtn) + box | totalBox",
-    ...result,
-  });
-  return result;
 };
 
 export const toStockQty = (row, product) => calcTotalBoxes(row, product).totalBoxes;
@@ -194,13 +175,6 @@ export const buildStockUpsert = ({ row, product, Store, Location, existing }) =>
         Amount: totalBoxes * rate,
       },
     };
-    console.log("[buildStockUpsert] create", {
-      productId: idOf(product),
-      addBoxes: totalBoxes,
-      TotalQuantity: created.data.TotalQuantity,
-      AvgRate: rate,
-      Amount: created.data.Amount,
-    });
     return created;
   }
 
@@ -220,14 +194,5 @@ export const buildStockUpsert = ({ row, product, Store, Location, existing }) =>
       ...stockIdentityPatch(product),
     },
   };
-  console.log("[buildStockUpsert] update", {
-    productId: idOf(product),
-    stockId: String(existing._id),
-    oldQty,
-    addBoxes: totalBoxes,
-    newQty,
-    AvgRate: newAvg,
-    Amount: updated.data.Amount,
-  });
   return updated;
 };

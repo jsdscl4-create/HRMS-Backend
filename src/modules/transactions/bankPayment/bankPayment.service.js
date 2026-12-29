@@ -12,11 +12,13 @@ import {
   getBankPaymentMonthPrefix,
   getNextBankPaymentVoucherNumber,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { BankPaymentRepository } from "./bankPayment.repository.js";
 
 const bankPaymentRepository = new BankPaymentRepository();
 
 const isPosted = (status) => {
+  if (status === true || status === 1) return true;
   const value = String(status ?? "").trim().toLowerCase();
   return value === "post" || value === "true" || value === "1";
 };
@@ -144,7 +146,9 @@ const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit 
 });
 
 export const createBankPaymentService = async (data, userId) => {
-  const { TotalDebit, TotalCredit } = assertBpBalance(data);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertBpBalance(posted);
   const session = await mongoose.startSession();
   try {
     let created;
@@ -157,7 +161,7 @@ export const createBankPaymentService = async (data, userId) => {
         lastNumber,
       );
       const doc = buildVoucherDoc({
-        data,
+        data: posted,
         userId,
         voucherNumber: VoucherNumber,
         TotalDebit,
@@ -220,7 +224,9 @@ export const updateBankPaymentService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? existing.VoucherMainAccount,
-        VoucharData: payload.VoucharData ?? existing.VoucharData,
+        VoucharData: await applyTransporterControlAccounts(
+          payload.VoucharData ?? existing.VoucharData,
+        ),
       };
       const { TotalDebit, TotalCredit } = assertBpBalance(next);
 
@@ -248,7 +254,7 @@ export const updateBankPaymentService = async (data, userId) => {
           VoucherMainAccount: payload.VoucherMainAccount
             ? String(payload.VoucherMainAccount)
             : "",
-          VoucharData: payload.VoucharData,
+          VoucharData: next.VoucharData,
           TotalDebit: toAmountString(TotalDebit),
           TotalCredit: toAmountString(TotalCredit),
           ChequeNumber: payload.ChequeNumber || "",
@@ -329,6 +335,76 @@ export const deleteBankPaymentService = async (data, userId) => {
   }
 };
 
+const setBankPaymentPosted = async ({
+  bankPaymentId,
+  userId,
+  posted,
+}) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await bankPaymentRepository.findById(
+        bankPaymentId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "BP") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.bankPaymentNotFound);
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.bankPaymentAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.bankPaymentAlreadyUnposted,
+        );
+      }
+
+      const updated = await bankPaymentRepository.updateById(
+        bankPaymentId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "BP" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await bankPaymentRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postBankPaymentService = async (data, userId) =>
+  setBankPaymentPosted({
+    bankPaymentId: data.bankPaymentId,
+    userId,
+    posted: true,
+  });
+
+export const unpostBankPaymentService = async (data, userId) =>
+  setBankPaymentPosted({
+    bankPaymentId: data.bankPaymentId,
+    userId,
+    posted: false,
+  });
+
 export const bankPaymentListService = async (query = {}) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
@@ -352,7 +428,11 @@ export const bankPaymentListService = async (query = {}) => {
 };
 
 export const bankPaymentDetailService = async (bankPaymentId) => {
-  const doc = await bankPaymentRepository.findDetailedById(bankPaymentId);
+  const raw = String(bankPaymentId ?? "").trim();
+  let doc = await bankPaymentRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await bankPaymentRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.bankPaymentNotFound);
   }

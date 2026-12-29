@@ -40,7 +40,7 @@ export class InvoiceOpeningRepository {
         $push: { InvoiceData: { $each: data?.InvoiceData || [] } },
         $set: { createdBy: data?.userId },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -53,19 +53,12 @@ export class InvoiceOpeningRepository {
         InvoiceData: data?.InvoiceData,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
   async deleteById(data) {
-    return await InvoiceOpening.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await InvoiceOpening.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

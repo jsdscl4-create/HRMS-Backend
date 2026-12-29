@@ -24,6 +24,7 @@ const voucherLineSchema = z
     store: optObjectId,
     vendor: optObjectId,
     Client: optObjectId,
+    Transporter: optObjectId,
     Debit: num("Debit"),
     Credit: num("Credit"),
     Narration: optStr,
@@ -47,6 +48,8 @@ const cashReceiptBody = {
   TotalDebit: z.union([z.string(), z.number()]).optional(),
   TotalCredit: z.union([z.string(), z.number()]).optional(),
   invoiceData: z.array(z.any()).optional(),
+  /** Only Sale Invoice Payment Realization may write invoice PaymentDetail. */
+  fromSaleInvoiceRealization: z.boolean().optional(),
   VoucharData: z
     .array(voucherLineSchema, { message: "VoucharData is required!" })
     .min(1, "VoucharData is required!"),
@@ -72,3 +75,6 @@ export const deleteCashReceiptSchema = z
     cashReceiptId: objectId("Cash receipt id"),
   })
   .strict();
+
+export const postCashReceiptSchema = deleteCashReceiptSchema;
+export const unpostCashReceiptSchema = deleteCashReceiptSchema;

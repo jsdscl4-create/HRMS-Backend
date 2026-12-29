@@ -5,11 +5,14 @@ import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   cancelDeliveryChallanService,
   createDeliveryChallanService,
+  deleteDeliveryChallanService,
   deliveryChallanDeliveredByDistributorService,
   deliveryChallanDetailService,
   deliveryChallanListService,
   openOrdersForDeliveryService,
+  stockForDeliveryService,
   updateDeliveryChallanBiltyService,
+  sendDeliveryChallanToSndService,
 } from "./deliveryChallan.service.js";
 
 export const createDeliveryChallanController = catchAsync(async (req, res) => {
@@ -52,6 +55,18 @@ export const deliveryChallanDetailController = catchAsync(async (req, res) => {
   });
 });
 
+export const stockForDeliveryController = catchAsync(async (req, res) => {
+  const data = await stockForDeliveryService(
+    req.query?.Store,
+    req.query?.Location,
+  );
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanStockFetchedSuccessfully,
+    data,
+  });
+});
+
 export const openOrdersForDeliveryController = catchAsync(async (req, res) => {
   const data = await openOrdersForDeliveryService(req.params.distributorId);
   sendResponse(res, HTTP_STATUS.OK, {
@@ -84,6 +99,26 @@ export const updateDeliveryChallanBiltyController = catchAsync(
     });
   },
 );
+
+export const deleteDeliveryChallanController = catchAsync(async (req, res) => {
+  const data = await deleteDeliveryChallanService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanDeletedSuccessfully,
+    data,
+  });
+});
+
+export const sendDeliveryChallanToSndController = catchAsync(async (req, res) => {
+  const data = await sendDeliveryChallanToSndService(
+    req.params.deliveryChallanId,
+  );
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.deliveryChallanSentToSndSuccessfully,
+    data,
+  });
+});
 
 export const cancelDeliveryChallanController = catchAsync(async (req, res) => {
   const data = await cancelDeliveryChallanService(req.body);

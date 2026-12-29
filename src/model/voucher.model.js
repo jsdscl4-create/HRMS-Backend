@@ -5,10 +5,10 @@ import { REFS } from "./user.model.js";
 
 const toNumber = asNum;
 const toBoolStatus = (v) => {
-  if (v === true || v === "True" || v === "true" || v === "Post") return true;
-  if (v === false || v === "False" || v === "false" || v === "Unpost")
-    return false;
-  return Boolean(v);
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0 || v == null || v === "") return false;
+  const value = String(v).trim().toLowerCase();
+  return value === "true" || value === "1" || value === "post";
 };
 
 const voucherItemSchema = new mongoose.Schema(
@@ -29,9 +29,17 @@ const voucherItemSchema = new mongoose.Schema(
       ref: REFS.customer,
       set: emptyToUndefined,
     },
+    EBF: { type: String, trim: true, default: "" },
+    Loan: { type: String, trim: true, default: "" },
+    Advance: { type: String, trim: true, default: "" },
     Distrbutor: {
       type: mongoose.Schema.Types.ObjectId,
       ref: REFS.distributor,
+      set: emptyToUndefined,
+    },
+    Transporter: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: REFS.transporter,
       set: emptyToUndefined,
     },
     vendor: {
@@ -78,6 +86,10 @@ const voucherSchema = new mongoose.Schema(
         "ETO",
         "PRC",
         "DSL",
+        "Co",
+        "CoR",
+        "RSO",
+        "DCV",
       ],
     },
     VoucherNumber: { type: String, required: true, unique: true, trim: true },
@@ -101,7 +113,8 @@ const voucherSchema = new mongoose.Schema(
         "At least one voucher row is required",
       ],
     },
-    status: { type: Boolean, default: false, set: toBoolStatus },
+    // Legacy rows store "Post" / "false" / "UnPost"; Mixed keeps those readable.
+    status: { type: mongoose.Schema.Types.Mixed, default: false, set: toBoolStatus },
     ChequeNumber: { type: String, trim: true },
     ChequeBook: { type: String, trim: true },
     TotalDebit: { type: Number, default: 0, set: toNumber },
@@ -112,15 +125,59 @@ const voucherSchema = new mongoose.Schema(
   { timestamps: true, collection: "vouchers" },
 );
 
+const stampInvoiceStoreOnDoc = async function stampInvoiceStoreOnDoc() {
+  const { stampVoucherStoresFromInvoice } = await import(
+    "../utils/salesInvoiceVoucherStore.js"
+  );
+  await stampVoucherStoresFromInvoice(this, this.$session?.() || null);
+};
+
+const stampInvoiceStoreOnUpdate = async function stampInvoiceStoreOnUpdate() {
+  const update = this.getUpdate?.() || {};
+  const set = update.$set && typeof update.$set === "object" ? update.$set : update;
+  if (!Array.isArray(set.VoucharData)) return;
+
+  const existing = await this.model
+    .findOne(this.getQuery())
+    .session(this.getOptions?.().session || null)
+    .lean();
+  if (!existing) return;
+
+  const next = {
+    ...existing,
+    ...set,
+    VoucharData: set.VoucharData,
+  };
+  const { stampVoucherStoresFromInvoice } = await import(
+    "../utils/salesInvoiceVoucherStore.js"
+  );
+  await stampVoucherStoresFromInvoice(
+    next,
+    this.getOptions?.().session || null,
+  );
+
+  if (update.$set && typeof update.$set === "object") {
+    update.$set.VoucharData = next.VoucharData;
+  } else {
+    update.VoucharData = next.VoucharData;
+  }
+  this.setUpdate(update);
+};
+
+voucherSchema.pre("validate", stampInvoiceStoreOnDoc);
+voucherSchema.pre("findOneAndUpdate", stampInvoiceStoreOnUpdate);
+voucherSchema.pre("updateOne", stampInvoiceStoreOnUpdate);
+
 voucherSchema.pre("validate", function balancedVoucharData() {
   const rows = Array.isArray(this.VoucharData) ? this.VoucharData : [];
-  let totalDebit = 0;
-  let totalCredit = 0;
+  // Compare in integer cents — float sum of 2-dp amounts can be 0.0100000002.
+  let debitCents = 0;
+  let creditCents = 0;
   for (const row of rows) {
-    totalDebit += toNumber(row?.Debit);
-    totalCredit += toNumber(row?.Credit);
+    debitCents += Math.round(toNumber(row?.Debit) * 100);
+    creditCents += Math.round(toNumber(row?.Credit) * 100);
   }
-  if (Math.abs(totalDebit - totalCredit) > 0.01) {
+  if (debitCents !== creditCents) {
     this.invalidate(
       "VoucharData",
       "Total debit must equal total credit",
@@ -135,6 +192,9 @@ voucherSchema.index({ "VoucharData.ClientRef2": 1 });
 voucherSchema.index({ "VoucharData.Ref": 1 });
 voucherSchema.index({ "VoucharData.ChqRef.ref": 1 });
 voucherSchema.index({ VoucherType: 1, VoucherDate: -1 });
+voucherSchema.index({ VoucherDate: 1, "VoucharData.EBF": 1 });
+voucherSchema.index({ VoucherDate: 1, "VoucharData.Loan": 1 });
+voucherSchema.index({ VoucherDate: 1, "VoucharData.Advance": 1 });
 
 export const Voucher = mongoose.model("Voucher", voucherSchema);
 export default Voucher;

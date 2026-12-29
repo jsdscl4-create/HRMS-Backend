@@ -4,8 +4,10 @@ import { catchAsync } from "../../../utils/catchAsync.js";
 import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   createDistributorSaleInvoiceService,
+  deleteDistributorSaleInvoiceService,
   distributorLedgerService,
   distributorPriceListService,
+  distributorSaleInvoiceByDistributorsService,
   distributorSaleInvoiceDetailService,
   distributorSaleInvoiceListService,
 } from "./saleInvoice.service.js";
@@ -25,6 +27,17 @@ export const createDistributorSaleInvoiceController = catchAsync(
 );
 
 
+export const deleteDistributorSaleInvoiceController = catchAsync(
+  async (req, res) => {
+    const data = await deleteDistributorSaleInvoiceService(req.body);
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.distributorSaleInvoiceDeletedSuccessfully,
+      data,
+    });
+  },
+);
+
 export const distributorSaleInvoiceListController = catchAsync(
   async (req, res) => {
     const result = await distributorSaleInvoiceListService(req.query || {});
@@ -43,6 +56,19 @@ export const distributorSaleInvoiceListController = catchAsync(
       total: result.total,
       page: result.page,
       limit: result.limit,
+    });
+  },
+);
+
+export const distributorSaleInvoiceByDistributorsController = catchAsync(
+  async (req, res) => {
+    const data = await distributorSaleInvoiceByDistributorsService(
+      req.body || {},
+    );
+    sendResponse(res, HTTP_STATUS.OK, {
+      success: true,
+      message: labels.distributorSaleInvoiceFetchedSuccessfully,
+      data,
     });
   },
 );

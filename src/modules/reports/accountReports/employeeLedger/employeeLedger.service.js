@@ -6,6 +6,7 @@ import {
   EMPLOYEE_LEDGER_TYPES,
   EmployeeLedgerRepository,
 } from "./employeeLedger.repository.js";
+import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 
 const repo = new EmployeeLedgerRepository();
 
@@ -221,8 +222,7 @@ export const buildEmployeeLedgers = (raw) => {
   };
 };
 
-/** Report UI types (Advance stays SubLedger-only). */
-const REPORT_TYPES = ["EBF", "Loan", "BadDebt"];
+const REPORT_TYPES = ["EBF", "Loan", "Advance", "BadDebt"];
 
 export const employeeLedgerReportService = async (body = {}) => {
   const { startDate, endDate, type = "All", employeeId = "" } = body;
@@ -245,6 +245,11 @@ export const employeeLedgerReportService = async (body = {}) => {
   const sections = [];
   for (const t of types) {
     const raw = await loadEmployeeTypeRaw(t, startDate, endDate, employeeId);
+    if (raw && Array.isArray(body.storeIds) && body.storeIds.length) {
+      raw.rows = (raw.rows || []).filter((row) =>
+        rowMatchesReportStores(row.store || row.Store || "0", body),
+      );
+    }
     const built = buildEmployeeLedgers(raw);
     if (built) sections.push(built);
   }

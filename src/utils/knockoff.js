@@ -6,9 +6,10 @@ import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoic
 import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../modules/transactions/saleInvoice/salesInvoice.model.js";
 import { money } from "./number.js";
-import { idOf } from "./objectId.js";
+import { idMatchList, idOf } from "./objectId.js";
 import { ClientOpening } from "../modules/setups/openings/clientOpening/clientOpening.model.js";
 import Voucher from "../model/voucher.model.js";
+import { voucherAmountExpr } from "./voucherAmount.js";
 
 /** Match invoice codes with/without leading zeros (UI may send 3948 or 003948). */
 const refVariants = (ref) => {
@@ -274,7 +275,10 @@ const pickKnockoffTarget = (candidates, amount, reverse) => {
   );
 };
 
-const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
+const applySalesOne = async (
+  { invoice, amount, meta, reverse, writePaymentDetail = false },
+  session,
+) => {
   const total = money(invoice.TotalAmount);
   const received = money(invoice.RecivedAmount);
   const remaining = money(
@@ -284,9 +288,6 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
 
   let nextReceived;
   let nextRemaining;
-  let nextPaymentDetail = Array.isArray(invoice.PaymentDetail)
-    ? [...invoice.PaymentDetail]
-    : [];
 
   if (reverse) {
     nextReceived = money(received - payAmount);
@@ -297,9 +298,6 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
       );
     }
     nextRemaining = money(Math.max(total - nextReceived, 0));
-    nextPaymentDetail = nextPaymentDetail.filter(
-      (p) => String(p?.VoucherNumber || "") !== String(meta.VoucherNumber || ""),
-    );
   } else {
     if (payAmount > remaining) {
       throw new AppError(
@@ -309,25 +307,37 @@ const applySalesOne = async ({ invoice, amount, meta, reverse }, session) => {
     }
     nextReceived = money(received + payAmount);
     nextRemaining = money(Math.max(total - nextReceived, 0));
-    nextPaymentDetail.push({
-      VoucherNumber: meta.VoucherNumber,
-      VoucherType: meta.VoucherType,
-      VoucherDate: meta.VoucherDate,
-      Ref: meta.Ref || "",
-      amount: payAmount,
-      at: new Date(),
-    });
   }
 
-  await SalesInvoice.findByIdAndUpdate(
-    invoice._id,
-    {
-      RecivedAmount: nextReceived,
-      RemainingAmount: nextRemaining,
-      PaymentDetail: nextPaymentDetail,
-    },
-    { session, new: true },
-  );
+  const update = {
+    RecivedAmount: nextReceived,
+    RemainingAmount: nextRemaining,
+  };
+
+  // PaymentDetail is written only by Sale Invoice Payment Realization cash.
+  if (
+    writePaymentDetail &&
+    !reverse &&
+    String(meta.VoucherType || "") === "CR"
+  ) {
+    const nextPaymentDetail = Array.isArray(invoice.PaymentDetail)
+      ? [...invoice.PaymentDetail]
+      : [];
+    nextPaymentDetail.push({
+      type: "Cash",
+      Amount: payAmount,
+      voucherNumber: meta.VoucherNumber,
+      VoucherNumber: meta.VoucherNumber,
+      date: new Date(),
+      createdBy: meta.createdBy || "",
+    });
+    update.PaymentDetail = nextPaymentDetail;
+  }
+
+  await SalesInvoice.findByIdAndUpdate(invoice._id, update, {
+    session,
+    returnDocument: "after",
+  });
 };
 
 const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
@@ -369,7 +379,7 @@ const applyDistributorOne = async ({ invoice, amount, reverse }, session) => {
       RecivedAmount: nextReceived,
       Remaining: nextRemaining,
     },
-    { session, new: true },
+    { session, returnDocument: 'after' },
   );
 };
 
@@ -427,7 +437,7 @@ const applyOpeningOne = async (
   await InvoiceOpening.findByIdAndUpdate(
     opening._id,
     { InvoiceData: invoiceData },
-    { session, new: true },
+    { session, returnDocument: 'after' },
   );
 };
 
@@ -435,6 +445,7 @@ export const applyInvoiceKnockoff = async ({
   invoiceData = [],
   meta = {},
   reverse = false,
+  writePaymentDetail = false,
   session,
 }) => {
   const rows = Array.isArray(invoiceData) ? invoiceData : [];
@@ -461,9 +472,11 @@ export const applyInvoiceKnockoff = async ({
         exact:
           sameRef(salesInvoice.SalesInvoice, ref) ||
           sameRef(salesInvoice.SalesFlowRef, ref),
-        hasVoucher: (salesInvoice.PaymentDetail || []).some(
-          (p) => String(p?.VoucherNumber || "") === voucherNumber,
-        ),
+        hasVoucher: (salesInvoice.PaymentDetail || []).some((p) => {
+          if (Array.isArray(p)) return false;
+          const voucher = String(p?.VoucherNumber || p?.voucherNumber || "");
+          return voucher === voucherNumber;
+        }),
         apply: () =>
           applySalesOne(
         {
@@ -471,6 +484,7 @@ export const applyInvoiceKnockoff = async ({
           amount,
           meta: { ...meta, Ref: ref },
           reverse,
+          writePaymentDetail,
         },
         session,
           ),
@@ -529,9 +543,7 @@ export const applyInvoiceKnockoff = async ({
 const todayStr = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
 
 // String-safe number
-const amount = (path) => ({
-  $convert: { input: path, to: "double", onError: 0, onNull: 0 },
-});
+const amount = (path) => voucherAmountExpr(path);
 
 const sumDebitCredit = (prefix) => ({
   $group: {
@@ -582,14 +594,7 @@ const openingNet = async (openingId, ids) => {
             $map: {
               input: "$lines",
               as: "line",
-              in: {
-                $convert: {
-                  input: "$$line.Debit",
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
+              in: voucherAmountExpr("$$line.Debit"),
             },
           },
         },
@@ -598,14 +603,7 @@ const openingNet = async (openingId, ids) => {
             $map: {
               input: "$lines",
               as: "line",
-              in: {
-                $convert: {
-                  input: "$$line.Credit",
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
+              in: voucherAmountExpr("$$line.Credit"),
             },
           },
         },
@@ -672,11 +670,9 @@ const vouchersNet = async (start, asOf, ids) => {
     ]),
   );
 
-  const uniqueIds = [
-    ...new Set(idLists.flat().map((value) => String(value))),
-  ]
-    .filter((value) => mongoose.Types.ObjectId.isValid(value))
-    .map((value) => new mongoose.Types.ObjectId(value));
+  const uniqueIds = idMatchList(
+    idLists.flat().map((value) => String(value)),
+  );
 
   if (!uniqueIds.length) return 0;
 
@@ -784,22 +780,8 @@ export const partyAdvanceUnusedStages = (ids, { withLineIndex = false } = {}) =>
     },
     {
       $addFields: {
-        _credit: {
-          $convert: {
-            input: { $ifNull: ["$VoucharData.Credit", 0] },
-            to: "double",
-            onError: 0,
-            onNull: 0,
-          },
-        },
-        _used: {
-          $convert: {
-            input: { $ifNull: ["$VoucharData.Remain", 0] },
-            to: "double",
-            onError: 0,
-            onNull: 0,
-          },
-        },
+        _credit: voucherAmountExpr({ $ifNull: ["$VoucharData.Credit", 0] }),
+        _used: voucherAmountExpr({ $ifNull: ["$VoucharData.Remain", 0] }),
       },
     },
     // Only Credit advances — Debit party lines never add to advance room

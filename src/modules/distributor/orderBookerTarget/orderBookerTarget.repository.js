@@ -1,10 +1,10 @@
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { OrderBookerTarget } from "./orderBookerTarget.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
 import { DistributorSaleOrder } from "../saleOrder/saleOrder.model.js";
+import { voucherAmountExpr } from "../../../utils/voucherAmount.js";
 
-const numExpr = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const numExpr = (field) => voucherAmountExpr(field);
 
 export class OrderBookerTargetRepository {
   async create(data) {
@@ -30,10 +30,7 @@ export class OrderBookerTargetRepository {
   }
 
   async findLastCode() {
-    const last = await OrderBookerTarget.findOne({}, { Code: 1 })
-      .sort({ _id: -1 })
-      .lean();
-    return last?.Code;
+    return findMaxNumericCode(OrderBookerTarget, "Code");
   }
 
   async findByMonth(month) {
@@ -41,7 +38,7 @@ export class OrderBookerTargetRepository {
   }
 
   async updateById(id, data) {
-    return OrderBookerTarget.findByIdAndUpdate(id, data, { new: true });
+    return OrderBookerTarget.findByIdAndUpdate(id, data, { returnDocument: 'after' });
   }
 
   async deleteById(id) {

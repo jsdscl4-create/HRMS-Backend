@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { notDeleted } from "../../../../utils/notDeleted.js";
-import { toObjectId } from "../../../../utils/objectId.js";
+import { refIdMatch, toObjectId } from "../../../../utils/objectId.js";
 import { OrderBooker } from "./orderBooker.model.js";
 
 export class OrderBookerRepository {
@@ -41,11 +41,11 @@ export class OrderBookerRepository {
 
   // isi vendor par yeh naam pehle se hai? (case-insensitive, deleted bhi count)
   async findByVendorAndName(vendorId, name, excludeId) {
-    const vendorObjectId = toObjectId(vendorId);
-    if (!vendorObjectId) return null;
+    const vendor = refIdMatch(vendorId);
+    if (!vendor) return null;
     const escaped = String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const filter = {
-      Vendor: vendorObjectId,
+      Vendor: vendor,
       OrderBookerName: mongoose.trusted({
         $regex: `^${escaped}$`,
         $options: "i",
@@ -63,16 +63,12 @@ export class OrderBookerRepository {
     return await OrderBooker.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
-  async deleteById(_id, userId) {
-    return await OrderBooker.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { new: true },
-    );
+  async deleteById(_id, _userId) {
+    return await OrderBooker.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

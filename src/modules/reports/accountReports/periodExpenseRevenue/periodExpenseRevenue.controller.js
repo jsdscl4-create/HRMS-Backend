@@ -23,7 +23,10 @@ export const periodExpenseRevenueLookupsController = catchAsync(
 
 export const periodExpenseRevenueQueryController = catchAsync(
   async (req, res) => {
-    const data = await periodExpenseRevenueService(req.body || req.query || {});
+    const data = await periodExpenseRevenueService(
+      req.body || req.query || {},
+      req.user,
+    );
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
       message:
@@ -38,7 +41,7 @@ export const periodExpenseRevenueExportController = catchAsync(
   async (req, res) => {
     try {
       await periodExpenseRevenueExportService(
-        req.filters || req.body || {},
+        { ...(req.filters || req.body || {}), user: req.user },
         res,
       );
     } catch (error) {

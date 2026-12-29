@@ -4,6 +4,7 @@ import { catchAsync } from "../../../utils/catchAsync.js";
 import { sendResponse } from "../../../utils/sendResponse.js";
 import {
   createSaleOrderService,
+  deleteSaleOrderService,
   saleOrderCreditCheckService,
   saleOrderDetailService,
   saleOrderListService,
@@ -53,6 +54,15 @@ export const updateSaleOrderStatusController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.saleOrderStatusUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const deleteSaleOrderController = catchAsync(async (req, res) => {
+  const data = await deleteSaleOrderService(req.body);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.saleOrderDeletedSuccessfully,
     data,
   });
 });

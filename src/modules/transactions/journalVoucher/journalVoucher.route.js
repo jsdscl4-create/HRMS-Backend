@@ -5,10 +5,14 @@ import {
   createJournalVoucherController,
   journalVoucherDetailController,
   journalVoucherListController,
+  postJournalVoucherController,
+  unpostJournalVoucherController,
   updateJournalVoucherController,
 } from "./journalVoucher.controller.js";
 import {
   createJournalVoucherSchema,
+  postJournalVoucherSchema,
+  unpostJournalVoucherSchema,
   updateJournalVoucherSchema,
 } from "./journalVoucher.validation.js";
 
@@ -26,6 +30,20 @@ journalVoucherRoutes.patch(
   authMiddleware,
   validationPipe(updateJournalVoucherSchema),
   updateJournalVoucherController,
+);
+
+journalVoucherRoutes.patch(
+  "/post",
+  authMiddleware,
+  validationPipe(postJournalVoucherSchema),
+  postJournalVoucherController,
+);
+
+journalVoucherRoutes.patch(
+  "/unpost",
+  authMiddleware,
+  validationPipe(unpostJournalVoucherSchema),
+  unpostJournalVoucherController,
 );
 
 journalVoucherRoutes.get("/list", authMiddleware, journalVoucherListController);

@@ -1,3 +1,5 @@
+import { applyReportScope } from "../utils/reportScope.js";
+
 export const validationPipe = (schema) => {
   return (req, res, next) => {
     const result = schema.safeParse(req.body || req.query);
@@ -8,6 +10,7 @@ export const validationPipe = (schema) => {
       });
     }
     req.body = result.data;
+    applyReportScope(req);
     next();
   };
 };
@@ -23,6 +26,7 @@ export const queryValidationPipe = (schema) => {
       });
     }
     req.filters = result.data;
+    applyReportScope(req);
     next();
   };
 };

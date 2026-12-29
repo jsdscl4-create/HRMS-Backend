@@ -1,11 +1,10 @@
 import mongoose from "mongoose";
 import {
-  invoicePaymentAgingChequeCollections,
   invoicePaymentAgingChunkSize,
   invoicePaymentAgingPendingReceiptStatuses,
   invoicePaymentAgingSkippedRefs,
-  invoicePaymentAgingUnusedChequeStatuses,
 } from "../../../../constants/InvoicePaymentAging.constants.js";
+import { unusedChequeLines } from "../../../../utils/customerChequeLifecycle.js";
 import { Voucher } from "../../../../model/voucher.model.js";
 import {
   asNum,
@@ -33,15 +32,6 @@ const chunked = (items, size = invoicePaymentAgingChunkSize) => {
   }
   return chunks;
 };
-
-const isUnpostedVoucher = (status) =>
-  status === false ||
-  ["false", "unpost"].includes(String(status ?? "").toLowerCase());
-
-const isUnusedChequeStatus = (status) =>
-  invoicePaymentAgingUnusedChequeStatuses.includes(
-    text(status).toLowerCase().replace(/[\s_-]/g, ""),
-  );
 
 /** ref → (entryId → entry). Entry ids de-duplicate a row reached via two refs. */
 const addEntry = (map, ref, id, entry) => {
@@ -175,6 +165,7 @@ export class InvoicePaymentAgingRepository {
 
         const invoice = text(line.Invoice || line.SalesInvoice || line.invoice);
         const total = asNum(line.Amount ?? line.TotalAmount);
+        const remainingRaw = line.RemaingAmount ?? line.RemainingAmount;
         rows.push({
           type: "Opening",
           invoice,
@@ -182,7 +173,11 @@ export class InvoicePaymentAgingRepository {
           date: String(dateRaw).slice(0, 10),
           clientId: line.Client || null,
           totalAmount: total,
-          agingRemaining: total - asNum(line.RecivedAmount),
+          agingRemaining:
+            remainingRaw != null && remainingRaw !== ""
+              ? asNum(remainingRaw)
+              : total - asNum(line.RecivedAmount),
+          remainingMissing: remainingRaw == null || remainingRaw === "",
           refs: uniqueRefs([invoice, line.SalesFlowRef]),
         });
       }
@@ -214,7 +209,6 @@ export class InvoicePaymentAgingRepository {
         .toArray();
 
       for (const voucher of vouchers) {
-        if (isUnpostedVoucher(voucher.status)) continue;
         const voucherId = String(voucher._id);
         const at = voucher.VoucherDate
           ? new Date(voucher.VoucherDate).getTime()
@@ -286,63 +280,19 @@ export class InvoicePaymentAgingRepository {
 
   /** Cheques received but not yet realised, keyed by invoice ref. */
   async findUnusedCheques(refs) {
-    const db = mongoose.connection.db;
+    const wanted = new Set((refs || []).map(text).filter(Boolean));
     const cheques = new Map();
+    if (!wanted.size) return cheques;
 
-    for (const collectionName of invoicePaymentAgingChequeCollections) {
-      for (const chunk of chunked(refs)) {
-        let docs = [];
-        try {
-          docs = await db
-            .collection(collectionName)
-            .find(
-              { "grouped.items.Invoice": { $in: chunk } },
-              { projection: { grouped: 1 } },
-            )
-            .toArray();
-        } catch {
-          docs = [];
-        }
-
-        const wanted = new Set(chunk);
-        for (const doc of docs) {
-          const groups = Array.isArray(doc.grouped)
-            ? doc.grouped
-            : doc.grouped
-              ? [doc.grouped]
-              : [];
-          groups.forEach((group, groupIndex) => {
-            if (group.knockoffReversed === true) return;
-            const items = Array.isArray(group.items)
-              ? group.items
-              : group.items
-                ? [group.items]
-                : [];
-            items.forEach((item, itemIndex) => {
-              const ref = text(item.Invoice);
-              if (!wanted.has(ref)) return;
-              // `staus` is the schema's (misspelled) field; legacy rows also carry `status`.
-              const status = item.status || item.staus || group.status;
-              if (
-                !isUnusedChequeStatus(status) ||
-                !isUnusedChequeStatus(item.staus)
-              ) {
-                return;
-              }
-              addEntry(
-                cheques,
-                ref,
-                `${collectionName}:${doc._id}:${groupIndex}:${itemIndex}`,
-                {
-                  amount: asNum(item.Amount),
-                  number: text(item.chq || group.chq),
-                },
-              );
-            });
-          });
-        }
-      }
-    }
+    const lines = await unusedChequeLines();
+    lines.forEach((item, index) => {
+      const ref = text(item.Invoice);
+      if (!wanted.has(ref)) return;
+      addEntry(cheques, ref, `${item.collection || "chq"}:${item.id}:${index}`, {
+        amount: asNum(item.Amount),
+        number: text(item.chq),
+      });
+    });
     return cheques;
   }
 

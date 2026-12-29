@@ -18,14 +18,7 @@ export class LeaveTypeRepository {
   }
 
   async deleteById(data) {
-    return await LeaveType.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await LeaveType.findByIdAndDelete(data?._id).lean();
   }
   async findAll() {
     return await LeaveType.find(notDeleted)

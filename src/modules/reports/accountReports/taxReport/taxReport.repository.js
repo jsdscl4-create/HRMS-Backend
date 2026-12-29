@@ -4,6 +4,8 @@ import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
+import { idMatchList } from "../../../../utils/objectId.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const toObjectIds = (ids) =>
   [
@@ -21,9 +23,7 @@ const storeFilter = (storeIds) => {
   return { Store: { $in: [...oids, ...oids.map(String)] } };
 };
 
-const numExpr = (input) => ({
-  $convert: { input, to: "double", onError: 0, onNull: 0 },
-});
+const numExpr = (input) => voucherAmountExpr(input);
 
 /**
  * Parity with JS-ERP getTaxReport distributor line mapping:
@@ -135,9 +135,9 @@ export class TaxReportRepository {
       }
     }
 
-    const productOids = toObjectIds(productIds);
-    const customerOids = toObjectIds(customerIds);
-    const distributorOids = toObjectIds(distributorIds);
+    const productOids = idMatchList(productIds);
+    const customerOids = idMatchList(customerIds);
+    const distributorOids = idMatchList(distributorIds);
 
     const [products, customers, distributors] = await Promise.all([
       productOids.length

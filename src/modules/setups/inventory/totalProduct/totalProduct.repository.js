@@ -72,7 +72,7 @@ export class TotalProductRepository {
     return await StockModal.findByIdAndUpdate(
       _id,
       { $set: { AvgRate, Amount } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .populate("Product", productSelect)
       .populate("Store", storeSelect)

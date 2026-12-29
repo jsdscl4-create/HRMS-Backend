@@ -1,0 +1,14 @@
+{
+  "createdAt": "2026-12-29T07:19:20.400Z",
+  "outDir": "F:\\Saeed Gul Data\\HRMS-Backend\\backups\\roles-migration-2026-12-29T07-19-19-974Z",
+  "users": {
+    "collection": "users",
+    "count": 46,
+    "file": "F:\\Saeed Gul Data\\HRMS-Backend\\backups\\roles-migration-2026-12-29T07-19-19-974Z\\users.json"
+  },
+  "roles": {
+    "collection": "roles",
+    "count": 1095,
+    "file": "F:\\Saeed Gul Data\\HRMS-Backend\\backups\\roles-migration-2026-12-29T07-19-19-974Z\\roles.json"
+  }
+}

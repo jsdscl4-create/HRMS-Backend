@@ -1,18 +1,25 @@
 import { Router } from "express";
 import { authMiddleware } from "../../../middleware/auth.middleware.js";
-import { validationPipe } from "../../../middleware/validation.middleware.js";
+import {
+  queryValidationPipe,
+  validationPipe,
+} from "../../../middleware/validation.middleware.js";
 import {
   addSalesInvoiceRemarksController,
   bulkCreateSalesInvoiceController,
   bulkPostSalesInvoiceController,
   bulkUnpostSalesInvoiceController,
   createSalesInvoiceController,
+  deleteSalesInvoiceController,
   postSalesInvoiceController,
   salesInvoiceByIdsController,
   salesInvoiceDetailController,
   salesInvoiceListController,
   salesInvoiceOptionsController,
+  salesInvoiceRangeBoundsController,
+  salesInvoiceRangeIdsController,
   salesInvoiceOpenByClientController,
+  salesInvoiceOpenByClientsController,
   salesInvoiceRemainingByRefsController,
   unpostSalesInvoiceController,
   updateSalesInvoiceController,
@@ -23,8 +30,12 @@ import {
   bulkPostSalesInvoiceSchema,
   bulkUnpostSalesInvoiceSchema,
   createSalesInvoiceSchema,
+  deleteSalesInvoiceSchema,
   postSalesInvoiceSchema,
   salesInvoiceByIdsSchema,
+  salesInvoiceOpenByClientsSchema,
+  salesInvoiceRangeBoundsSchema,
+  salesInvoiceRangeIdsSchema,
   salesInvoiceRemainingByRefsSchema,
   unpostSalesInvoiceSchema,
   updateSalesInvoiceSchema,
@@ -88,12 +99,33 @@ salesInvoiceRoutes.patch(
   addSalesInvoiceRemarksController,
 );
 
+salesInvoiceRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteSalesInvoiceSchema),
+  deleteSalesInvoiceController,
+);
+
 salesInvoiceRoutes.get("/list", authMiddleware, salesInvoiceListController);
 
 salesInvoiceRoutes.get(
   "/options",
   authMiddleware,
   salesInvoiceOptionsController,
+);
+
+salesInvoiceRoutes.get(
+  "/range-bounds",
+  authMiddleware,
+  queryValidationPipe(salesInvoiceRangeBoundsSchema),
+  salesInvoiceRangeBoundsController,
+);
+
+salesInvoiceRoutes.get(
+  "/range-ids",
+  authMiddleware,
+  queryValidationPipe(salesInvoiceRangeIdsSchema),
+  salesInvoiceRangeIdsController,
 );
 
 salesInvoiceRoutes.post(
@@ -114,6 +146,13 @@ salesInvoiceRoutes.get(
   "/open-by-client",
   authMiddleware,
   salesInvoiceOpenByClientController,
+);
+
+salesInvoiceRoutes.post(
+  "/open-by-clients",
+  authMiddleware,
+  validationPipe(salesInvoiceOpenByClientsSchema),
+  salesInvoiceOpenByClientsController,
 );
 
 salesInvoiceRoutes.get(

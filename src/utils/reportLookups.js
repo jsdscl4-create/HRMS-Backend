@@ -1,9 +1,7 @@
-import { toObjectId } from "./objectId.js";
+import { idMatchList, toObjectId } from "./objectId.js";
+import { resolveVoucherAmount } from "./voucherAmount.js";
 
-export const asNum = (value) => {
-  const number = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(number) ? number : 0;
-};
+export const asNum = (value) => resolveVoucherAmount(value);
 
 /** Caches string → ObjectId conversions while attaching lookups. */
 export const oidCache = () => {
@@ -20,17 +18,7 @@ export const oidCache = () => {
  * Legacy collections store ids as strings while newer ones use ObjectId —
  * match both so one query works for either.
  */
-export const oidList = (ids = []) => {
-  const values = [];
-  for (const id of ids) {
-    const text = String(id || "").trim();
-    if (!text) continue;
-    values.push(text);
-    const objectId = toObjectId(text);
-    if (objectId) values.push(objectId);
-  }
-  return values;
-};
+export const oidList = (ids = []) => idMatchList(ids);
 
 export const storeMatch = (stores = []) => {
   const values = oidList(stores);
@@ -45,7 +33,7 @@ export const loadByIds = async (db, collectionName, ids, projection) => {
   try {
     docs = await db
       .collection(collectionName)
-      .find({ _id: { $in: [...ids.values()] } }, { projection })
+      .find({ _id: { $in: idMatchList([...ids.keys()]) } }, { projection })
       .toArray();
   } catch {
     docs = [];

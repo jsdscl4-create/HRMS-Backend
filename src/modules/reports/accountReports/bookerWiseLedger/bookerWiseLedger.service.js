@@ -6,6 +6,7 @@ import {
 import { AppError } from "../../../../errors/AppError.js";
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { labels } from "../../../../labels/index.js";
+import { reportScopeBlocksAll } from "../../../../utils/reportScope.js";
 import { money } from "../../../../utils/number.js";
 import { createBookerWiseLedgerWriter } from "./bookerWiseLedger.export.js";
 import {
@@ -218,6 +219,32 @@ const publicTxn = (row) => {
 };
 
 export const bookerWiseLedgerService = async (filters = {}) => {
+  if (reportScopeBlocksAll(filters)) {
+    return {
+      status: true,
+      hasData: false,
+      message: "No booker wise ledger rows found for the selected filters.",
+      booker: null,
+      period: {
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+        openingAsOn: "",
+      },
+      meta: {
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+      },
+      clients: [],
+      clientTotal: 0,
+      selectedClientId: null,
+      selectedClient: null,
+      transactions: [],
+      data: [],
+      page: filters.page || 1,
+      limit: filters.limit || 0,
+      total: 0,
+    };
+  }
   const built = await buildLedgers(filters);
   const page = filters.page || 1;
   const limit = filters.limit || bookerWiseLedgerDefaultLimit;

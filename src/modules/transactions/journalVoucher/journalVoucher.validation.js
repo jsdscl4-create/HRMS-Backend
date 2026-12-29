@@ -13,7 +13,10 @@ const optObjectId = z
   .refine((v) => !v || /^[a-fA-F0-9]{24}$/.test(v), "Id is invalid!");
 
 const num = (label) =>
-  z.coerce.number({ message: `${label} must be a number` }).default(0);
+  z.coerce
+    .number({ message: `${label} must be a number` })
+    .min(0, `${label} cannot be negative`)
+    .default(0);
 
 const optStr = z.string().trim().optional();
 
@@ -25,6 +28,7 @@ const voucherLineSchema = z
     vendor: optObjectId,
     Client: optObjectId,
     Distrbutor: optObjectId,
+    Transporter: optObjectId,
     Debit: num("Debit"),
     Credit: num("Credit"),
     Narration: optStr,
@@ -65,3 +69,11 @@ export const updateJournalVoucherSchema = z
       .optional(),
   })
   .strict();
+
+export const postJournalVoucherSchema = z
+  .object({
+    journalVoucherId: objectId("Journal voucher id"),
+  })
+  .strict();
+
+export const unpostJournalVoucherSchema = postJournalVoucherSchema;
