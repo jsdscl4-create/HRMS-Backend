@@ -31,17 +31,13 @@ export class DepartmentRepository {
 
   async updateById(data) {
     return await Department.findByIdAndUpdate(data?._id, pickEditable(data), {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
   }
 
   async deleteById(data) {
-    return await Department.findByIdAndUpdate(
-      data?._id,
-      { softDelete: true },
-      { new: true },
-    );
+    return await Department.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

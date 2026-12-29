@@ -6,13 +6,12 @@ import { oidList } from "../../../../utils/reportLookups.js";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import Voucher from "../../../../model/voucher.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const text = (value) => String(value ?? "").trim();
 
 /** Missing / junk numbers become 0 so a bad cell cannot poison the credit total. */
-const num = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const num = (field) => voucherAmountExpr(field);
 
 /**
  * Most voucher dates are "YYYY-MM-DD" strings; a few are Date objects.

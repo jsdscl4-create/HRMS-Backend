@@ -4,15 +4,19 @@ import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   cancelDeliveryChallanController,
   createDeliveryChallanController,
+  deleteDeliveryChallanController,
   deliveryChallanDeliveredByDistributorController,
   deliveryChallanDetailController,
   deliveryChallanListController,
   openOrdersForDeliveryController,
+  stockForDeliveryController,
   updateDeliveryChallanBiltyController,
+  sendDeliveryChallanToSndController,
 } from "./deliveryChallan.controller.js";
 import {
   cancelDeliveryChallanSchema,
   createDeliveryChallanSchema,
+  deleteDeliveryChallanSchema,
   updateDeliveryChallanBiltySchema,
 } from "./deliveryChallan.validation.js";
 
@@ -39,6 +43,13 @@ deliveryChallanRoutes.patch(
   cancelDeliveryChallanController,
 );
 
+deliveryChallanRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteDeliveryChallanSchema),
+  deleteDeliveryChallanController,
+);
+
 deliveryChallanRoutes.get(
   "/list",
   authMiddleware,
@@ -52,9 +63,21 @@ deliveryChallanRoutes.get(
 );
 
 deliveryChallanRoutes.get(
+  "/stock",
+  authMiddleware,
+  stockForDeliveryController,
+);
+
+deliveryChallanRoutes.get(
   "/delivered/:distributorId",
   authMiddleware,
   deliveryChallanDeliveredByDistributorController,
+);
+
+deliveryChallanRoutes.put(
+  "/send-to-snd/:deliveryChallanId",
+  authMiddleware,
+  sendDeliveryChallanToSndController,
 );
 
 deliveryChallanRoutes.get(

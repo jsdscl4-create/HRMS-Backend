@@ -3,11 +3,14 @@ import EmployeeEBFAccountModal from "../../../model/employeeEbfAccount.model.js"
 import EmployeeLoanAccountModal from "../../../model/employeeLoanAccount.model.js";
 import UserModel from "../../../model/user.model.js";
 import { Voucher } from "../../../model/voucher.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import { AdministrativeRepository } from "../../setups/accountSetups/administrative/administrative.repository.js";
 import { AccountOpening } from "../../setups/openings/accountOpening/accountOpening.model.js";
 import { voucherDateRange } from "../../reports/accountReports/clientLedger/clientLedger.repository.js";
+import { idMatchList } from "../../../utils/objectId.js";
 import EbfProfitDistribute from "./ebfProfitDistribute.model.js";
+import { voucherAmountExpr } from "../../../utils/voucherAmount.js";
 
 const administrativeRepository = new AdministrativeRepository();
 
@@ -15,20 +18,13 @@ const AGG = { allowDiskUse: true };
 const HR_EMPLOYEES = "hremployees";
 const HR_DESIGNATIONS = "hrdesignations";
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const monthEndDay = (month) => {
   const [y, m] = String(month || "")
@@ -91,7 +87,7 @@ export class EbfProfitDistributeRepository {
     if (data.voucher !== undefined) {
       $set.voucher = data.voucher || null;
     }
-    const options = { upsert: true, new: true };
+    const options = { upsert: true, returnDocument: 'after' };
     if (data.session) options.session = data.session;
     return EbfProfitDistribute.findOneAndUpdate(
       { month: data.month },
@@ -112,19 +108,11 @@ export class EbfProfitDistributeRepository {
   }
 
   async findLastJvNumberForMonth(prefix, session) {
-    const last = await Voucher.findOne(
-      {
-        VoucherType: "JV",
-        VoucherNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { VoucherNumber: 1 },
-    )
-      .sort({ VoucherNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.VoucherNumber;
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "JV" },
+      prefix,
+      session,
+    });
   }
 
   async findVoucherById(_id, session) {
@@ -139,7 +127,7 @@ export class EbfProfitDistributeRepository {
 
   async updateVoucherById(_id, data, session) {
     return Voucher.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
       runValidators: true,
     });
@@ -159,7 +147,7 @@ export class EbfProfitDistributeRepository {
    */
   async listEmployeesForEbf(empIds = []) {
     const db = mongoose.connection.db;
-    const ids = (empIds || []).map(toObjectId).filter(Boolean);
+    const ids = idMatchList(empIds);
     const filter = ids.length
       ? { _id: { $in: ids } }
       : { status: { $ne: "inactive" } };
@@ -177,15 +165,9 @@ export class EbfProfitDistributeRepository {
       })
       .toArray();
 
-    const designationIds = [
-      ...new Set(
-        employees
-          .map((row) => String(row.designationId || "").trim())
-          .filter(Boolean),
-      ),
-    ]
-      .map(toObjectId)
-      .filter(Boolean);
+    const designationIds = idMatchList(
+      employees.map((row) => String(row.designationId || "").trim()),
+    );
 
     const designations = designationIds.length
       ? await db

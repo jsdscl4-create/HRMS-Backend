@@ -60,20 +60,13 @@ export class SkuRepository {
     }
 
     return await Sku.findByIdAndUpdate(_id, query, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
   }
 
   async deleteById(data) {
-    return await Sku.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await Sku.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
@@ -118,12 +111,13 @@ export class SkuRepository {
         { ProductName: regex() },
         { code: regex() },
         { CodeRef: regex() },
+        { salesFlowRef: regex() },
       ];
     }
 
     let query = Sku.find(filter)
       .select(
-        "ProductName code CodeRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer",
+        "ProductName code CodeRef salesFlowRef TPSale OpenSindTo ToWholSale ToDistriButor PurchaseDiscountPer isForSND IsSchemeRS",
       )
       .sort({ ProductName: 1 });
 

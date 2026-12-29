@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { reportScopeBlocksAll } from "../../../../utils/reportScope.js";
 import { transporterLedgerRepository as repo } from "./transporterLedger.repository.js";
 
 const cleanText = (value) => {
@@ -148,6 +149,17 @@ const enrichWithDc = async (rows) => {
  */
 export const transporterLedgerDetailService = async (query) => {
   const { startDate, endDate, transporterId } = query;
+  if (reportScopeBlocksAll(query)) {
+    return {
+      meta: {
+        startDate,
+        endDate,
+        printedAt: new Date().toISOString(),
+      },
+      rows: [],
+      totals: { debit: 0, credit: 0, closing: 0 },
+    };
+  }
 
   await repo.ensureIndexes();
 
@@ -263,6 +275,19 @@ export const transporterLedgerDetailService = async (query) => {
  */
 export const transporterLedgerSummaryService = async (query) => {
   const { startDate, endDate } = query;
+  if (reportScopeBlocksAll(query)) {
+    return {
+      meta: {
+        startDate,
+        endDate,
+        dayBefore: "",
+        beforeFrom: "",
+        printedAt: new Date().toISOString(),
+      },
+      rows: [],
+      totals: { opening: 0, debit: 0, credit: 0, balance: 0 },
+    };
+  }
 
   await repo.ensureIndexes();
 

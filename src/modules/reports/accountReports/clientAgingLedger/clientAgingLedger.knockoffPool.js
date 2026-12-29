@@ -4,6 +4,10 @@ import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
+import {
+  resolveVoucherAmount,
+  voucherAmountExpr,
+} from "../../../../utils/voucherAmount.js";
 
 /**
  * Knockoff pool — the same credit lines the old "Knockoff Remaining" screen
@@ -19,10 +23,7 @@ const BATCH = 500;
 
 const text = (value) => String(value ?? "").trim();
 
-const toAmount = (value) => {
-  const number = Number(String(value ?? 0).replace(/,/g, ""));
-  return Number.isFinite(number) ? number : 0;
-};
+const toAmount = (value) => resolveVoucherAmount(value);
 
 const round2 = (value) => Number(toAmount(value).toFixed(2));
 
@@ -60,8 +61,8 @@ const strictRefOf = (line) => {
 
 const unused = (as) => ({
   $subtract: [
-    { $convert: { input: { $ifNull: [`${as}.Credit`, 0] }, to: "double", onError: 0, onNull: 0 } },
-    { $convert: { input: { $ifNull: [`${as}.Remain`, 0] }, to: "double", onError: 0, onNull: 0 } },
+    voucherAmountExpr({ $ifNull: [`${as}.Credit`, 0] }),
+    voucherAmountExpr({ $ifNull: [`${as}.Remain`, 0] }),
   ],
 });
 

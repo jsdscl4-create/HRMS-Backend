@@ -1,10 +1,15 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
-import { filterAccountsByAccess } from "../../../../utils/userAccess.js";
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
+import {
+  ADMINISTRATIVE_ACCOUNT_FIELD_LABELS,
+  AdministrativeRepository,
+} from "../administrative/administrative.repository.js";
 import { ChartOfAccountRepository } from "./chartOfAccount.repository.js";
 
 const chartOfAccountRepository = new ChartOfAccountRepository();
+const administrativeRepository = new AdministrativeRepository();
 
 const sameId = (left, right) => String(left) === String(right);
 
@@ -138,6 +143,10 @@ export const createChartOfAccountService = async (data, userId) => {
   }
 
   const created = await chartOfAccountRepository.create(payload);
+  await chartOfAccountRepository.assignToUserChartOfAccounts(
+    userId,
+    created._id,
+  );
   return await chartOfAccountRepository.findDetailedById(created._id);
 };
 
@@ -155,39 +164,61 @@ export const updateChartOfAccountService = async (data, userId) => {
   return await chartOfAccountRepository.findDetailedById(chartOfAccountId);
 };
 
-export const deleteChartOfAccountService = async (data, userId) => {
+export const deleteChartOfAccountService = async (data, _userId) => {
   const { chartOfAccountId } = data;
-  const record = await chartOfAccountRepository.findById(chartOfAccountId);
+  const record = await chartOfAccountRepository.findDetailedById(
+    chartOfAccountId,
+  );
   if (!record) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chartOfAccountNotFound);
   }
-  await chartOfAccountRepository.deleteById({
-    _id: chartOfAccountId,
-    userId,
-  });
-  return await chartOfAccountRepository.findDetailedById(chartOfAccountId);
+
+  const adminFields =
+    await administrativeRepository.findAccountFieldsInUse(chartOfAccountId);
+  if (adminFields.length) {
+    const fieldNames = adminFields
+      .map((key) => ADMINISTRATIVE_ACCOUNT_FIELD_LABELS[key] || key)
+      .join(", ");
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      `${labels.chartOfAccountUsedInAdministrative}: ${fieldNames}`,
+    );
+  }
+
+  const deleted = await chartOfAccountRepository.hardDeleteById(
+    chartOfAccountId,
+  );
+  if (!deleted) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.chartOfAccountNotFound);
+  }
+
+  await chartOfAccountRepository.pullFromUserAssignments(chartOfAccountId);
+  return record;
 };
 
-export const chartOfAccountListService = async (access) => {
-  const accounts = await chartOfAccountRepository.findAll();
-  return filterAccountsByAccess(accounts, access);
-};
-
-/**
- * Full COA for report account dropdowns (includes control accounts like
- * Transport Payable). Entry/voucher screens must keep using the access-filtered
- * list + filterPostingAccounts instead.
- */
-export const chartOfAccountListForReportsService = async () => {
+export const chartOfAccountListService = async () => {
   const accounts = await chartOfAccountRepository.findAll();
   return (Array.isArray(accounts) ? accounts : []).filter(
     (account) => !account?.softDelete,
   );
 };
 
-export const chartOfAccountStage4Service = async (access) => {
+/**
+ * Report COA dropdowns: assigned ChartOfAccounts only.
+ * isBoss sees the full non-deleted chart. Empty assignment sees none.
+ * Active/inactive stays on the caller (`isSelectableAccount` / report queries).
+ */
+export const chartOfAccountListForReportsService = async (user) => {
+  const accounts = await chartOfAccountRepository.findAll();
+  const live = (Array.isArray(accounts) ? accounts : []).filter(
+    (account) => !account?.softDelete,
+  );
+  return filterReportChartAccounts(live, user);
+};
+
+export const chartOfAccountStage4Service = async () => {
   const accounts = await chartOfAccountRepository.findStage4();
-  return filterAccountsByAccess(accounts, access);
+  return Array.isArray(accounts) ? accounts : [];
 };
 
 export const chartOfAccountBalanceService = async (chartOfAccountId) => {

@@ -6,6 +6,7 @@ import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { InventoryTransferIn } from "./transferIn.model.js";
 
 const withDetails = (query) =>
@@ -46,17 +47,13 @@ export class TransferInRepository {
 
   async updateById(_id, data, session) {
     return await InventoryTransferIn.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
 
   async findLastTransferCode(session) {
-    const last = await InventoryTransferIn.findOne({}, { TransferCode: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.TransferCode;
+    return findMaxNumericCode(InventoryTransferIn, "TransferCode", { session });
   }
 
   async findUserCloseMonths(userId) {
@@ -115,7 +112,7 @@ export class TransferInRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

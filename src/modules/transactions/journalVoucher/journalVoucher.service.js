@@ -13,6 +13,7 @@ import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
 import { JournalVoucherRepository } from "./journalVoucher.repository.js";
 
 const journalVoucherRepository = new JournalVoucherRepository();
@@ -22,14 +23,22 @@ const assertJvBalance = (rows) => {
   let TotalCredit = 0;
 
   for (const line of rows || []) {
-    TotalDebit += Number(line.Debit) || 0;
-    TotalCredit += Number(line.Credit) || 0;
+    const debit = Number(line.Debit) || 0;
+    const credit = Number(line.Credit) || 0;
+    if (debit < 0 || credit < 0) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.journalVoucherAmountNegative,
+      );
+    }
+    TotalDebit += debit;
+    TotalCredit += credit;
   }
 
   TotalDebit = money(TotalDebit);
   TotalCredit = money(TotalCredit);
 
-  if (TotalDebit <= 0 || TotalCredit <= 0 || TotalDebit !== TotalCredit) {
+  if (TotalDebit !== TotalCredit) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       labels.journalVoucherBalanceInvalid,
@@ -43,22 +52,28 @@ const normalizeStatus = (value) => {
   if (value === undefined || value === null || value === "") return false;
   if (
     value === true ||
+    value === 1 ||
     value === "True" ||
     value === "true" ||
+    value === "1" ||
     value === "Post"
   ) {
     return true;
   }
   if (
     value === false ||
+    value === 0 ||
     value === "False" ||
     value === "false" ||
+    value === "0" ||
     value === "Unpost"
   ) {
     return false;
   }
   return Boolean(value);
 };
+
+const isPosted = (status) => normalizeStatus(status) === true;
 
 const assertMonthOpen = async (voucherDate, userId) => {
   const closeMonths =
@@ -90,9 +105,10 @@ const knockoffMeta = (voucher) => ({
 export const createJournalVoucherService = async (data, userId) => {
   const voucherDate = normalizeVoucherDate(data.VoucherDate);
   await assertMonthOpen(voucherDate, userId);
-  const { TotalDebit, TotalCredit } = assertJvBalance(data.VoucharData);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const { TotalDebit, TotalCredit } = assertJvBalance(VoucharData);
   // normal JV knockoff: Ref / Slip only (invoice adjust alag API me hai)
-  const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
+  const invoiceData = buildKnockoffFromVoucharData(VoucharData);
 
   const session = await mongoose.startSession();
   try {
@@ -122,7 +138,7 @@ export const createJournalVoucherService = async (data, userId) => {
             data.status === undefined && data.Status === undefined
               ? true
               : normalizeStatus(data.status ?? data.Status),
-          VoucharData: data.VoucharData,
+          VoucharData,
           TotalDebit,
           TotalCredit,
           invoiceData,
@@ -182,6 +198,12 @@ export const updateJournalVoucherService = async (data, userId) => {
           labels.journalVoucherNotFound,
         );
       }
+      if (isPosted(doc.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.journalVoucherCannotUpdatePosted,
+        );
+      }
 
       const nextDate = normalizeVoucherDate(
         payload.VoucherDate ?? doc.VoucherDate,
@@ -197,7 +219,9 @@ export const updateJournalVoucherService = async (data, userId) => {
         session,
       });
 
-      const rows = payload.VoucharData ?? doc.VoucharData;
+      const rows = await applyTransporterControlAccounts(
+        payload.VoucharData ?? doc.VoucharData,
+      );
       const { TotalDebit, TotalCredit } = assertJvBalance(rows);
       const invoiceData = buildKnockoffFromVoucharData(rows);
 
@@ -208,7 +232,7 @@ export const updateJournalVoucherService = async (data, userId) => {
       if (payload.status !== undefined) {
         doc.status = normalizeStatus(payload.status);
       }
-      if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+      if (payload.VoucharData !== undefined) doc.VoucharData = rows;
       doc.invoiceData = invoiceData;
       doc.TotalDebit = TotalDebit;
       doc.TotalCredit = TotalCredit;
@@ -246,12 +270,86 @@ export const updateJournalVoucherService = async (data, userId) => {
   }
 };
 
+const setJournalVoucherPosted = async ({ journalVoucherId, userId, posted }) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await journalVoucherRepository.findById(
+        journalVoucherId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "JV") {
+        throw new AppError(
+          HTTP_STATUS.NOT_FOUND,
+          labels.journalVoucherNotFound,
+        );
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.journalVoucherAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.journalVoucherAlreadyUnposted,
+        );
+      }
+
+      await assertMonthOpen(existing.VoucherDate, userId);
+
+      const updated = await journalVoucherRepository.updateById(
+        journalVoucherId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "JV" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await journalVoucherRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postJournalVoucherService = async (data, userId) =>
+  setJournalVoucherPosted({
+    journalVoucherId: data.journalVoucherId,
+    userId,
+    posted: true,
+  });
+
+export const unpostJournalVoucherService = async (data, userId) =>
+  setJournalVoucherPosted({
+    journalVoucherId: data.journalVoucherId,
+    userId,
+    posted: false,
+  });
+
 export const journalVoucherListService = async () =>
   journalVoucherRepository.findAll();
 
 export const journalVoucherDetailService = async (journalVoucherId) => {
-  const doc =
-    await journalVoucherRepository.findDetailedById(journalVoucherId);
+  const raw = String(journalVoucherId ?? "").trim();
+  let doc = await journalVoucherRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await journalVoucherRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.journalVoucherNotFound);
   }

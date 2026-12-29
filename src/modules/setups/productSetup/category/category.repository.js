@@ -56,23 +56,16 @@ export class CategoryRepository {
     return await Category.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
   async deleteById(data) {
-    return await Category.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await Category.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await Category.find()
+    return await Category.find(notDeleted)
       .populate("vendor", "code VendorName")
       .populate("createdBy", "firstname")
       .sort({ createdAt: -1 })

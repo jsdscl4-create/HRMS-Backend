@@ -1,43 +1,101 @@
 import { normalizeAdministrativeAccounts } from "../../../../utils/administrativeAccounts.js";
+import { idHex as idOf } from "../../../../utils/objectId.js";
 import { Administrative } from "./administrative.model.js";
 
-const populateAccounts = (query) =>
-  query.populate([
-    { path: "gst", select: "AccountName AccountCode Stage" },
-    { path: "wholeSaleTradeOffers", select: "AccountName AccountCode Stage" },
-    { path: "specialTradeOffer", select: "AccountName AccountCode Stage" },
-    { path: "hotZoneDrive", select: "AccountName AccountCode Stage" },
-    { path: "pettyCashAccount", select: "AccountName AccountCode Stage" },
-    { path: "advanceAccount", select: "AccountName AccountCode Stage" },
-    { path: "advanceTax", select: "AccountName AccountCode Stage" },
-    { path: "tts", select: "AccountName AccountCode Stage" },
-    { path: "distributorDiscount", select: "AccountName AccountCode Stage" },
-    { path: "withholdingTax", select: "AccountName AccountCode Stage" },
-    { path: "differenceAccount", select: "AccountName AccountCode Stage" },
-    { path: "shortageAndAccessStock", select: "AccountName AccountCode Stage" },
-    { path: "finishedGoods", select: "AccountName AccountCode Stage" },
-    { path: "salesRevenue", select: "AccountName AccountCode Stage" },
-    { path: "retailPowerDrive", select: "AccountName AccountCode Stage" },
-    { path: "retailWholeSale", select: "AccountName AccountCode Stage" },
-    { path: "transporter", select: "AccountName AccountCode Stage" },
-    { path: "shortageAccount", select: "AccountName AccountCode Stage" },
-    { path: "loanAccount", select: "AccountName AccountCode Stage" },
-    { path: "ebfAccount", select: "AccountName AccountCode Stage" },
-    { path: "ebfProfitExp", select: "AccountName AccountCode Stage" },
-    { path: "badDebtAccount", select: "AccountName AccountCode Stage" },
-    { path: "customers", select: "AccountName AccountCode Stage" },
-    { path: "purchaseDiscount", select: "AccountName AccountCode Stage" },
-    { path: "subDistributionPromotion", select: "AccountName AccountCode Stage" },
-    { path: "specialDiscount", select: "AccountName AccountCode Stage" },
-    { path: "costOfGoodsSold", select: "AccountName AccountCode Stage" },
-    { path: "unclaimedAccount", select: "AccountName AccountCode Stage" },
-    { path: "vendors", select: "AccountName AccountCode Stage" },
-    { path: "retailTradeOffers", select: "AccountName AccountCode Stage" },
-    { path: "tradeOffer", select: "AccountName AccountCode Stage" },
-    { path: "wholeSaleDeal", select: "AccountName AccountCode Stage" },
-    { path: "damageExpireClaim", select: "AccountName AccountCode Stage" },
-    { path: "unrealizedAccount", select: "AccountName AccountCode Stage" },
-  ]);
+const ACCOUNT_KEYS = [
+  "gst",
+  "wholeSaleTradeOffers",
+  "specialTradeOffer",
+  "hotZoneDrive",
+  "pettyCashAccount",
+  "advanceAccount",
+  "advanceTax",
+  "advanceTaxForSale",
+  "tts",
+  "distributorDiscount",
+  "withholdingTax",
+  "differenceAccount",
+  "shortageAndAccessStock",
+  "finishedGoods",
+  "salesRevenue",
+  "retailPowerDrive",
+  "retailWholeSale",
+  "transporter",
+  "shortageAccount",
+  "loanAccount",
+  "ebfAccount",
+  "ebfProfitExp",
+  "badDebtAccount",
+  "customers",
+  "purchaseDiscount",
+  "subDistributionPromotion",
+  "specialDiscount",
+  "costOfGoodsSold",
+  "unclaimedAccount",
+  "vendors",
+  "retailTradeOffers",
+  "tradeOffer",
+  "wholeSaleDeal",
+  "damageExpireClaim",
+  "unrealizedAccount",
+];
+
+/**
+ * Keep account fields as hex id strings (or "").
+ * Avoid populate — failed populate was wiping saved ids to null.
+ */
+const withAccountIdStrings = (doc) => {
+  if (!doc || typeof doc !== "object") return doc;
+  const next = { ...doc };
+  ACCOUNT_KEYS.forEach((key) => {
+    const value = next[key];
+    if (value == null || value === "") {
+      next[key] = "";
+      return;
+    }
+    next[key] = idOf(value) || "";
+  });
+  return next;
+};
+
+/** Human labels for COA delete / admin-usage errors. */
+export const ADMINISTRATIVE_ACCOUNT_FIELD_LABELS = {
+  gst: "GST",
+  wholeSaleTradeOffers: "Wholesale Trade Offers",
+  specialTradeOffer: "Special Trade Offer",
+  hotZoneDrive: "Hot Zone Drive",
+  pettyCashAccount: "Petty Cash Account",
+  advanceAccount: "Advance Account",
+  advanceTax: "Advance Tax",
+  advanceTaxForSale: "Advance Tax For Sale",
+  tts: "TTS",
+  distributorDiscount: "Distributor Discount",
+  withholdingTax: "Withholding Tax",
+  differenceAccount: "Difference Account",
+  shortageAndAccessStock: "Shortage and Access Stock",
+  finishedGoods: "Finished Goods",
+  salesRevenue: "Sales Revenue",
+  retailPowerDrive: "Retail Power Drive",
+  retailWholeSale: "Retail Wholesale",
+  transporter: "Transporter",
+  shortageAccount: "Shortage Account",
+  loanAccount: "Loan Account",
+  ebfAccount: "EBF Account",
+  ebfProfitExp: "EBF Profit Exp",
+  badDebtAccount: "Bad Debt Account",
+  customers: "Customers",
+  purchaseDiscount: "Purchase Discount",
+  subDistributionPromotion: "Sub Distribution Promotion",
+  specialDiscount: "Special Discount",
+  costOfGoodsSold: "Cost of Goods Sold",
+  unclaimedAccount: "Unclaimed Account",
+  vendors: "Vendors",
+  retailTradeOffers: "Retail Trade Offers",
+  tradeOffer: "Trade Offer",
+  wholeSaleDeal: "Wholesale Deal",
+  damageExpireClaim: "Damage Expire Claim",
+  unrealizedAccount: "Unrealized Account",
+};
 
 export class AdministrativeRepository {
   async create(data = {}) {
@@ -46,21 +104,29 @@ export class AdministrativeRepository {
   }
 
   async findOne() {
-    const raw = await Administrative.collection.findOne({});
-    if (!raw) return null;
-    const populated = await populateAccounts(
-      Administrative.findById(raw._id),
-    ).lean();
-    // Keep legacy Client/Vendor/… then map into customers/vendors/….
-    return normalizeAdministrativeAccounts({
-      ...raw,
-      ...(populated || {}),
-    });
+    const doc = await Administrative.findOne({}).lean();
+    if (!doc) return null;
+    return normalizeAdministrativeAccounts(withAccountIdStrings(doc));
+  }
+
+  /**
+   * Modern (+ legacy-normalized) Administrative account keys that reference this COA id.
+   * @returns {string[]} field keys e.g. ["finishedGoods", "gst"]
+   */
+  async findAccountFieldsInUse(accountId) {
+    const want = idOf(accountId);
+    if (!want) return [];
+    const doc = await Administrative.findOne({}).lean();
+    if (!doc) return [];
+    const admin = normalizeAdministrativeAccounts(withAccountIdStrings(doc));
+    return ACCOUNT_KEYS.filter((key) => idOf(admin?.[key]) === want);
   }
 
   async updateById(_id, data) {
-    return await populateAccounts(
-      Administrative.findByIdAndUpdate(_id, data, { new: true }),
-    ).lean();
+    const doc = await Administrative.findByIdAndUpdate(_id, data, {
+      returnDocument: "after",
+      strict: false,
+    }).lean();
+    return normalizeAdministrativeAccounts(withAccountIdStrings(doc));
   }
 }

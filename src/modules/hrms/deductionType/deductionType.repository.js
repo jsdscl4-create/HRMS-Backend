@@ -41,16 +41,12 @@ export class DeductionTypeRepository {
     return await DeductionType.findByIdAndUpdate(
       data?._id,
       pickEditable(data),
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
   async deleteById(data) {
-    return await DeductionType.findByIdAndUpdate(
-      data?._id,
-      { softDelete: true },
-      { new: true },
-    );
+    return await DeductionType.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

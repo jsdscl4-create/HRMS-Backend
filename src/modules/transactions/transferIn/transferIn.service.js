@@ -15,6 +15,8 @@ import {
   assertSalesFlowRefUnique,
 } from "../../../utils/salesFlowRef.js";
 import { idOf, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildTransferInVoucher } from "../../../utils/buildTransferInVoucher.js";
 import { buildTransferInVoucherNumber } from "../../../utils/voucherCode.js";
 import { TransferInRepository } from "./transferIn.repository.js";
 
@@ -309,6 +311,9 @@ export const postTransferInService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
 
+  const admin = await loadAdministrativeStrict();
+  const built = buildTransferInVoucher(transfer, admin);
+
   const VoucherNumber = buildTransferInVoucherNumber(transfer.TransferCode);
   const VoucherDate =
     String(data.VoucherDate ?? "").trim() || transfer.TransferInDate;
@@ -323,11 +328,11 @@ export const postTransferInService = async (data, userId) => {
           VoucherDate,
           Ref: transfer.TransferCode,
           Type: transfer.TransferType,
-          VoucharData: data.VoucharData,
-          VoucherMainAccount: data.VoucherMainAccount,
-          TotalDebit: data.TotalDebit,
-          TotalCredit: data.TotalCredit,
-          Remarks: data.Remarks,
+          VoucharData: built.VoucharData,
+          VoucherMainAccount: built.VoucherMainAccount,
+          TotalDebit: built.TotalDebit,
+          TotalCredit: built.TotalCredit,
+          Remarks: built.Remarks || data.Remarks,
           status: data.status || "Post",
           createdBy: userId,
         },

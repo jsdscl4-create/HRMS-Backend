@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
+import UserModel from "../../../../model/user.model.js";
 import { getNextStoreCode } from "../../../../utils/storeCode.js";
 import {
   coerceStoreLocationField,
@@ -57,6 +58,7 @@ export const deleteStoreService = async (data, userId) => {
     _id: storeId,
     userId,
   });
+  await UserModel.updateMany({ Store: storeId }, { $pull: { Store: storeId } });
   return deletedStore;
 };
 

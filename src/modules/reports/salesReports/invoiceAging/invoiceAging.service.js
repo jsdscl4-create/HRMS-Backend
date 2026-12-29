@@ -55,10 +55,10 @@ export const invoiceAgingService = async (body = {}) => {
     separateCheque: Boolean(separateCheque),
     withRemarks,
     formula:
-      "receivable = invoiceRemaining + unusedChequeAmount; keep if receivable > 1 (live InvoiceAgingPopup)",
+      "remaining = RemainingAmount ?? RemaingAmount ?? Remaining ?? (Amount - RecivedAmount - ChqAmount); display Remaining = remaining + pending ChqAmount; Net = remaining",
   };
 
-  const [salesRows, openingRows, distributorRows, chqByInvoice] =
+  const [salesRows, openingRows, distributorRows, unusedLines] =
     await Promise.all([
       includeSales
         ? repo.findSalesRows({
@@ -86,7 +86,7 @@ export const invoiceAgingService = async (body = {}) => {
             withRemarks,
           })
         : Promise.resolve([]),
-      repo.unusedChequeAmountByInvoice(),
+      repo.unusedChequeLines(),
     ]);
 
   // Live FE: keep opening line if !Store OR Store in selected stores.
@@ -118,11 +118,14 @@ export const invoiceAgingService = async (body = {}) => {
   const asOf = new Date();
   const rows = [];
   for (const row of rawRows) {
-    const remaining = money(row.remainingAmount);
+    const invoiceChqs = repo.chequesForInvoice(unusedLines, row);
     const chqAmount = money(
-      row.invoice ? chqByInvoice[String(row.invoice)] || 0 : 0,
+      invoiceChqs.reduce((sum, chq) => sum + money(chq.Amount), 0),
     );
-    // Live display RemainingAmount = remaining + ChqAmount; keep > 1.
+    let remaining = money(row.remainingAmount);
+    if (row.remainingMissing) {
+      remaining = money(row.totalAmount - row.receivedAmount - chqAmount);
+    }
     const receivable = money(remaining + chqAmount);
     if (receivable <= invoiceAgingMinRemaining) continue;
 
@@ -136,11 +139,11 @@ export const invoiceAgingService = async (body = {}) => {
       department: row.department || "",
       totalAmount: money(row.totalAmount),
       receivedAmount: money(row.receivedAmount),
-      // Shown Remaining = remaining + unused chq (live InvoiceAgingPopup).
       remainingAmount: receivable,
       chqAmount,
+      chqNumber: [...new Set(invoiceChqs.map((chq) => chq.chq).filter(Boolean))].join(", "),
+      chqDate: [...new Set(invoiceChqs.map((chq) => chq.RealizeDate || chq.ChqDate).filter(Boolean))].join(", "),
       days: agingDays(row.date, asOf),
-      // Net = invoice remaining only (live NetAmount).
       netAmount: remaining,
       remarks: row.remarks || "",
       source: row.source,

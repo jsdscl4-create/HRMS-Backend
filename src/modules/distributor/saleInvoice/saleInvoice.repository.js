@@ -3,7 +3,7 @@ import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import { normalizeAdministrativeAccounts } from "../../../utils/administrativeAccounts.js";
-import { idOf, objectIdIn, toObjectId } from "../../../utils/objectId.js";
+import { idOf, objectIdIn, toObjectId, toObjectIds } from "../../../utils/objectId.js";
 import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
 import { ChartOfAccount } from "../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
 import { ClientOpening } from "../../setups/openings/clientOpening/clientOpening.model.js";
@@ -11,6 +11,7 @@ import { Distributor } from "../../setups/distributorSetups/distributor/distribu
 import { PriceList } from "../../setups/distributorSetups/priceList/priceList.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { DistrbutorInvoice } from "./saleInvoice.model.js";
 
 const toNum = (value) => {
@@ -31,12 +32,10 @@ const normalizePriceListLine = (row = {}) => {
     TPSale: toNum(row.TPSale ?? row.TpSale ?? row.tpSale),
     T0: toNum(row.T0 ?? row.TO ?? row.To),
     TO: toNum(row.TO ?? row.T0 ?? row.To),
-    ClaimableScheme: toNum(
-      row.ClaimableScheme ?? row.ClaimableSpecialTO,
-    ),
-    UnclaimableScheme: toNum(
-      row.UnclaimableScheme ?? row.UnClaimableSpecialTO,
-    ),
+    ClaimableScheme:
+      row.ClaimableScheme ?? row.ClaimableSpecialTO ?? null,
+    UnclaimableScheme:
+      row.UnclaimableScheme ?? row.UnClaimableSpecialTO ?? null,
     Scheme: toNum(row.Scheme ?? row.SpecialTO),
     "Discount%": toNum(row["Discount%"] ?? row.DisPer),
     DisPer: toNum(row.DisPer ?? row["Discount%"]),
@@ -91,25 +90,47 @@ export class DistributorSaleInvoiceRepository {
   }
 
   async findLastInvoiceCode(session) {
-    const last = await DistrbutorInvoice.findOne(
-      {},
-      { DitributorInvoiceCode: 1 },
-    )
-      .sort({ DitributorInvoiceCode: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.DitributorInvoiceCode;
+    return findMaxNumericCode(DistrbutorInvoice, "DitributorInvoiceCode", {
+      session,
+    });
   }
 
   async findDcByCode(dcCode, session) {
     return await OrderDc.findOne({ DCCode: dcCode }).session(session ?? null);
   }
 
+  /** Sale order numbers stored on each DC line, keyed by DC code. */
+  async findSaleOrderNumbersByDcCodes(dcCodes = []) {
+    const codes = [
+      ...new Set(
+        (Array.isArray(dcCodes) ? dcCodes : [])
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    const byDc = new Map();
+    if (!codes.length) return byDc;
+    const rows = await OrderDc.find({ DCCode: mongoose.trusted({ $in: codes }) })
+      .select("DCCode DCData.Order")
+      .lean();
+    for (const dc of rows) {
+      const orders = [
+        ...new Set(
+          (dc.DCData || [])
+            .map((row) => String(row?.Order || "").trim())
+            .filter(Boolean),
+        ),
+      ];
+      byDc.set(String(dc.DCCode), orders);
+    }
+    return byDc;
+  }
+
   async updateDcStatusByCode(dcCode, PostStatus, session) {
     return await OrderDc.findOneAndUpdate(
       { DCCode: dcCode },
       { $set: { PostStatus } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
   }
 
@@ -123,14 +144,87 @@ export class DistributorSaleInvoiceRepository {
     return created;
   }
 
+  async findById(_id, session) {
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await DistrbutorInvoice.findById(objectId)
+      .session(session ?? null)
+      .lean();
+  }
+
+  async deleteById(_id, session) {
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await DistrbutorInvoice.findByIdAndDelete(objectId)
+      .session(session ?? null)
+      .lean();
+  }
+
+  async deleteVoucherByNumber(VoucherNumber, session) {
+    const number = String(VoucherNumber || "").trim();
+    if (!number) return null;
+    return await Voucher.findOneAndDelete({ VoucherNumber: number }).session(
+      session ?? null,
+    );
+  }
+
   async findDetailedById(_id) {
-    return await withDetails(DistrbutorInvoice.findById(_id)).lean();
+    const objectId = toObjectId(_id);
+    if (!objectId) return null;
+    return await withDetails(DistrbutorInvoice.findById(objectId)).lean();
+  }
+
+  async findByInvoiceCode(invoiceCode) {
+    const code = String(invoiceCode ?? "").trim();
+    if (!code) return null;
+    return await DistrbutorInvoice.findOne({
+      $or: mongoose.trusted([
+        { DitributorInvoiceCode: code },
+        { VoucherRef: code },
+        { VoucherRef: `DSL${code}` },
+      ]),
+    })
+      .select("_id")
+      .lean();
   }
 
   async findAll() {
     return await withDetails(
       DistrbutorInvoice.find({}).sort({ createdAt: -1 }),
     ).lean();
+  }
+
+  /** Lean invoice refs for voucher pickers — no product populate. */
+  async findByDistributors(distributorIds = []) {
+    const strings = [
+      ...new Set(
+        (Array.isArray(distributorIds) ? distributorIds : [])
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!strings.length) return [];
+    const ids = toObjectIds(strings);
+    // Legacy rows store Distrbutor as a string; schema cast would miss those.
+    const match = [{ Distrbutor: { $in: strings } }];
+    if (ids.length) {
+      match.push({ Distrbutor: { $in: ids } });
+    }
+    return await DistrbutorInvoice.collection
+      .find({ $or: match })
+      .project({
+        DitributorInvoiceCode: 1,
+        DcNumber: 1,
+        Remaining: 1,
+        RecivedAmount: 1,
+        TotalAmount: 1,
+        InvoiceDate: 1,
+        Store: 1,
+        Distrbutor: 1,
+        PostStatus: 1,
+      })
+      .sort({ InvoiceDate: -1, createdAt: -1 })
+      .toArray();
   }
 
   listFilter(search) {

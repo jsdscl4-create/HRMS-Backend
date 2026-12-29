@@ -1,3 +1,4 @@
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
@@ -25,6 +26,8 @@ import chqBookRoutes from "./modules/setups/accountSetups/chqBook/chqBook.route.
 import fixedAssetRoutes from "./modules/setups/accountSetups/fixedAsset/fixedAsset.route.js";
 import openingInventoryRoutes from "./modules/setups/openings/openingInventory/openingInventory.route.js";
 import yearEndRoutes from "./modules/setups/openings/yearEnd/yearEnd.route.js";
+import costingRoutes from "./modules/administrative/costing/costing.route.js";
+import generalLedgerContraRoutes from "./modules/reports/accountReports/generalLedgerContra/generalLedgerContra.route.js";
 import financialYearRoutes from "./modules/setups/openings/financialYear/financialYear.route.js";
 import totalProductRoutes from "./modules/setups/inventory/totalProduct/totalProduct.route.js";
 import accountOpeningRoutes from "./modules/setups/openings/accountOpening/accountOpening.route.js";
@@ -36,6 +39,7 @@ import loanOpeningRoutes from "./modules/setups/openings/loanOpening/loanOpening
 import badDebtOpeningRoutes from "./modules/setups/openings/badDebtOpening/badDebtOpening.route.js";
 import {
   badDebtAccountRoutes,
+  advanceAccountRoutes,
   ebfAccountRoutes,
   loanAccountRoutes,
 } from "./modules/setups/openings/employeeAccount/employeeAccount.route.js";
@@ -80,6 +84,7 @@ import cashPaymentRoutes from "./modules/transactions/cashPayment/cashPayment.ro
 import bankReceiptRoutes from "./modules/transactions/bankReceipt/bankReceipt.route.js";
 import cashReceiptRoutes from "./modules/transactions/cashReceipt/cashReceipt.route.js";
 import journalVoucherRoutes from "./modules/transactions/journalVoucher/journalVoucher.route.js";
+import voucherUploadRoutes from "./modules/transactions/voucherUpload/voucherUpload.route.js";
 import paymentReceivedRoutes from "./modules/transactions/paymentReceived/paymentReceived.route.js";
 import adjustVoucherRoutes from "./modules/transactions/adjustVoucher/adjustVoucher.route.js";
 import customerChequeRoutes from "./modules/transactions/customerCheque/customerCheque.route.js";
@@ -95,6 +100,8 @@ import ebfProfitDistributeRoutes from "./modules/hrms/ebfProfitDistribute/ebfPro
 
 const app = express();
 app.disable("x-powered-by");
+// Cloudflare / ngrok / localtunnel set X-Forwarded-For; rate-limit needs this.
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS) || 1);
 
 const defaultCorsOrigins = [
   "https://hrms-git-main-jaffersons.vercel.app",
@@ -140,67 +147,26 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
 
+// Gzip large report payloads (GL year can be tens of MB uncompressed).
+app.use(compression({ threshold: 1024 }));
+
 // cross-origin FE (Vite localhost / ngrok) must read API responses
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
   }),
 );
-// bulk route ki body badi hoti hai, is liye isay global 10kb parser se pehle parse karo
-app.use("/api/vendor/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/customer/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor-order-booker/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor-zsm/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/vendor-opening", express.json({ limit: "1mb" }));
-app.use("/api/client-opening", express.json({ limit: "1mb" }));
-app.use("/api/invoice-opening", express.json({ limit: "1mb" }));
-app.use("/api/ebf-opening", express.json({ limit: "1mb" }));
-app.use("/api/loan-opening", express.json({ limit: "1mb" }));
-app.use("/api/bad-debt-opening", express.json({ limit: "1mb" }));
-app.use("/api/rc", express.json({ limit: "1mb" }));
-app.use("/api/purchase-invoice", express.json({ limit: "1mb" }));
-app.use("/api/purchase-return/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/purchase-return/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/purchase-return/bulk-unpost", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice/bulk-unpost", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/sales-invoice-return/bulk-unpost", express.json({ limit: "1mb" }));
-app.use("/api/transfer-in", express.json({ limit: "1mb" }));
-app.use("/api/transfer-in/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/transfer-out", express.json({ limit: "1mb" }));
-app.use("/api/transfer-out/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/transfer-out/bulk-post", express.json({ limit: "1mb" }));
-app.use("/api/stock-adjustment", express.json({ limit: "1mb" }));
-app.use("/api/stock-replacement", express.json({ limit: "1mb" }));
-app.use("/api/bank-payment", express.json({ limit: "1mb" }));
-app.use("/api/cash-payment", express.json({ limit: "1mb" }));
-app.use("/api/bank-receipt", express.json({ limit: "1mb" }));
-app.use("/api/cash-receipt", express.json({ limit: "1mb" }));
-app.use("/api/journal-voucher", express.json({ limit: "1mb" }));
-app.use("/api/payment-received", express.json({ limit: "1mb" }));
-app.use("/api/adjust-voucher", express.json({ limit: "1mb" }));
-app.use("/api/customer-cheque", express.json({ limit: "1mb" }));
-app.use("/api/customer-cheque/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/distributor-sale-order", express.json({ limit: "1mb" }));
-app.use("/api/distributor-delivery-challan", express.json({ limit: "1mb" }));
-app.use("/api/distributor-sale-invoice", express.json({ limit: "1mb" }));
-app.use("/api/Attandance", express.json({ limit: "10mb" }));
-app.use("/api/distributor/attandance", express.json({ limit: "10mb" }));
-app.use("/api/Sms", express.json({ limit: "1mb" }));
-app.use("/api/reports", express.json({ limit: "1mb" }));
-app.use("/api/Dashboard", express.json({ limit: "1mb" }));
-app.use("/api/price-list", express.json({ limit: "1mb" }));
-app.use("/api/category/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/brand/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/master-sku/bulk-create", express.json({ limit: "1mb" }));
-app.use("/api/sku/bulk-create", express.json({ limit: "1mb" }));
-app.use(express.json({ limit: "10kb" }));
+// Bulk uploads (sales invoice etc.) can be tens of MB and keep growing.
+// One parser + env override so PayloadTooLargeError does not return at 1mb/25mb.
+const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT || "1gb";
+app.use(express.json({ limit: JSON_BODY_LIMIT, inflate: true }));
+app.use(
+  express.urlencoded({
+    extended: true,
+    limit: JSON_BODY_LIMIT,
+    parameterLimit: 100000,
+  }),
+);
 app.use(cookieParser());
 app.use(hpp());
 
@@ -250,6 +216,8 @@ app.use("/api/fixed-asset", fixedAssetRoutes);
 app.use("/api/FixedAsset", fixedAssetRoutes);
 app.use("/api/opening-inventory", openingInventoryRoutes);
 app.use("/api/year-end", yearEndRoutes);
+app.use("/api/costing", costingRoutes);
+app.use("/api/Costing", costingRoutes);
 app.use("/api/financial-year", financialYearRoutes);
 app.use("/api/total-product", totalProductRoutes);
 app.use("/api/TotalProduct", totalProductRoutes);
@@ -262,6 +230,10 @@ app.use("/api/loan-opening", loanOpeningRoutes);
 app.use("/api/bad-debt-opening", badDebtOpeningRoutes);
 app.use("/api/ebf-account", ebfAccountRoutes);
 app.use("/api/loan-account", loanAccountRoutes);
+app.use("/api/advance-account", advanceAccountRoutes);
+app.use("/api/EmployeeEBFAccount", ebfAccountRoutes);
+app.use("/api/EmployeeLoanAccount", loanAccountRoutes);
+app.use("/api/EmployeeAdvanceAccount", advanceAccountRoutes);
 app.use("/api/bad-debt-account", badDebtAccountRoutes);
 app.use("/api/ebf-profit-distribute", ebfProfitDistributeRoutes);
 app.use("/api/rc", rcRoutes);
@@ -279,9 +251,15 @@ app.use("/api/cash-payment", cashPaymentRoutes);
 app.use("/api/bank-receipt", bankReceiptRoutes);
 app.use("/api/cash-receipt", cashReceiptRoutes);
 app.use("/api/journal-voucher", journalVoucherRoutes);
+app.use("/api/voucher", voucherUploadRoutes);
+app.use("/api/Voucher", voucherUploadRoutes);
 app.use("/api/payment-received", paymentReceivedRoutes);
 app.use("/api/adjust-voucher", adjustVoucherRoutes);
 app.use("/api/customer-cheque", customerChequeRoutes);
+app.use("/api/CustomerChqRecived", customerChequeRoutes);
+app.use("/api/CustomerChqReceived", customerChequeRoutes);
+app.use("/CustomerChqRecived", customerChequeRoutes);
+app.use("/CustomerChqReceived", customerChequeRoutes);
 app.use("/api/distributor-sale-order", saleOrderRoutes);
 app.use("/api/distributor-delivery-challan", deliveryChallanRoutes);
 app.use("/api/order-booker-target", orderBookerTargetRoutes);
@@ -292,6 +270,11 @@ app.use("/api/Attandance", attandanceRoutes);
 app.use("/api/distributor/attandance", attandanceRoutes);
 app.use("/api/Sms", smsRoutes);
 app.use("/api/reports", reportsRoutes);
+app.use(
+  "/api/GernalLager/ContraAccount",
+  generalLedgerContraRoutes,
+);
+app.use("/GernalLager/ContraAccount", generalLedgerContraRoutes);
 app.use("/api/Dashboard", dashboardRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 

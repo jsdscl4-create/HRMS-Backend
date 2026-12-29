@@ -7,6 +7,8 @@ import {
   cashReceiptListService,
   createCashReceiptService,
   deleteCashReceiptService,
+  postCashReceiptService,
+  unpostCashReceiptService,
   updateCashReceiptService,
 } from "./cashReceipt.service.js";
 
@@ -24,6 +26,24 @@ export const updateCashReceiptController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.cashReceiptUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const postCashReceiptController = catchAsync(async (req, res) => {
+  const data = await postCashReceiptService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.cashReceiptPostedSuccessfully,
+    data,
+  });
+});
+
+export const unpostCashReceiptController = catchAsync(async (req, res) => {
+  const data = await unpostCashReceiptService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.cashReceiptUnpostedSuccessfully,
     data,
   });
 });

@@ -8,8 +8,8 @@ import {
   paymentRealizeService,
 } from "./paymentRealize.service.js";
 
-export const paymentRealizeLookupsController = catchAsync(async (_req, res) => {
-  const data = await paymentRealizeLookupsService();
+export const paymentRealizeLookupsController = catchAsync(async (req, res) => {
+  const data = await paymentRealizeLookupsService(req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.paymentRealizeLookupsFetchedSuccessfully,
@@ -18,7 +18,7 @@ export const paymentRealizeLookupsController = catchAsync(async (_req, res) => {
 });
 
 export const paymentRealizeQueryController = catchAsync(async (req, res) => {
-  const data = await paymentRealizeService(req.body);
+  const data = await paymentRealizeService(req.body, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message:
@@ -30,7 +30,10 @@ export const paymentRealizeQueryController = catchAsync(async (req, res) => {
 
 export const paymentRealizeExportController = catchAsync(async (req, res) => {
   try {
-    await paymentRealizeExportService(req.filters, res);
+    await paymentRealizeExportService(
+      { ...(req.filters || {}), user: req.user },
+      res,
+    );
   } catch (error) {
     if (res.headersSent) {
       res.destroy(error);

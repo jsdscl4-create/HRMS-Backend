@@ -73,23 +73,16 @@ export class MasterSkuRepository {
     return await MasterSku.findByIdAndUpdate(
       _id,
       { ...fields, updatedBy: userId },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
   }
 
   async deleteById(data) {
-    return await MasterSku.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        updatedBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await MasterSku.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {
-    return await MasterSku.find()
+    return await MasterSku.find(notDeleted)
       .populate({
         path: "Brand",
         select: "code BrandName mastercode category",

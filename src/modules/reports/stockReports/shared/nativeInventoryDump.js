@@ -1,3 +1,4 @@
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 /**
  * Native HRMS port of legacy JS-ERP InventoryReportControllar GetDataByDate*.
  * Uses this backend's mongoose models (same Mongo collections) — no external Acpl/JS-ERP path.
@@ -50,6 +51,24 @@ const matchesLocationFilter = (item, Location) => {
   );
 };
 
+/**
+ * Opening lines are mongoose subdocuments. Spreading them in collapseRows
+ * drops opneingQty / product / Store, so valuation misses opening stock.
+ * Live GetDataByDate stores InvoetoryData as plain objects.
+ */
+const plainOpeningRows = (rows) =>
+  (Array.isArray(rows) ? rows : []).map((row) => {
+    const src =
+      row && typeof row.toObject === "function"
+        ? row.toObject({ depopulate: true })
+        : row || {};
+    const plain = { ...src };
+    if (plain.product != null) plain.product = String(plain.product);
+    if (plain.Store != null) plain.Store = String(plain.Store);
+    if (plain.Location != null) plain.Location = String(plain.Location);
+    return plain;
+  });
+
 const collapseRows = (rows) => {
     const map = new Map();
     for (const row of rows) {
@@ -82,7 +101,6 @@ const collapseRows = (rows) => {
 export const getSalesInvoiceByDate = async (req, res) => {
     try {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
-console.log(startDate, endDate);
 
         const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
@@ -120,14 +138,7 @@ console.log(startDate, endDate);
                         $sum: { $ifNull: ["$PurchaseData.totalBox", 0] }
                     },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                 }
             },
@@ -172,34 +183,13 @@ console.log(startDate, endDate);
                     },
                     totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                     totalPurchaseGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.Gst",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.Gst")
                     },
                     totalPurchaseNetAmount: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.netAmunt")
                     }
                 },
             },
@@ -306,7 +296,6 @@ console.log(startDate, endDate);
             }
         ])
         //totalRCBoxBefore
-        console.log(mergedDataRCBefore, "Rcdata")
 
         const TotalSalesDataBefore = await SalesInvoiceModal.aggregate([
             {
@@ -1064,7 +1053,7 @@ console.log(startDate, endDate);
             },
         ], { allowDiskUse: true });
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
+        const YearOpening = plainOpeningRows(firstOpneing[0]?.InvoetoryData);
 
 
         if (status == "Post") {
@@ -1085,7 +1074,6 @@ console.log(startDate, endDate);
             const truemergedDataReturn = damage == "Fresh" ? mergedDataReturn.filter((item) => item.PostStatus !== false && item.Condition !== "Damage") : damage == "Damage" ? mergedDataReturn.filter((item) => item.PostStatus !== false && item.Condition == "Damage") : mergedDataReturn.filter((item) => item.PostStatus !== false)
             const trueTotalSalesReturnDataBefore = damage == "Fresh" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition !== "Damage") : damage == "Damage" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition == "Damage") : TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true)
             const truemarge = truemergedDataPurchase.concat(truemergedDataSale).concat(truemergedDataPurchaseBefore).concat(trueTotalSalesDataBefore).concat(YearOpening).concat(truemergedInventoryOutData).concat(trurmergedInventoryOutDataBefore).concat(truemergedInventoryinDataBefore).concat(truemergedInventoryinData).concat(trueTotalSalesReturnDataBefore).concat(truemergedDataReturn).concat(turemergedPurchaseReturnData).concat(trueTotalPurchaseReturnBefore).concat(truemergedStockReplacementData).concat(trueTotalStockReplacementBefore).concat(trueTotalDcDataBefore).concat(truemergedDCData).concat(mergedDataRC).concat(mergedDataRCBefore).concat(mergedStockAdjustmentData).concat(mergedStockAdjustmentBefore)
-            console.log("send")
             if (damage == "Damage") {
 
                 const Damagedata = truemarge.filter((item) => item.Condition === "Damage")
@@ -1186,7 +1174,7 @@ console.log(startDate, endDate);
         }
 
     } catch (error) {
-        console.log(error)
+        console.error(error);
         res.status(500).json({ error: error.message });
     }
 }
@@ -1195,7 +1183,6 @@ console.log(startDate, endDate);
 export const getSalesInvoiceByDateByProduct = async (req, res) => {
     try {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
-        console.log(product)
         const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
             DateStart: { $lte: startDate },
@@ -1233,14 +1220,7 @@ export const getSalesInvoiceByDateByProduct = async (req, res) => {
                 $sum: { $ifNull: ["$PurchaseData.totalBox", 0] }
             },
             totalPurchaseValueExclGst: {
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.GrossAmount",
-                        to: "double",
-                        onError: 0,  // Default to 0 if conversion fails
-                        onNull: 0     // Default to 0 if value is null
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
             },
         }
     },
@@ -1259,7 +1239,6 @@ export const getSalesInvoiceByDateByProduct = async (req, res) => {
     },
 ], { allowDiskUse: true });
 
-console.log(mergedDataPurchaseBefore.length);
 
 const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
     {
@@ -1288,34 +1267,13 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
             },
             totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
             totalPurchaseValueExclGst: { 
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.GrossAmount",
-                        to: "double",
-                        onError: 0,
-                        onNull: 0
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
             },
             totalPurchaseGst: {
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.Gst",
-                        to: "double",
-                        onError: 0,
-                        onNull: 0
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.Gst")
             },
             totalPurchaseNetAmount: {
-                $sum: {
-                    $convert: {
-                        input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                        to: "double",
-                        onError: 0,
-                        onNull: 0
-                    }
-                }
+                $sum: voucherAmountExpr("$PurchaseData.netAmunt")
             }
         },
     },
@@ -1338,7 +1296,6 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
         },
     },
 ], { allowDiskUse: true });
-        console.log(mergedDataPurchase[0] , "Purchase Data")
         const TotalSalesDataBefore = await SalesInvoiceModal.aggregate([
             {
                 $match: {
@@ -2111,11 +2068,10 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
             },
         ], { allowDiskUse: true });
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
+        const YearOpening = plainOpeningRows(firstOpneing[0]?.InvoetoryData);
 
 
         if (status == "Post") {
-            console.log("first time post aya hai")
             const truemergedStockReplacementData = mergedStockReplacementData.filter((item) => item.PostStatus == true)
             const trueTotalStockReplacementBefore = TotalStockReplacementBefore.filter((item) => item.PostStatus == true)
             const trueTotalDcDataBefore = TotalDcDataBefore.filter((item) => item.PostStatus == true)
@@ -2237,7 +2193,7 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
         }
 
     } catch (error) {
-        console.log(error)
+        console.error(error);
         res.status(500).json({ error: error.message });
     }
 }
@@ -2245,7 +2201,6 @@ const mergedDataPurchase = await PurchaseInvoiceModal.aggregate([
 export const getSalesInvoiceByDateFrYearEnd = async (req, res) => {
     try {
         const { startDate, endDate, status, product, Location, Store, damage } = req.query;
-console.log(startDate, endDate);
 
         const storeSet = storeIdSet(Store);
         const firstOpneing = await OpeningInventoryModal.find({
@@ -2286,34 +2241,13 @@ console.log(startDate, endDate);
                     },
                     totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                     totalPurchaseGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.Gst",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.Gst")
                     },
                     totalPurchaseNetAmount: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.netAmunt")
                     }
                 },
             },
@@ -2362,34 +2296,13 @@ console.log(startDate, endDate);
                     },
                     totalPurchaseUnits: { $sum: "$PurchaseData.unit" },
                     totalPurchaseValueExclGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.GrossAmount",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.GrossAmount")
                     },
                     totalPurchaseGst: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.Gst",
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.Gst")
                     },
                     totalPurchaseNetAmount: {
-                        $sum: {
-                            $convert: {
-                                input: "$PurchaseData.netAmunt",  // Fix the typo in your schema
-                                to: "double",
-                                onError: 0,
-                                onNull: 0
-                            }
-                        }
+                        $sum: voucherAmountExpr("$PurchaseData.netAmunt")
                     }
                 },
             },
@@ -2496,7 +2409,6 @@ console.log(startDate, endDate);
             }
         ])
         //totalRCBoxBefore
-        console.log(mergedDataRCBefore, "Rcdata")
 
         const TotalSalesDataBefore = await SalesInvoiceModal.aggregate([
             {
@@ -3270,7 +3182,7 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
         ], { allowDiskUse: true });
 
 
-        const YearOpening = firstOpneing[0]?.InvoetoryData || [];
+        const YearOpening = plainOpeningRows(firstOpneing[0]?.InvoetoryData);
 
 
            if (status == "Post") {
@@ -3292,7 +3204,6 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
             const trueTotalSalesReturnDataBefore = damage == "Fresh" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition !== "Damage") : damage == "Damage" ? TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true && item.Condition == "Damage") : TotalSalesReturnDataBefore.filter((item) => item.PostStatus == true)
           const truemarge = truemergedDataPurchase.concat(truemergedDataSale).concat(truemergedDataPurchaseBefore).concat(trueTotalSalesDataBefore).concat(YearOpening).concat(truemergedInventoryOutData).concat(trurmergedInventoryOutDataBefore).concat(truemergedInventoryinDataBefore).concat(truemergedInventoryinData).concat(trueTotalSalesReturnDataBefore).concat(truemergedDataReturn).concat(turemergedPurchaseReturnData).concat(trueTotalPurchaseReturnBefore).concat(truemergedStockReplacementData).concat(trueTotalStockReplacementBefore).concat(trueTotalDcDataBefore).concat(truemergedDCData).concat(mergedDataRC).concat(mergedDataRCBefore).concat(mergedStockAdjustmentData).concat(mergedStockAdjustmentBefore)
             
-            console.log("send")
             
             if (damage == "Damage") {
                 const Damagedata = truemarge.filter((item) => item.Condition === "Damage")
@@ -3382,7 +3293,7 @@ const mergedStockAdjustmentData = await StockAdjustmentModal.aggregate([
         }
 
     } catch (error) {
-        console.log(error)
+        console.error(error);
         res.status(500).json({ error: error.message });
     }
 }

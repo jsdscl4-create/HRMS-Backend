@@ -12,9 +12,41 @@ import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
+import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
+import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
+import UserModel from "../../../model/user.model.js";
+import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
+import { money } from "../../../utils/number.js";
 import { CashReceiptRepository } from "./cashReceipt.repository.js";
 
 const cashReceiptRepository = new CashReceiptRepository();
+
+const createdByName = async (userId) => {
+  const user = await UserModel.findById(userId).select("firstname").lean();
+  return String(user?.firstname || "").trim();
+};
+
+/** Realize cash lines carry Shortage. Daily Sales cash = PaymentDetail cash − invoice Shortage. */
+const applyInvoiceShortage = async (voucharData, direction, session) => {
+  for (const line of voucharData || []) {
+    const shortage = money(line?.Shortage);
+    if (shortage <= 0) continue;
+    const ref = String(line?.Ref || line?.ClientRef2 || line?.Slip || "").trim();
+    if (!ref) continue;
+    const invoice = await SalesInvoice.findOne({
+      $or: [{ SalesFlowRef: ref }, { SalesInvoice: ref }],
+    }).session(session ?? null);
+    if (!invoice) continue;
+    const current = money(invoice.Shortage);
+    const next =
+      direction === "add" ? money(current + shortage) : money(Math.max(current - shortage, 0));
+    await SalesInvoice.updateOne(
+      { _id: invoice._id },
+      { $set: { Shortage: next } },
+      { session },
+    );
+  }
+};
 
 const assertMonthOpen = async (voucherDate, userId) => {
   const closeMonths =
@@ -68,30 +100,36 @@ const assertCrBalance = (data) => {
 };
 
 const normalizeStatus = (value) => {
-  if (value === undefined || value === null || value === "") return false;
-  if (value === true || value === "True" || value === "true") return true;
-  if (value === false || value === "False" || value === "false") return false;
-  return Boolean(value);
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0 || value == null || value === "") {
+    return false;
+  }
+  const text = String(value).trim().toLowerCase();
+  return text === "true" || text === "1" || text === "post";
 };
 
 const isPosted = (status) => normalizeStatus(status) === true;
 
-const knockoffMeta = (voucher) => ({
+const knockoffMeta = (voucher, createdBy = "") => ({
   VoucherNumber: voucher.VoucherNumber,
   VoucherType: "CR",
   VoucherDate: voucher.VoucherDate,
+  createdBy,
 });
 
 export const createCashReceiptService = async (data, userId) => {
   await assertMonthOpen(data.VoucherDate, userId);
-  const { TotalDebit, TotalCredit } = assertCrBalance(data);
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const posted = { ...data, VoucharData };
+  const { TotalDebit, TotalCredit } = assertCrBalance(posted);
   // knockoff Ref/Slip se VoucharData me aata hai
-  const invoiceData = buildKnockoffFromVoucharData(data.VoucharData);
+  const invoiceData = buildKnockoffFromVoucharData(VoucharData);
 
   const session = await mongoose.startSession();
   try {
     let created;
     await session.withTransaction(async () => {
+      await stampSalesInvoiceStoreOnLines(VoucharData, session);
       const prefix = getReceiptMonthPrefix("CR", data.VoucherDate);
       const lastNumber =
         await cashReceiptRepository.findLastCrNumberForMonth(prefix, session);
@@ -112,7 +150,7 @@ export const createCashReceiptService = async (data, userId) => {
           Type: data.Type || "Cash",
           status: normalizeStatus(data.status),
           VoucherMainAccount: data.VoucherMainAccount,
-          VoucharData: data.VoucharData,
+          VoucharData,
           TotalDebit,
           TotalCredit,
           invoiceData,
@@ -123,10 +161,12 @@ export const createCashReceiptService = async (data, userId) => {
 
       await applyInvoiceKnockoff({
         invoiceData,
-        meta: knockoffMeta(created),
+        meta: knockoffMeta(created, await createdByName(userId)),
         reverse: false,
+        writePaymentDetail: data.fromSaleInvoiceRealization === true,
         session,
       });
+      await applyInvoiceShortage(VoucharData, "add", session);
       await writeActivityLog(
         {
           userId,
@@ -183,11 +223,17 @@ export const updateCashReceiptService = async (data, userId) => {
         reverse: true,
         session,
       });
+      await applyInvoiceShortage(doc.VoucharData, "remove", session);
 
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-        VoucharData: payload.VoucharData ?? doc.VoucharData,
+        VoucharData: await stampSalesInvoiceStoreOnLines(
+          await applyTransporterControlAccounts(
+            payload.VoucharData ?? doc.VoucharData,
+          ),
+          session,
+        ),
       };
       const { TotalDebit, TotalCredit } = assertCrBalance(next);
       const invoiceData = buildKnockoffFromVoucharData(next.VoucharData);
@@ -203,7 +249,7 @@ export const updateCashReceiptService = async (data, userId) => {
       if (payload.VoucherMainAccount !== undefined) {
         doc.VoucherMainAccount = payload.VoucherMainAccount;
       }
-      if (payload.VoucharData !== undefined) doc.VoucharData = payload.VoucharData;
+      if (payload.VoucharData !== undefined) doc.VoucharData = next.VoucharData;
       doc.invoiceData = invoiceData;
       doc.TotalDebit = TotalDebit;
       doc.TotalCredit = TotalCredit;
@@ -212,10 +258,11 @@ export const updateCashReceiptService = async (data, userId) => {
 
       await applyInvoiceKnockoff({
         invoiceData,
-        meta: knockoffMeta(doc),
+        meta: knockoffMeta(doc, await createdByName(userId)),
         reverse: false,
         session,
       });
+      await applyInvoiceShortage(doc.VoucharData, "add", session);
       await writeActivityLog(
         {
           userId,
@@ -270,6 +317,7 @@ export const deleteCashReceiptService = async (data, userId) => {
         reverse: true,
         session,
       });
+      await applyInvoiceShortage(existing.VoucharData, "remove", session);
 
       await writeActivityLog(
         {
@@ -294,6 +342,74 @@ export const deleteCashReceiptService = async (data, userId) => {
   }
 };
 
+const setCashReceiptPosted = async ({ cashReceiptId, userId, posted }) => {
+  const session = await mongoose.startSession();
+  try {
+    let updatedId;
+    await session.withTransaction(async () => {
+      const existing = await cashReceiptRepository.findById(
+        cashReceiptId,
+        session,
+      );
+      if (!existing || existing.VoucherType !== "CR") {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashReceiptNotFound);
+      }
+      if (posted && isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashReceiptAlreadyPosted,
+        );
+      }
+      if (!posted && !isPosted(existing.status)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.cashReceiptAlreadyUnposted,
+        );
+      }
+
+      await assertMonthOpen(existing.VoucherDate, userId);
+
+      const updated = await cashReceiptRepository.updateById(
+        cashReceiptId,
+        { status: posted },
+        session,
+      );
+      await writeActivityLog(
+        {
+          userId: userId || existing.createdBy,
+          action: posted ? "Post" : "Unpost",
+          page: "Voucher",
+          refNumber: updated?.VoucherNumber || existing.VoucherNumber,
+          responseStatus: 200,
+          payload: { VoucherType: "CR" },
+        },
+        session,
+      );
+      updatedId = updated?._id || existing._id;
+    });
+    return await cashReceiptRepository.findDetailedById(updatedId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw error;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const postCashReceiptService = async (data, userId) =>
+  setCashReceiptPosted({
+    cashReceiptId: data.cashReceiptId,
+    userId,
+    posted: true,
+  });
+
+export const unpostCashReceiptService = async (data, userId) =>
+  setCashReceiptPosted({
+    cashReceiptId: data.cashReceiptId,
+    userId,
+    posted: false,
+  });
+
 export const cashReceiptListService = async (query = {}) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
@@ -317,7 +433,11 @@ export const cashReceiptListService = async (query = {}) => {
 };
 
 export const cashReceiptDetailService = async (cashReceiptId) => {
-  const doc = await cashReceiptRepository.findDetailedById(cashReceiptId);
+  const raw = String(cashReceiptId ?? "").trim();
+  let doc = await cashReceiptRepository.findDetailedById(raw);
+  if (!doc && raw) {
+    doc = await cashReceiptRepository.findDetailedByVoucherNumber(raw);
+  }
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.cashReceiptNotFound);
   }

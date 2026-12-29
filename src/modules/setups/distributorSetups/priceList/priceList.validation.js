@@ -8,25 +8,22 @@ const objectId = (label) =>
 
 const optionalDate = z.string().trim().optional();
 
+const optionalAmount = z.preprocess(
+  (value) => (value === "" || value == null ? undefined : value),
+  z.coerce.number().optional(),
+);
+
 const priceListLineSchema = z
   .object({
     Product: objectId("Product"),
     TPSale: z.coerce.number({ message: "TPSale is required!" }),
     T0: z.coerce.number({ message: "T0 is required!" }),
-    ClaimableScheme: z.coerce.number({ message: "ClaimableScheme is required!" }),
-    UnclaimableScheme: z.coerce.number({
-      message: "UnclaimableScheme is required!",
-    }),
-    SchemeStartDate: z
-      .string({ message: "SchemeStartDate is required!" })
-      .trim()
-      .min(1, "SchemeStartDate is required!"),
-    SchemeEndDate: z
-      .string({ message: "SchemeEndDate is required!" })
-      .trim()
-      .min(1, "SchemeEndDate is required!"),
+    ClaimableScheme: optionalAmount,
+    UnclaimableScheme: optionalAmount,
+    SchemeStartDate: z.string().trim().optional(),
+    SchemeEndDate: z.string().trim().optional(),
     IsSchemeRS: z.coerce.boolean().optional().default(false),
-    Scheme: z.coerce.number({ message: "Scheme is required!" }),
+    Scheme: optionalAmount,
     isSchemeBox: z.coerce.boolean().optional().default(false),
     schemeBox: z.coerce.number().optional().default(0),
     onBox: z.coerce.number().optional().default(0),
@@ -47,6 +44,7 @@ const priceListBody = {
     .min(1, "PriceListStatus is required!"),
   SchemeDateFrom: optionalDate,
   SchemeDateTo: optionalDate,
+  preserveScheme: z.boolean().optional(),
 };
 
 const schemeDateRule = (data, ctx) => {

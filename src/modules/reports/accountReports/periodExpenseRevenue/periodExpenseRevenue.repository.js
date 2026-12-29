@@ -6,6 +6,7 @@ import { OpeningInventory } from "../../../setups/openings/openingInventory/open
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
 import { toMatchIds } from "../accountSummary/accountSummary.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -97,38 +98,8 @@ export class PeriodExpenseRevenueRepository {
             $project: {
               _id: 0,
               Account: { $toString: "$VoucharData.Account" },
-              Debit: {
-                $convert: {
-                  input: {
-                    $replaceAll: {
-                      input: {
-                        $toString: { $ifNull: ["$VoucharData.Debit", "0"] },
-                      },
-                      find: ",",
-                      replacement: "",
-                    },
-                  },
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
-              Credit: {
-                $convert: {
-                  input: {
-                    $replaceAll: {
-                      input: {
-                        $toString: { $ifNull: ["$VoucharData.Credit", "0"] },
-                      },
-                      find: ",",
-                      replacement: "",
-                    },
-                  },
-                  to: "double",
-                  onError: 0,
-                  onNull: 0,
-                },
-              },
+              Debit: voucherAmountExpr("$VoucharData.Debit"),
+              Credit: voucherAmountExpr("$VoucharData.Credit"),
               store: {
                 $let: {
                   vars: {

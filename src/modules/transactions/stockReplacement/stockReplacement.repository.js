@@ -6,6 +6,7 @@ import StockModal from "../../../model/stock.model.js";
 import { findStockByProductOrName } from "../../../utils/stock.js";
 import { Customer } from "../../setups/customerSetups/customer/customer.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { StockReplacement } from "./stockReplacement.model.js";
 
 const productSelect =
@@ -48,7 +49,7 @@ export class StockReplacementRepository {
 
   async updateById(_id, data, session) {
     return await StockReplacement.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -58,11 +59,9 @@ export class StockReplacementRepository {
   }
 
   async findLastReplacementNumber(session) {
-    const last = await StockReplacement.findOne({}, { ReplacementNumber: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.ReplacementNumber;
+    return findMaxNumericCode(StockReplacement, "ReplacementNumber", {
+      session,
+    });
   }
 
   async findDetailedById(_id) {
@@ -94,7 +93,7 @@ export class StockReplacementRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -110,7 +109,7 @@ export class StockReplacementRepository {
 
   async updateDamageById(_id, data, session) {
     return await DamageProduct.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

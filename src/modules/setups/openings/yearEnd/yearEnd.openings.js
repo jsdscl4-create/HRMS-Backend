@@ -16,6 +16,10 @@ import {
   pickStoreId,
   voucherDatePrefilter,
 } from "./yearEnd.dates.js";
+import {
+  resolveVoucherAmount,
+  voucherAmountExpr,
+} from "../../../../utils/voucherAmount.js";
 
 /**
  * Attach Location (Site id for HO / blank store; else store's primary location).
@@ -68,10 +72,7 @@ const voucherInFyStages = (oldStartDate, oldEndDate) => {
   ];
 };
 
-const num = (value) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
+const num = (value) => resolveVoucherAmount(value);
 
 /** Normalize party ref (ObjectId / populated / string) → hex id or "". */
 const partyIdOf = (value) => {
@@ -111,9 +112,7 @@ const debitCreditFromNet = (net) => ({
   Credit: net < 0 ? Math.abs(net) : 0,
 });
 
-const moneyConvert = (field) => ({
-  $convert: { input: field, to: "double", onError: 0, onNull: 0 },
-});
+const moneyConvert = (field) => voucherAmountExpr(field);
 
 const storeWiseNorm = {
   $cond: {

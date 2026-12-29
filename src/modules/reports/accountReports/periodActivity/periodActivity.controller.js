@@ -9,7 +9,7 @@ import {
 } from "./periodActivity.service.js";
 
 export const periodActivityLookupsController = catchAsync(async (req, res) => {
-  const data = await periodActivityLookupsService(req.query || {});
+  const data = await periodActivityLookupsService(req.query || {}, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message:
@@ -20,7 +20,7 @@ export const periodActivityLookupsController = catchAsync(async (req, res) => {
 });
 
 export const periodActivityQueryController = catchAsync(async (req, res) => {
-  const data = await periodActivityService(req.body);
+  const data = await periodActivityService(req.body, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message:
@@ -32,7 +32,10 @@ export const periodActivityQueryController = catchAsync(async (req, res) => {
 
 export const periodActivityExportController = catchAsync(async (req, res) => {
   try {
-    await periodActivityExportService(req.filters || req.body || {}, res);
+    await periodActivityExportService(
+      { ...(req.filters || req.body || {}), user: req.user },
+      res,
+    );
   } catch (error) {
     if (res.headersSent) {
       res.destroy(error);

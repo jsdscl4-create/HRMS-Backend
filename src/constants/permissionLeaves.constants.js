@@ -971,6 +971,10 @@ export const permissionLeaves = [
     "label": "Distributor Sale Order Edit"
   },
   {
+    "id": "DistributorSaleOrderDelete",
+    "label": "Delete Distributor SaleOrder"
+  },
+  {
     "id": "DitributorRcAdd",
     "label": "Add Distributor RC"
   },
@@ -1051,6 +1055,10 @@ export const permissionLeaves = [
     "label": "View Order DC"
   },
   {
+    "id": "DCDelete",
+    "label": "Delete Order DC"
+  },
+  {
     "id": "DistrbutorInvoiceAdd",
     "label": "Add Distributor Invoice"
   },
@@ -1061,6 +1069,10 @@ export const permissionLeaves = [
   {
     "id": "DistrbutorInvoiceView",
     "label": "View Distributor Invoice"
+  },
+  {
+    "id": "DeleteDistributorInvoice",
+    "label": "Delete Distributor Invoice"
   },
   {
     "id": "ListDistributorSalesReturn",
@@ -1109,6 +1121,10 @@ export const permissionLeaves = [
   {
     "id": "PaymentReciptEdit",
     "label": "Edit Payment Receipt"
+  },
+  {
+    "id": "PaymentReciptDelete",
+    "label": "Delete Payment Receipt"
   },
   {
     "id": "RealizePayment",
@@ -1264,7 +1280,7 @@ export const permissionLeaves = [
   },
   {
     "id": "DeleteSales",
-    "label": "Delete Sales"
+    "label": "Delete Sales Invoice"
   },
   {
     "id": "ListSales",

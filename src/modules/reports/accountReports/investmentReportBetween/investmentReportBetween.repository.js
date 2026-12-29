@@ -4,23 +4,17 @@ import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SavedInvestmentReport } from "../../../dashboard/savedInvestmentReport.model.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
-const numExpr = (path) => ({
-  $convert: {
-    input: {
+const numExpr = (path) => voucherAmountExpr({
       $cond: [
         { $eq: [{ $type: path }, "string"] },
         { $trim: { input: path } },
         path,
       ],
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const storeIdExpr = {
   $toString: {

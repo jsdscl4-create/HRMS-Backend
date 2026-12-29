@@ -5,6 +5,7 @@ import { ChartOfAccount } from "../../../setups/accountSetups/chartOfAccount/cha
 import { AccountOpening } from "../../../setups/openings/accountOpening/accountOpening.model.js";
 import { OpeningInventory } from "../../../setups/openings/openingInventory/openingInventory.model.js";
 import { voucherDateRange } from "../clientLedger/clientLedger.repository.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -28,20 +29,13 @@ const toMatchIds = (ids = []) => {
   return out;
 };
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         input: { $toString: { $ifNull: [fieldPath, "0"] } },
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const inCodeRange = (code, fromCode, toCode) => {
   const c = String(code || "");

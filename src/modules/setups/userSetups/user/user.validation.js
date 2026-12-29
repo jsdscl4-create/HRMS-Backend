@@ -154,7 +154,7 @@ const userShape = {
   City: optObjectId("City"),
   Section: stringList("Section", { min: 0 }).optional().default([]),
   Subsection: stringList("Subsection").optional(),
-  ChartOfAccounts: idList("Chart of accounts", { min: 1 }),
+  ChartOfAccounts: idList("Chart of accounts").optional().default([]),
   userCloseMonth: mixedList.optional(),
 };
 

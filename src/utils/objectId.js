@@ -73,6 +73,253 @@ export const idOf = (value) => {
   return String(value?._id ?? value).trim();
 };
 
+/**
+ * Match a ref that may be stored as ObjectId OR legacy hex string.
+ * Aggregation $match does not cast like find(), so both forms are required.
+ */
+export const refIdMatch = (value) => {
+  const values = idMatchList(value == null || value === "" ? [] : [value]);
+  if (!values.length) {
+    const text = idOf(value);
+    return text || null;
+  }
+  return mongoose.trusted({ $in: values });
+};
+
+/**
+ * Unique match values for id filters: each valid id as hex string AND ObjectId.
+ * Non-id strings are kept as-is so mixed lists still work.
+ */
+export const idMatchList = (ids = []) => {
+  const list = Array.isArray(ids) ? ids : ids == null || ids === "" ? [] : [ids];
+  const values = [];
+  const seen = new Set();
+
+  const push = (value, key) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    values.push(value);
+  };
+
+  for (const id of list) {
+    const text = idOf(id);
+    if (!text) continue;
+    push(text, `s:${text}`);
+    const objectId = toObjectId(text);
+    if (objectId) push(objectId, `o:${String(objectId)}`);
+  }
+
+  return values;
+};
+
+/** sanitizeFilter-safe `{ $in: [string, ObjectId, ...] }`, or null when empty. */
+export const idIn = (ids = []) => {
+  const values = idMatchList(ids);
+  if (!values.length) return null;
+  return mongoose.trusted({ $in: values });
+};
+
+const DUAL_LOGICAL = new Set(["$or", "$and", "$nor"]);
+
+const isDualPlainObject = (value) =>
+  value != null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  !(value instanceof Date) &&
+  !(value instanceof mongoose.Types.ObjectId) &&
+  !(value instanceof RegExp) &&
+  Buffer.isBuffer?.(value) !== true;
+
+const expandIdValues = (values) => {
+  const out = [];
+  const seen = new Set();
+  let sawId = false;
+
+  const push = (value, key) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(value);
+  };
+
+  for (const value of values || []) {
+    const objectId = toObjectId(value);
+    if (objectId) {
+      sawId = true;
+      const hex = String(objectId);
+      push(objectId, `o:${hex}`);
+      push(hex, `s:${hex}`);
+      continue;
+    }
+    if (value == null) {
+      push(value, "n:null");
+      continue;
+    }
+    push(value, `x:${typeof value}:${String(value)}`);
+  }
+
+  return sawId ? out : values;
+};
+
+/**
+ * Rewrite id equality / $in / $nin / $ne so both string and ObjectId forms match.
+ * Safe to run after Mongoose casting — cast turns hex strings into ObjectIds
+ * and would otherwise miss legacy string-stored refs.
+ */
+export const expandDualIdFilter = (filter) => {
+  if (!isDualPlainObject(filter)) return filter;
+
+  for (const [key, value] of Object.entries(filter)) {
+    if (DUAL_LOGICAL.has(key) && Array.isArray(value)) {
+      for (const clause of value) expandDualIdFilter(clause);
+      continue;
+    }
+
+    if (key === "$elemMatch" || key === "$not") {
+      expandDualIdFilter(value);
+      continue;
+    }
+
+    if (key.startsWith("$")) continue;
+
+    const objectId = toObjectId(value);
+    if (objectId) {
+      filter[key] = mongoose.trusted({
+        $in: [objectId, String(objectId)],
+      });
+      continue;
+    }
+
+    if (!isDualPlainObject(value)) continue;
+
+    if (typeof mongoose.isTrusted === "function" && mongoose.isTrusted(value)) {
+      // trusted operator objects are still plain; fall through
+    }
+
+    if (value.$regex != null) continue;
+
+    let changed = false;
+    const next = { ...value };
+
+    if (Object.prototype.hasOwnProperty.call(value, "$eq")) {
+      const eqId = toObjectId(value.$eq);
+      if (eqId) {
+        delete next.$eq;
+        next.$in = expandIdValues([...(next.$in || []), eqId]);
+        changed = true;
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(value, "$ne")) {
+      const neId = toObjectId(value.$ne);
+      if (neId) {
+        delete next.$ne;
+        next.$nin = expandIdValues([...(next.$nin || []), neId]);
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(value.$in)) {
+      const expanded = expandIdValues(value.$in);
+      if (expanded !== value.$in) {
+        next.$in = expanded;
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(value.$nin)) {
+      const expanded = expandIdValues(value.$nin);
+      if (expanded !== value.$nin) {
+        next.$nin = expanded;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      filter[key] = mongoose.trusted(next);
+      continue;
+    }
+
+    const nestedKeys = Object.keys(value);
+    const hasOp = nestedKeys.some((op) => op.startsWith("$"));
+    if (!hasOp) expandDualIdFilter(value);
+  }
+
+  return filter;
+};
+
+/** Walk aggregate $match / $lookup / $facet / $unionWith pipelines. */
+export const expandDualIdPipeline = (pipeline) => {
+  if (!Array.isArray(pipeline)) return pipeline;
+
+  for (const stage of pipeline) {
+    if (!isDualPlainObject(stage)) continue;
+    if (stage.$match) expandDualIdFilter(stage.$match);
+    if (Array.isArray(stage.$lookup?.pipeline)) {
+      expandDualIdPipeline(stage.$lookup.pipeline);
+    }
+    if (Array.isArray(stage.$unionWith?.pipeline)) {
+      expandDualIdPipeline(stage.$unionWith.pipeline);
+    }
+    if (isDualPlainObject(stage.$facet)) {
+      for (const sub of Object.values(stage.$facet)) {
+        if (Array.isArray(sub)) expandDualIdPipeline(sub);
+      }
+    }
+  }
+
+  return pipeline;
+};
+
+/**
+ * App-wide: after Mongoose casts a query, re-add the other id form.
+ * Also rewrites Model.aggregate $match stages (aggregate does not cast).
+ * Native collection queries still need idMatchList at the call site.
+ */
+export const applyDualIdMatch = () => {
+  if (mongoose.__pdDualIdMatchApplied) return;
+
+  const Query = mongoose.Query;
+  const originalCastConditions = Query.prototype._castConditions;
+  Query.prototype._castConditions = function pdDualIdCastConditions() {
+    const result = originalCastConditions.apply(this, arguments);
+    try {
+      if (this._conditions && typeof this._conditions === "object") {
+        expandDualIdFilter(this._conditions);
+      }
+    } catch {
+      /* leave query unchanged */
+    }
+    return result;
+  };
+
+  const Aggregate = mongoose.Aggregate;
+  if (Aggregate?.prototype) {
+    const originalExec = Aggregate.prototype.exec;
+    Aggregate.prototype.exec = function pdDualIdAggregateExec() {
+      try {
+        expandDualIdPipeline(this._pipeline);
+      } catch {
+        /* leave pipeline unchanged */
+      }
+      return originalExec.apply(this, arguments);
+    };
+
+    const originalCursor = Aggregate.prototype.cursor;
+    if (typeof originalCursor === "function") {
+      Aggregate.prototype.cursor = function pdDualIdAggregateCursor() {
+        try {
+          expandDualIdPipeline(this._pipeline);
+        } catch {
+          /* leave pipeline unchanged */
+        }
+        return originalCursor.apply(this, arguments);
+      };
+    }
+  }
+
+  mongoose.__pdDualIdMatchApplied = true;
+};
+
 /** Valid ObjectId only → hex string, else null. */
 export const idHex = (value) => {
   const objectId = toObjectId(value);

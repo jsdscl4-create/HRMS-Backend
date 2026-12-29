@@ -1,3 +1,5 @@
+import { filterReportChartAccounts } from "../../../../utils/userAccess.js";
+import { resolveVoucherAmount } from "../../../../utils/voucherAmount.js";
 import { TrialBalanceRepository } from "./trialBalance.repository.js";
 
 const repo = new TrialBalanceRepository();
@@ -47,7 +49,7 @@ const inCodeRange = (code, fromCode, toCode) => {
  * Trial Balance — same math as old GET /GernalLager/TrailBalance.
  * Full = year opening + before + period; Opening Only skips period.
  */
-export const trialBalanceReportService = async (body) => {
+export const trialBalanceReportService = async (body, user) => {
   const {
     startDate,
     endDate,
@@ -66,14 +68,47 @@ export const trialBalanceReportService = async (body) => {
   const fromCode = String(fromAccountCode || "").trim();
   const toCode = String(toAccountCode || "").trim();
   const stageNum = String(stage || "").trim();
+  const needBefore = Boolean(
+    openingStart && before && String(openingStart) <= String(before),
+  );
 
-  const [periodAgg, beforeAgg, chartAccounts] = await Promise.all([
-    openingOnly
-      ? Promise.resolve([])
-      : repo.sumByAccount({ from: startDate, to: endDate, storeIds }),
-    repo.sumByAccount({ from: openingStart, to: before, storeIds }),
-    repo.findChartAccounts(),
-  ]);
+  const chartPromise = repo.findChartAccounts({ stage: stageNum });
+
+  let periodAgg = [];
+  let beforeAgg = [];
+  let chartAccounts;
+
+  if (openingOnly) {
+    [beforeAgg, chartAccounts] = await Promise.all([
+      needBefore
+        ? repo.sumByAccount({ from: openingStart, to: before, storeIds })
+        : Promise.resolve([]),
+      chartPromise,
+    ]);
+  } else if (needBefore) {
+    // One voucher scan for FY-start → report end, split into before + period.
+    const [split, charts] = await Promise.all([
+      repo.sumSplitByDate({
+        from: openingStart,
+        splitOn: startDate,
+        to: endDate,
+        storeIds,
+      }),
+      chartPromise,
+    ]);
+    beforeAgg = split.before;
+    periodAgg = split.period;
+    chartAccounts = charts;
+  } else {
+    [periodAgg, chartAccounts] = await Promise.all([
+      repo.sumByAccount({ from: startDate, to: endDate, storeIds }),
+      chartPromise,
+    ]);
+  }
+
+  chartAccounts = filterReportChartAccounts(chartAccounts, user, {
+    keepParents: true,
+  });
 
   const openingMap = new Map();
   const openingRows = Array.isArray(firstOpening?.AccountsData)
@@ -89,23 +124,26 @@ export const trialBalanceReportService = async (body) => {
     if (storeIds.length && !storeIds.map(String).includes(store)) continue;
 
     const prev = openingMap.get(accountId) || { Debit: 0, Credit: 0 };
-    prev.Debit += Number(item?.Debit) || 0;
-    prev.Credit += Number(item?.Credit) || 0;
+    prev.Debit += resolveVoucherAmount(item?.Debit);
+    prev.Credit += resolveVoucherAmount(item?.Credit);
     openingMap.set(accountId, prev);
   }
 
-  const beforeMap = new Map(
-    (beforeAgg || []).map((row) => [
-      String(row._id),
-      { Debit: Number(row.Debit) || 0, Credit: Number(row.Credit) || 0 },
-    ]),
-  );
-  const periodMap = new Map(
-    (periodAgg || []).map((row) => [
-      String(row._id),
-      { Debit: Number(row.Debit) || 0, Credit: Number(row.Credit) || 0 },
-    ]),
-  );
+  const toAmountMap = (rows) => {
+    const map = new Map();
+    for (const row of rows || []) {
+      const id = String(row?._id ?? "").trim();
+      if (!id) continue;
+      const prev = map.get(id) || { Debit: 0, Credit: 0 };
+      prev.Debit += resolveVoucherAmount(row.Debit);
+      prev.Credit += resolveVoucherAmount(row.Credit);
+      map.set(id, prev);
+    }
+    return map;
+  };
+
+  const beforeMap = toAmountMap(beforeAgg);
+  const periodMap = toAmountMap(periodAgg);
 
   const accountIds = new Set([
     ...openingMap.keys(),
@@ -191,8 +229,8 @@ export const trialBalanceReportService = async (body) => {
     }
     const g = groupMap.get(key);
     g.accounts.push(row);
-    g.Debit += Number(row.Debit) || 0;
-    g.Credit += Number(row.Credit) || 0;
+    g.Debit += resolveVoucherAmount(row.Debit);
+    g.Credit += resolveVoucherAmount(row.Credit);
     if (row.Balance > 0) g.BalanceDebit += Math.abs(row.Balance);
     if (row.Balance < 0) g.BalanceCredit += Math.abs(row.Balance);
   }

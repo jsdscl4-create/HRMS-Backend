@@ -63,3 +63,11 @@ export const updateBankReceiptSchema = z
     VoucherDate: z.union([z.string(), z.date()]).optional(),
   })
   .strict();
+
+export const postBankReceiptSchema = z
+  .object({
+    bankReceiptId: objectId("Bank receipt id"),
+  })
+  .strict();
+
+export const unpostBankReceiptSchema = postBankReceiptSchema;

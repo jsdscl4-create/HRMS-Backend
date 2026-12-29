@@ -3,6 +3,7 @@ import {
   bookerAttendanceExportBatch,
 } from "../../../../constants/BookerAttendance.constants.js";
 import { labels } from "../../../../labels/index.js";
+import { reportScopeBlocksAll } from "../../../../utils/reportScope.js";
 import {
   matchesSearch,
   matchesStatus,
@@ -18,6 +19,7 @@ import {
 const repo = new BookerAttendanceRepository();
 
 export const buildBookerAttendanceRows = async (filters = {}) => {
+  if (reportScopeBlocksAll(filters)) return [];
   await repo.ensureIndexes();
   const punches = await repo.findPunches({
     startDate: filters.startDate,

@@ -48,7 +48,7 @@ export class AccountOpeningRepository {
         ...(data?.Status !== undefined ? { Status: data.Status } : {}),
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -59,19 +59,12 @@ export class AccountOpeningRepository {
         AccountsData: data?.AccountsData,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
   async deleteById(data) {
-    return await AccountOpening.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await AccountOpening.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

@@ -11,6 +11,7 @@ import { Customer } from "../../setups/customerSetups/customer/customer.model.js
 import { OrderBooker } from "../../setups/customerSetups/orderBooker/orderBooker.model.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { SalesInvoiceReturn } from "./saleInvoiceReturn.model.js";
 
 const PRODUCT_POPULATE =
@@ -214,17 +215,15 @@ export class SalesInvoiceReturnRepository {
 
   async updateById(_id, data, session) {
     return await SalesInvoiceReturn.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
 
   async findLastSalesReturnNumber(session) {
-    const last = await SalesInvoiceReturn.findOne({}, { SalesReturnNumber: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.SalesReturnNumber;
+    return findMaxNumericCode(SalesInvoiceReturn, "SalesReturnNumber", {
+      session,
+    });
   }
 
   async findCustomerById(_id) {
@@ -343,6 +342,12 @@ export class SalesInvoiceReturnRepository {
     );
   }
 
+  async findBySalesReturnNumber(returnNumber) {
+    const code = String(returnNumber ?? "").trim();
+    if (!code) return null;
+    return await SalesInvoiceReturn.findOne({ SalesReturnNumber: code }).lean();
+  }
+
   async findDetailedById(_id) {
     const doc = await withDetails(SalesInvoiceReturn.findById(_id)).lean();
     return hydrateClients(normalizeSalesLines(doc));
@@ -386,7 +391,7 @@ export class SalesInvoiceReturnRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -402,7 +407,7 @@ export class SalesInvoiceReturnRepository {
 
   async updateDamageById(_id, data, session) {
     return await DamageProduct.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

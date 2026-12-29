@@ -3,6 +3,7 @@ import { authMiddleware } from "../../../middleware/auth.middleware.js";
 import { validationPipe } from "../../../middleware/validation.middleware.js";
 import {
   createSaleOrderController,
+  deleteSaleOrderController,
   saleOrderCreditCheckController,
   saleOrderDetailController,
   saleOrderListController,
@@ -10,6 +11,7 @@ import {
 } from "./saleOrder.controller.js";
 import {
   createSaleOrderSchema,
+  deleteSaleOrderSchema,
   saleOrderCreditCheckSchema,
   updateSaleOrderStatusSchema,
 } from "./saleOrder.validation.js";
@@ -35,6 +37,13 @@ saleOrderRoutes.patch(
   authMiddleware,
   validationPipe(updateSaleOrderStatusSchema),
   updateSaleOrderStatusController,
+);
+
+saleOrderRoutes.patch(
+  "/delete",
+  authMiddleware,
+  validationPipe(deleteSaleOrderSchema),
+  deleteSaleOrderController,
 );
 
 saleOrderRoutes.get("/list", authMiddleware, saleOrderListController);

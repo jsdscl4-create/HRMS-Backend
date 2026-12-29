@@ -46,7 +46,7 @@ export class OpeningInventoryRepository {
         $push: { InvoetoryData: { $each: data?.InvoetoryData || [] } },
         $set: { createdBy: data?.userId },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -60,7 +60,7 @@ export class OpeningInventoryRepository {
         Status: data?.Status,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -71,19 +71,12 @@ export class OpeningInventoryRepository {
         Status: data?.Status,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
   async deleteById(data) {
-    return await OpeningInventory.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await OpeningInventory.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

@@ -3,18 +3,31 @@ import { HTTP_STATUS } from "../../../constants/httpStatus.js";
 import { AppError } from "../../../errors/AppError.js";
 import { labels } from "../../../labels/index.js";
 import { isMonthClosed } from "../../../utils/closeMonth.js";
+import { addDays, toKarachiYmd } from "../../../utils/date.js";
 import { getNextCode } from "../../../utils/nextCode.js";
-import { isRcPosted } from "../../../utils/stock.js";
+import { calcTotalBoxes, isRcPosted } from "../../../utils/stock.js";
+import StockModal from "../../../model/stock.model.js";
+import { balanceKeyFilter } from "../../../utils/stockEngine.js";
+import { stockFlowReportService } from "../../reports/stockReports/stockFlow/stockFlow.service.js";
+import { distributorStockFlowReportService } from "../../reports/stockReports/distributorStockFlow/distributorStockFlow.service.js";
 import {
   addStockForLines,
   reduceStockForLines,
 } from "../../../utils/stockApply.js";
 import {
   assertSalesFlowRefUnique,
+  assertSalesFlowRefsUnique,
   assertSalesFlowRefsUniqueInList,
 } from "../../../utils/salesFlowRef.js";
-import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
-import { buildSalesVoucherNumber } from "../../../utils/voucherCode.js";
+import { idOf, productIdFromRow as productIdOf } from "../../../utils/objectId.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildSalesInvoiceVoucher } from "../../../utils/buildSalesInvoiceVoucher.js";
+import {
+  buildSalesCostVoucherNumber,
+  buildSalesVoucherNumber,
+} from "../../../utils/voucherCode.js";
+import { buildSalesInvoiceCostVoucher } from "../../../utils/buildSalesInvoiceCostVoucher.js";
+import { buildServerRateMap } from "../../administrative/costing/costing.service.js";
 import { SalesInvoiceRepository } from "./salesInvoice.repository.js";
 
 const salesInvoiceRepository = new SalesInvoiceRepository();
@@ -48,13 +61,137 @@ const assertClientAndOrderBooker = async (data) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
   }
 
-  if (data.OrderBooker) {
-    const orderBooker = await salesInvoiceRepository.findOrderBookerById(
-      data.OrderBooker,
-    );
-    if (!orderBooker) {
-      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
+  if (!String(data.OrderBooker || "").trim()) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.orderBookerRequired);
+  }
+  const orderBooker = await salesInvoiceRepository.findOrderBookerById(
+    data.OrderBooker,
+  );
+  if (!orderBooker) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
+  }
+};
+
+/** Invoice month in Asia/Karachi: first day through last day. */
+const invoiceMonthRange = (invoiceDate) => {
+  const day = toKarachiYmd(invoiceDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceDateInvalid);
+  }
+  const startDate = `${day.slice(0, 7)}-01`;
+  const [year, month] = day.split("-").map(Number);
+  const nextMonth =
+    month === 12
+      ? `${year + 1}-01-01`
+      : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  return { startDate, endDate: addDays(nextMonth, -1) };
+};
+
+const qtyNumber = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** PCL stores are StockWithoutTax — same flag Stock Flow uses. */
+const isPclStore = (store) =>
+  store?.StockWithoutTax === true ||
+  store?.StockWithoutTax === "true" ||
+  store?.StockWithoutTax === 1;
+
+/** Same product on more than one SalesData row — required boxes are summed. */
+const groupSalesBoxes = (rows, productMap) => {
+  const grouped = [];
+  const indexByProduct = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const productId = productIdOf(row);
+    const product = productMap.get(String(productId));
+    const required = qtyNumber(calcTotalBoxes(row, product).totalBoxes);
+    if (indexByProduct.has(productId)) {
+      grouped[indexByProduct.get(productId)].required += required;
+      continue;
     }
+    indexByProduct.set(productId, grouped.length);
+    grouped.push({
+      productId,
+      productName: product?.ProductName || productId,
+      required,
+    });
+  }
+  return grouped;
+};
+
+const readTotalProductQty = async (productId, Store, Location, session) => {
+  const filter = balanceKeyFilter({
+    ProductName: productId,
+    Store,
+    Location,
+  });
+  if (!filter) return 0;
+  const existing = await StockModal.collection.findOne(
+    filter,
+    session ? { session } : {},
+  );
+  return qtyNumber(existing?.TotalQuantity);
+};
+
+/**
+ * Before TotalProduct is cut: month remaining (stock flow closing) and
+ * TotalProduct qty must both cover the summed boxes. Any failure cuts nothing.
+ */
+const assertMonthStockForPost = async (invoice, productMap, session) => {
+  const grouped = groupSalesBoxes(invoice.SalesData || [], productMap);
+  if (!grouped.length) return;
+
+  const storeId = idOf(invoice.Store);
+  const locationId = idOf(invoice.Location);
+  const { startDate, endDate } = invoiceMonthRange(invoice.SalesInvoiceDate);
+  const store = await salesInvoiceRepository.findStoreById(storeId);
+  const reportFilters = {
+    startDate,
+    endDate,
+    storeIds: [storeId],
+    locationId,
+    damage: "Fresh",
+  };
+  // PCL remaining follows Distributor Stock Flow; other stores follow Stock Flow.
+  const report = isPclStore(store)
+    ? await distributorStockFlowReportService(reportFilters)
+    : await stockFlowReportService(reportFilters);
+  const remainingByProduct = new Map();
+  for (const row of report?.rows || []) {
+    if (String(row?.storeId || "") !== String(storeId)) continue;
+    remainingByProduct.set(String(row.productId), qtyNumber(row.remainingBoxes));
+  }
+
+  const details = [];
+  for (const item of grouped) {
+    const monthRemaining = remainingByProduct.has(item.productId)
+      ? remainingByProduct.get(item.productId)
+      : 0;
+    const totalProductQty = await readTotalProductQty(
+      item.productId,
+      storeId,
+      locationId,
+      session,
+    );
+    if (monthRemaining >= item.required && totalProductQty >= item.required) {
+      continue;
+    }
+    details.push({
+      productId: item.productId,
+      productName: item.productName,
+      required: item.required,
+      monthRemaining,
+      totalProductQty,
+    });
+  }
+
+  if (details.length) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.insufficientMonthStock,
+      { details },
+    );
   }
 };
 
@@ -76,18 +213,68 @@ const assertStoreAndLocation = async (data) => {
  */
 const stockAlreadyHeld = (invoice) => invoice?.StockDeducted !== false;
 
-const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
-  await assertClientAndOrderBooker(data);
-  // Products must exist in Sku. Stock / location qty checked on Post SI only.
-  await loadProductMap(data.SalesData);
+/** Invoice Net Amount / receivable — whole rupees (matches Sundry Debtor). */
+const roundInvoiceNet = (value) => Math.round(Number(value) || 0);
 
+const asDay = (value) => String(value || "").trim().slice(0, 10);
+
+/** Avg rates as of the invoice date. Missing opening inventory → zero cost, voucher still created. */
+const loadSalesCostRateMap = async (invoiceDate, rateCache) => {
+  const endDate = asDay(invoiceDate);
+  if (rateCache?.has(endDate)) return rateCache.get(endDate);
+
+  let rates = { rateMap: {}, tpMap: {} };
+  try {
+    const built = await buildServerRateMap({ endDate });
+    rates = {
+      rateMap: built?.rateMap || {},
+      tpMap: built?.tpMap || {},
+    };
+  } catch (error) {
+    const missingOpening =
+      error instanceof AppError &&
+      /Opening Inventory/i.test(String(error.message || ""));
+    if (!missingOpening) throw error;
+  }
+
+  rateCache?.set(endDate, rates);
+  return rates;
+};
+
+const deleteSalesInvoiceCostVouchers = async (salesInvoice, session) => {
+  const code = String(salesInvoice ?? "").trim();
+  if (!code) return;
+  for (const number of [
+    buildSalesCostVoucherNumber(code),
+    `CO${code}`,
+  ]) {
+    await salesInvoiceRepository.deleteVoucherByNumber(number, session);
+  }
+};
+
+const toInvoiceDoc = ({ data, userId, salesInvoiceCode }) => {
+  const totalAmount = roundInvoiceNet(data?.TotalAmount);
+  const received = Number(data?.RecivedAmount) || 0;
   return {
     ...data,
+    TotalAmount: totalAmount,
+    RemainingAmount: Math.max(
+      roundInvoiceNet(data?.RemainingAmount ?? totalAmount - received),
+      0,
+    ),
     SalesInvoice: salesInvoiceCode,
+    PaymentDetail: [],
     PostStatus: false,
     StockDeducted: false,
     createdBy: userId,
   };
+};
+
+const buildInvoiceDoc = async ({ data, userId, salesInvoiceCode }) => {
+  await assertClientAndOrderBooker(data);
+  // Products must exist in Sku. Stock / location qty checked on Post SI only.
+  await loadProductMap(data.SalesData);
+  return toInvoiceDoc({ data, userId, salesInvoiceCode });
 };
 
 export const createSalesInvoiceService = async (data, userId) => {
@@ -122,14 +309,13 @@ export const createSalesInvoiceService = async (data, userId) => {
   }
 };
 
+const BULK_SI_CHUNK = 50;
+
 export const bulkCreateSalesInvoiceService = async (data, userId) => {
   const { salesInvoices } = data;
-  assertSalesFlowRefsUniqueInList(
-    salesInvoices.map((r) => r.SalesFlowRef),
-  );
-  for (const row of salesInvoices) {
-    await assertSalesFlowRefUnique(row.SalesFlowRef);
-  }
+  const refs = salesInvoices.map((r) => r.SalesFlowRef);
+  assertSalesFlowRefsUniqueInList(refs);
+  await assertSalesFlowRefsUnique(refs);
 
   const clientIds = [...new Set(salesInvoices.map((r) => String(r.Client)))];
   const clients = await salesInvoiceRepository.findCustomersByIds(clientIds);
@@ -137,27 +323,57 @@ export const bulkCreateSalesInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.customerNotFound);
   }
 
-  const session = await mongoose.startSession();
+  const missingOrderBooker = salesInvoices.some(
+    (row) => !String(row.OrderBooker || "").trim(),
+  );
+  if (missingOrderBooker) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.orderBookerRequired);
+  }
+
+  const orderBookerIds = [
+    ...new Set(salesInvoices.map((r) => String(r.OrderBooker || "").trim())),
+  ];
+  for (const orderBookerId of orderBookerIds) {
+    const orderBooker =
+      await salesInvoiceRepository.findOrderBookerById(orderBookerId);
+    if (!orderBooker) {
+      throw new AppError(HTTP_STATUS.NOT_FOUND, labels.orderBookerNotFound);
+    }
+  }
+
+  const allLines = salesInvoices.flatMap((row) =>
+    Array.isArray(row.SalesData) ? row.SalesData : [],
+  );
+  await loadProductMap(allLines);
+
+  const createdIds = [];
   try {
-    let createdIds = [];
-    await session.withTransaction(async () => {
-      let lastCode =
-        await salesInvoiceRepository.findLastSalesInvoiceCode(session);
-      const docs = [];
-
-      for (const item of salesInvoices) {
-        lastCode = getNextCode(lastCode);
-        const doc = await buildInvoiceDoc({
-          data: item,
-          userId,
-          salesInvoiceCode: lastCode,
+    // Chunked transactions: large uploads stay under Mongo's 60s txn lifetime.
+    for (let i = 0; i < salesInvoices.length; i += BULK_SI_CHUNK) {
+      const chunk = salesInvoices.slice(i, i + BULK_SI_CHUNK);
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          let lastCode =
+            await salesInvoiceRepository.findLastSalesInvoiceCode(session);
+          const docs = chunk.map((item) => {
+            lastCode = getNextCode(lastCode);
+            return toInvoiceDoc({
+              data: item,
+              userId,
+              salesInvoiceCode: lastCode,
+            });
+          });
+          const created = await salesInvoiceRepository.createMany(
+            docs,
+            session,
+          );
+          createdIds.push(...created.map((d) => d._id));
         });
-        docs.push(doc);
+      } finally {
+        session.endSession();
       }
-
-      const created = await salesInvoiceRepository.createMany(docs, session);
-      createdIds = created.map((d) => d._id);
-    });
+    }
 
     return await salesInvoiceRepository.findDetailedByIds(createdIds);
   } catch (error) {
@@ -169,8 +385,6 @@ export const bulkCreateSalesInvoiceService = async (data, userId) => {
       );
     }
     throw error;
-  } finally {
-    session.endSession();
   }
 };
 
@@ -223,10 +437,16 @@ export const updateSalesInvoiceService = async (data) => {
           SalesInvoiceDate: fields.SalesInvoiceDate,
           SalesFlowRef: fields.SalesFlowRef,
           SalesData: fields.SalesData,
-          TotalAmount: fields.TotalAmount,
+          TotalAmount: roundInvoiceNet(fields.TotalAmount),
           RecivedAmount: fields.RecivedAmount,
-          RemainingAmount: fields.RemainingAmount,
-          PaymentDetail: fields.PaymentDetail,
+          RemainingAmount: Math.max(
+            roundInvoiceNet(
+              fields.RemainingAmount ??
+                roundInvoiceNet(fields.TotalAmount) -
+                  (Number(fields.RecivedAmount) || 0),
+            ),
+            0,
+          ),
           TTS: fields.TTS,
           Shortage: fields.Shortage,
           Remarks: fields.Remarks,
@@ -279,8 +499,10 @@ export const salesInvoiceListService = async (query = {}) => {
 export const salesInvoiceOptionsService = async (query = {}) => {
   const status = String(query.status || "all").trim().toLowerCase();
   const allowed = new Set(["draft", "posted", "all"]);
+  const limit = Math.min(Math.max(Number(query.limit) || 0, 0), 100);
   return await salesInvoiceRepository.findOptions(
     allowed.has(status) ? status : "all",
+    { search: query.search, limit },
   );
 };
 
@@ -300,9 +522,22 @@ export const salesInvoiceOpenByClientService = async (query = {}) => {
   return await salesInvoiceRepository.findOpenByClient(clientId);
 };
 
+export const salesInvoiceOpenByClientsService = async (body = {}) => {
+  const clientIds = Array.isArray(body.clientIds) ? body.clientIds : [];
+  return await salesInvoiceRepository.findOpenByClients(clientIds);
+};
+
 export const salesInvoiceDetailService = async (salesInvoiceId) => {
-  const invoice =
-    await salesInvoiceRepository.findDetailedById(salesInvoiceId);
+  const raw = String(salesInvoiceId ?? "").trim();
+  let invoice = await salesInvoiceRepository.findDetailedById(raw);
+  // Report voucher links open /SalesInvoiceView/{SalesInvoice number}.
+  if (!invoice && raw) {
+    const byNumber =
+      await salesInvoiceRepository.findBySalesInvoiceNumber(raw);
+    if (byNumber?._id) {
+      invoice = await salesInvoiceRepository.findDetailedById(byNumber._id);
+    }
+  }
   if (!invoice) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
   }
@@ -311,8 +546,17 @@ export const salesInvoiceDetailService = async (salesInvoiceId) => {
 
 export const addSalesInvoiceRemarksService = async (data) => {
   const invoiceNumber = String(data.SalesInvoice ?? "").trim();
+  const salesFlowRef = String(data.SalesFlowRef ?? "").trim();
   const invoice =
-    await salesInvoiceRepository.findBySalesInvoiceNumber(invoiceNumber);
+    (invoiceNumber
+      ? await salesInvoiceRepository.findBySalesInvoiceNumber(invoiceNumber)
+      : null) ||
+    (salesFlowRef
+      ? await salesInvoiceRepository.findBySalesFlowRef(salesFlowRef)
+      : null) ||
+    (invoiceNumber
+      ? await salesInvoiceRepository.findBySalesFlowRef(invoiceNumber)
+      : null);
   if (!invoice) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
   }
@@ -324,7 +568,14 @@ export const addSalesInvoiceRemarksService = async (data) => {
   return await salesInvoiceRepository.findDetailedById(invoice._id);
 };
 
-const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
+const postOneSalesInvoice = async ({
+  item,
+  userId,
+  closeMonths,
+  session,
+  admin,
+  rateCache,
+}) => {
   const invoice = await salesInvoiceRepository.findById(
     item.salesInvoiceId,
     session,
@@ -341,6 +592,32 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
   if (isMonthClosed(invoice.SalesInvoiceDate, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
   }
+
+  // Check before any post write. Local standalone Mongo does not roll a claim back.
+  await assertStoreAndLocation(invoice);
+  if (!stockAlreadyHeld(invoice)) {
+    const productMap = await loadProductMap(invoice.SalesData || []);
+    await assertMonthStockForPost(invoice, productMap, session);
+  }
+
+  // Concurrent posts of the same invoice: the loser gets a write conflict or
+  // no match here; abort rolls the claim back.
+  if (!(await salesInvoiceRepository.claimForPost(invoice._id, session))) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceAlreadyPosted,
+    );
+  }
+
+  const adminDoc = admin || (await loadAdministrativeStrict());
+  // Persist whole-rupee Net before voucher so invoice + Sundry Debtor match.
+  const roundedNet = roundInvoiceNet(invoice.TotalAmount);
+  const received = Number(invoice.RecivedAmount) || 0;
+  if (roundedNet !== Number(invoice.TotalAmount)) {
+    invoice.TotalAmount = roundedNet;
+    invoice.RemainingAmount = Math.max(roundedNet - received, 0);
+  }
+  const built = buildSalesInvoiceVoucher(invoice, adminDoc);
 
   // Stock + store/location validation only on Post SI (not on create/bulk).
   await assertStoreAndLocation(invoice);
@@ -359,8 +636,9 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
   const VoucherDate =
     String(item.VoucherDate ?? "").trim() || invoice.SalesInvoiceDate;
 
-  // Replace orphan voucher left from a failed/partial prior post (same SL#).
+  // Replace orphan voucher left from a failed/partial prior post (same SL# / Co#).
   await salesInvoiceRepository.deleteVoucherByNumber(VoucherNumber, session);
+  await deleteSalesInvoiceCostVouchers(invoice.SalesInvoice, session);
 
   await salesInvoiceRepository.createVoucher(
     {
@@ -368,11 +646,32 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
       VoucherNumber,
       VoucherDate,
       Ref: invoice.SalesInvoice,
-      VoucharData: item.VoucharData,
-      VoucherMainAccount: item.VoucherMainAccount,
-      TotalDebit: item.TotalDebit,
-      TotalCredit: item.TotalCredit,
-      Remarks: item.Remarks,
+      VoucharData: built.VoucharData,
+      VoucherMainAccount: built.VoucherMainAccount,
+      TotalDebit: built.TotalDebit,
+      TotalCredit: built.TotalCredit,
+      Remarks: built.Remarks || item.Remarks,
+      status: item.status || "Post",
+      createdBy: userId,
+    },
+    session,
+  );
+
+  const { rateMap, tpMap } = await loadSalesCostRateMap(
+    invoice.SalesInvoiceDate,
+    rateCache,
+  );
+  const costVoucher = buildSalesInvoiceCostVoucher(
+    invoice,
+    adminDoc,
+    rateMap,
+    {},
+    tpMap,
+  );
+  await salesInvoiceRepository.createVoucher(
+    {
+      ...costVoucher,
+      VoucherDate: costVoucher.VoucherDate || VoucherDate,
       status: item.status || "Post",
       createdBy: userId,
     },
@@ -385,11 +684,35 @@ const postOneSalesInvoice = async ({ item, userId, closeMonths, session }) => {
       PostStatus: true,
       StockDeducted: true,
       VoucherRef: VoucherNumber,
+      TotalAmount: roundedNet,
+      RemainingAmount: Math.max(roundedNet - received, 0),
     },
     session,
   );
 
   return invoice._id;
+};
+
+const remainingAmountOf = (invoice) => {
+  if (invoice?.RemainingAmount != null && invoice.RemainingAmount !== "") {
+    return roundInvoiceNet(invoice.RemainingAmount);
+  }
+  return Math.max(
+    roundInvoiceNet(invoice?.TotalAmount) -
+      roundInvoiceNet(invoice?.RecivedAmount),
+    0,
+  );
+};
+
+const assertSalesInvoiceFullyOpenForUnpost = (invoice) => {
+  const totalAmount = roundInvoiceNet(invoice?.TotalAmount);
+  const remainingAmount = remainingAmountOf(invoice);
+  if (remainingAmount !== totalAmount) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceCannotUnpostPartialPayment,
+    );
+  }
 };
 
 const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
@@ -401,6 +724,10 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
   }
   if (!isRcPosted(invoice.PostStatus)) {
+    throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceNotPosted);
+  }
+  assertSalesInvoiceFullyOpenForUnpost(invoice);
+  if (!(await salesInvoiceRepository.claimForUnpost(invoice._id, session))) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.salesInvoiceNotPosted);
   }
 
@@ -419,6 +746,7 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
   }
 
   await salesInvoiceRepository.deleteVoucherByNumber(VoucherNumber, session);
+  await deleteSalesInvoiceCostVouchers(invoice.SalesInvoice, session);
   // $unset VoucherRef (do not set null) — unique sparse index rejects multiple nulls
   await salesInvoiceRepository.updateById(
     invoice._id,
@@ -434,6 +762,8 @@ const unpostOneSalesInvoice = async ({ salesInvoiceId, session }) => {
 
 export const postSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
+  const rateCache = new Map();
   const session = await mongoose.startSession();
   try {
     let id;
@@ -443,6 +773,8 @@ export const postSalesInvoiceService = async (data, userId) => {
         userId,
         closeMonths,
         session,
+        admin,
+        rateCache,
       });
     });
     return await salesInvoiceRepository.findDetailedById(id);
@@ -460,36 +792,140 @@ export const postSalesInvoiceService = async (data, userId) => {
   }
 };
 
+const bulkSkipReason = (error) => {
+  if (error instanceof AppError) return error.message;
+  if (error?.code === 11000) return labels.salesInvoiceVoucherExists;
+  return error?.message || "Failed";
+};
+
+const formatBulkSkipIssue = (error) => {
+  const reason = bulkSkipReason(error);
+  const details = Array.isArray(error?.details) ? error.details : [];
+  if (!details.length) return reason;
+
+  const parts = details.map((row) => {
+    const bits = [];
+    if (row?.reason && row.reason !== reason) bits.push(String(row.reason));
+    else if (!bits.length) bits.push(reason);
+    const product = row?.productName || row?.product || row?.productId;
+    if (product) bits.push(`Product: ${product}`);
+    if (row?.required != null || row?.tryingToDeduct != null) {
+      bits.push(`Required: ${row.required ?? row.tryingToDeduct}`);
+    }
+    if (row?.monthRemaining != null) {
+      bits.push(`${labels.monthRemaining}: ${row.monthRemaining}`);
+    }
+    if (row?.totalProductQty != null) {
+      bits.push(`${labels.totalProductQty}: ${row.totalProductQty}`);
+    }
+    if (row?.available != null) bits.push(`Available: ${row.available}`);
+    const store = row?.storeName || row?.store;
+    if (store) bits.push(`Store: ${store}`);
+    const location = row?.locationName || row?.location;
+    if (location) bits.push(`Location: ${location}`);
+    return bits.filter(Boolean).join(" — ");
+  });
+
+  return parts.filter(Boolean).join(" | ") || reason;
+};
+
+const buildSkippedPostRow = (item, error) => ({
+  salesInvoiceId: item?.salesInvoiceId,
+  salesInvoice: "",
+  salesFlowRef: "",
+  reason: bulkSkipReason(error),
+  issue: formatBulkSkipIssue(error),
+  ...(Array.isArray(error?.details) && error.details.length
+    ? { details: error.details }
+    : {}),
+});
+
+const attachSkippedNumbers = async (skipped) => {
+  if (!skipped.length) return skipped;
+  let numberById = new Map();
+  try {
+    const rows = await salesInvoiceRepository.findNumbersByIds(
+      skipped.map((row) => row.salesInvoiceId),
+    );
+    numberById = new Map(rows.map((row) => [String(row._id), row]));
+  } catch {
+    /* ignore lookup errors for export rows */
+  }
+  return skipped.map((row) => {
+    const invoice = numberById.get(String(row.salesInvoiceId));
+    return {
+      ...row,
+      salesInvoice: invoice?.SalesInvoice || "",
+      salesFlowRef: invoice?.SalesFlowRef || "",
+    };
+  });
+};
+
+const isAlreadyPostedError = (error) =>
+  error instanceof AppError &&
+  error.message === labels.salesInvoiceAlreadyPosted;
+
+/**
+ * Post each invoice in its own transaction. Failures (e.g. insufficient
+ * stock) are skipped; successful posts are kept. FE sends ≤50 ids per call.
+ * Skipped rows carry `alreadyPosted` so a retried chunk is not double-counted.
+ */
 export const bulkPostSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
+  const admin = await loadAdministrativeStrict();
+  const rateCache = new Map();
+  let postedCount = 0;
+  const failed = [];
   const session = await mongoose.startSession();
+
   try {
-    let ids = [];
-    await session.withTransaction(async () => {
-      for (const item of data.salesInvoices) {
-        const id = await postOneSalesInvoice({
-          item,
-          userId,
-          closeMonths,
-          session,
+    for (const item of data.salesInvoices || []) {
+      try {
+        await session.withTransaction(async () => {
+          await postOneSalesInvoice({
+            item,
+            userId,
+            closeMonths,
+            session,
+            admin,
+            rateCache,
+          });
         });
-        ids.push(id);
+        postedCount += 1;
+      } catch (error) {
+        failed.push({
+          ...buildSkippedPostRow(item, error),
+          alreadyPosted: isAlreadyPostedError(error),
+        });
       }
-    });
-    return await salesInvoiceRepository.findDetailedByIds(ids);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error.code === 11000) {
-      throw new AppError(
-        HTTP_STATUS.CONFLICT,
-        labels.salesInvoiceVoucherExists,
-      );
     }
-    throw error;
   } finally {
     session.endSession();
   }
+
+  const skipped = await attachSkippedNumbers(failed);
+  if (!postedCount) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceBulkPostAllFailed,
+      { skipped },
+    );
+  }
+
+  const alreadyPostedCount = skipped.filter((row) => row.alreadyPosted).length;
+  return {
+    postedCount,
+    skippedCount: skipped.length - alreadyPostedCount,
+    alreadyPostedCount,
+    skipped,
+  };
 };
+
+export const salesInvoiceRangeBoundsService = async ({ status }) =>
+  await salesInvoiceRepository.findRangeBounds(status);
+
+export const salesInvoiceRangeIdsService = async ({ from, to, status }) =>
+  await salesInvoiceRepository.findIdsInRange(from, to, status);
 
 export const unpostSalesInvoiceService = async (data) => {
   const session = await mongoose.startSession();
@@ -510,17 +946,77 @@ export const unpostSalesInvoiceService = async (data) => {
   }
 };
 
+/**
+ * Unpost each invoice in its own transaction; skip failures, keep successes.
+ */
+/** Same chunk contract as bulk post; `alreadyPosted` here means already a draft. */
 export const bulkUnpostSalesInvoiceService = async (data) => {
+  let unpostedCount = 0;
+  const failed = [];
+  const session = await mongoose.startSession();
+
+  try {
+    for (const salesInvoiceId of data.salesInvoiceIds || []) {
+      try {
+        await session.withTransaction(async () => {
+          await unpostOneSalesInvoice({ salesInvoiceId, session });
+        });
+        unpostedCount += 1;
+      } catch (error) {
+        failed.push({
+          ...buildSkippedPostRow({ salesInvoiceId }, error),
+          alreadyPosted:
+            error instanceof AppError &&
+            error.message === labels.salesInvoiceNotPosted,
+        });
+      }
+    }
+  } finally {
+    session.endSession();
+  }
+
+  const skipped = await attachSkippedNumbers(failed);
+  if (!unpostedCount) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.salesInvoiceBulkUnpostAllFailed,
+      { skipped },
+    );
+  }
+
+  const alreadyDoneCount = skipped.filter((row) => row.alreadyPosted).length;
+  return {
+    unpostedCount,
+    skippedCount: skipped.length - alreadyDoneCount,
+    alreadyPostedCount: alreadyDoneCount,
+    skipped,
+  };
+};
+
+export const deleteSalesInvoiceService = async (data) => {
   const session = await mongoose.startSession();
   try {
-    let ids = [];
+    let deletedId;
     await session.withTransaction(async () => {
-      for (const salesInvoiceId of data.salesInvoiceIds) {
-        const id = await unpostOneSalesInvoice({ salesInvoiceId, session });
-        ids.push(id);
+      const invoice = await salesInvoiceRepository.findById(
+        data.salesInvoiceId,
+        session,
+      );
+      if (!invoice) {
+        throw new AppError(HTTP_STATUS.NOT_FOUND, labels.salesInvoiceNotFound);
       }
+      if (isRcPosted(invoice.PostStatus)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.salesInvoiceCannotDeletePosted,
+        );
+      }
+
+      // Draft only — stock / voucher never applied on create.
+      await salesInvoiceRepository.deleteById(invoice._id, session);
+      deletedId = invoice._id;
     });
-    return await salesInvoiceRepository.findDetailedByIds(ids);
+    return { _id: deletedId };
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw error;

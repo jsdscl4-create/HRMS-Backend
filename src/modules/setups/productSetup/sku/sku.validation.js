@@ -84,6 +84,7 @@ const skuShape = {
   HSCODE: optStr("HS code", 50),
   GRAM: optMoney("Gram"),
   isForSND: optFlag("Is for SND"),
+  IsSchemeRS: optFlag("Is Scheme RS"),
   SaleType: optStr("Sale type", 50),
   PurchaseDiscountPer: optPercent("Purchase discount percent"),
   OpenSindTo: optStr("Open SND to"),

@@ -17,19 +17,12 @@ export class EarningDeductionCodeRepository {
         ...data,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
   async deleteById(data) {
-    return await EarningDeductionCode.findByIdAndUpdate(
-      data?._id,
-      {
-        createdBy: data?.userId,
-        softDelete: true,
-      },
-      { new: true },
-    );
+    return await EarningDeductionCode.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

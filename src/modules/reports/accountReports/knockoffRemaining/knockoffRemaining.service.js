@@ -110,6 +110,9 @@ export const buildKnockoffRemainingRows = async (filters = {}) => {
 
   const minOpen = Number(filters.minOpenCredit ?? knockoffRemainingDefaultMinOpen);
   const filterStore = textOf(filters.storeId);
+  const scopedStores = Array.isArray(filters.storeIds)
+    ? filters.storeIds.map(textOf).filter(Boolean)
+    : [];
 
   let rows = [];
   for (const line of lines) {
@@ -118,7 +121,8 @@ export const buildKnockoffRemainingRows = async (filters = {}) => {
     // Legacy drops unknown clients (empty name). Keep that parity.
     if (!clientName) continue;
     if (line.openCredit < minOpen) continue;
-    if (filterStore && textOf(line.storeId) !== filterStore) continue;
+    if (scopedStores.length && !scopedStores.includes(textOf(line.storeId))) continue;
+    if (!scopedStores.length && filterStore && textOf(line.storeId) !== filterStore) continue;
 
     const storeName =
       storeById.get(textOf(line.storeId)) || textOf(line.storeId) || "";

@@ -9,7 +9,11 @@ import { addStockForLines } from "../../../utils/stockApply.js";
 import { productIdFromRow as productIdOf } from "../../../utils/objectId.js";
 import { assertSalesFlowRefUnique } from "../../../utils/salesFlowRef.js";
 import { writeActivityLog } from "../../../utils/activityLog.js";
+import { loadAdministrativeStrict } from "../../../utils/assertAdminVoucherAccounts.js";
+import { buildPurchaseInvoiceVoucher } from "../../../utils/buildPurchaseInvoiceVoucher.js";
 import { buildPurchaseVoucherNumber } from "../../../utils/voucherCode.js";
+import { toKarachiYmd } from "../../../utils/date.js";
+import { loadUserAccess } from "../../../utils/userAccess.js";
 import { Rc } from "../rc/rc.model.js";
 import { PurchaseInvoiceRepository } from "./purchaseInvoice.repository.js";
 
@@ -65,9 +69,30 @@ const findLinkedRc = async (invoice, session) => {
   if (!or.length) return null;
 
   return Rc.findOne({ $or: or })
-    .select("_id RcCode SalesFlowRef PostStatus")
+    .select("_id RcCode SalesFlowRef PostStatus RcDate")
     .session(session ?? null)
     .lean();
+};
+
+const isBossUserId = async (userId) => {
+  if (!userId) return false;
+  const access = await loadUserAccess(userId);
+  return access?.isBoss === true;
+};
+
+/** Non-boss RC invoices always take PurchaseInvoiceDate from the linked RC. */
+const resolvePurchaseInvoiceDate = async (fields, userId, session) => {
+  const clientDate = fields.PurchaseInvoiceDate;
+  const linkedToRc =
+    fields.Type === "RC" || Boolean(String(fields.RCNumber ?? "").trim());
+  if (!linkedToRc) return clientDate;
+  if (await isBossUserId(userId)) return clientDate;
+
+  const linkedRc = await findLinkedRc(fields, session);
+  if (!linkedRc) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
+  }
+  return toKarachiYmd(linkedRc.RcDate) || linkedRc.RcDate || clientDate;
 };
 
 const setRcPostStatusById = async (rcId, status, session) => {
@@ -108,6 +133,8 @@ export const createPurchaseInvoiceService = async (data, userId) => {
       ? await loadProductMap(data.PurchaseData)
       : null;
 
+  const purchaseInvoiceDate = await resolvePurchaseInvoiceDate(data, userId);
+
   const session = await mongoose.startSession();
   try {
     let created;
@@ -122,6 +149,7 @@ export const createPurchaseInvoiceService = async (data, userId) => {
       const payload = {
         ...data,
         ...codes,
+        PurchaseInvoiceDate: purchaseInvoiceDate,
         PostStatus: isRcPosted(data.PostStatus),
       };
       if (!String(payload.VoucherRef ?? "").trim()) delete payload.VoucherRef;
@@ -161,7 +189,6 @@ export const createPurchaseInvoiceService = async (data, userId) => {
 
     return await purchaseInvoiceRepository.findDetailedById(created._id);
   } catch (error) {
-    console.log("error", error);
     if (error instanceof AppError) throw error;
     if (error.code === 11000) {
       throw new AppError(
@@ -224,6 +251,16 @@ export const updatePurchaseInvoiceService = async (data, userId) => {
       ? await loadProductMap(fields.PurchaseData)
       : null;
 
+  const purchaseInvoiceDate = await resolvePurchaseInvoiceDate(
+    {
+      ...fields,
+      Type: fields.Type ?? existing.Type,
+      RCNumber: fields.RCNumber ?? existing.RCNumber,
+      SalesFlowRef: fields.SalesFlowRef ?? existing.SalesFlowRef,
+    },
+    userId,
+  );
+
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -243,7 +280,7 @@ export const updatePurchaseInvoiceService = async (data, userId) => {
           Vendor: fields.Vendor,
           Store: fields.Store,
           Location: fields.Location,
-          PurchaseInvoiceDate: fields.PurchaseInvoiceDate,
+          PurchaseInvoiceDate: purchaseInvoiceDate,
           SalesFlowRef: fields.SalesFlowRef,
           PurchaseData: fields.PurchaseData,
           TotalAmount: fields.TotalAmount,
@@ -319,6 +356,10 @@ export const postPurchaseInvoiceService = async (data, userId) => {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.rcNotFound);
   }
 
+  // Server rebuilds voucher from Administrative — FE lines cannot bypass missing GST/etc.
+  const admin = await loadAdministrativeStrict();
+  const built = buildPurchaseInvoiceVoucher(invoice, admin);
+
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -328,11 +369,11 @@ export const postPurchaseInvoiceService = async (data, userId) => {
         VoucherDate: invoice.PurchaseInvoiceDate,
         Ref: invoice.PurchaseInvoice,
         Type: invoice.Type,
-        VoucharData: data.VoucharData,
-        VoucherMainAccount: data.VoucherMainAccount,
-        TotalDebit: data.TotalDebit,
-        TotalCredit: data.TotalCredit,
-        Remarks: data.Remarks,
+        VoucharData: built.VoucharData,
+        VoucherMainAccount: built.VoucherMainAccount,
+        TotalDebit: built.TotalDebit,
+        TotalCredit: built.TotalCredit,
+        Remarks: built.Remarks || data.Remarks,
         status: true,
         createdBy: userId,
       };
@@ -395,8 +436,16 @@ export const purchaseInvoiceListService = async () => {
 };
 
 export const purchaseInvoiceDetailService = async (purchaseInvoiceId) => {
-  const invoice =
-    await purchaseInvoiceRepository.findDetailedById(purchaseInvoiceId);
+  const raw = String(purchaseInvoiceId ?? "").trim();
+  let invoice = await purchaseInvoiceRepository.findDetailedById(raw);
+  // Report voucher links open /PurchaseInvoiceView/{PurchaseInvoice number}.
+  if (!invoice && raw) {
+    const byNumber =
+      await purchaseInvoiceRepository.findByPurchaseInvoiceNumber(raw);
+    if (byNumber?._id) {
+      invoice = await purchaseInvoiceRepository.findDetailedById(byNumber._id);
+    }
+  }
   if (!invoice) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.purchaseInvoiceNotFound);
   }

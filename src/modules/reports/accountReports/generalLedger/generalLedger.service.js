@@ -1,5 +1,6 @@
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { reportAssignedAccountIds } from "../../../../utils/userAccess.js";
 import {
   GeneralLedgerRepository,
   normalizeStoreId,
@@ -23,15 +24,6 @@ const cleanText = (value) => {
   return text;
 };
 
-/** Empty ChartOfAccounts = no filter (all accounts). Assigned list = restrict. */
-const allowedAccountIdsOf = (user) => {
-  const list = Array.isArray(user?.ChartOfAccounts) ? user.ChartOfAccounts : [];
-  const ids = list
-    .map((id) => String(id?._id ?? id ?? "").trim())
-    .filter(Boolean);
-  return ids.length ? ids : null;
-};
-
 const refNoOf = (item) =>
   cleanText(item?.InvoiceRef) ||
   cleanText(item?.SalesFlowRef) ||
@@ -45,9 +37,45 @@ const refNoOf = (item) =>
 const refDateOf = (item) =>
   cleanText(item?.RefDate) || cleanText(item?.Slip) || "";
 
+/** Packed row layout — cuts JSON key repetition on large year ranges. */
+const GL_ROW_COLUMNS = [
+  "date",
+  "voucherNo",
+  "voucherType",
+  "voucherId",
+  "storeName",
+  "refNo",
+  "refDate",
+  "description",
+  "debit",
+  "credit",
+  "balance",
+  "isOpening",
+];
+
+const packSectionRows = (rows) => {
+  if (!Array.isArray(rows) || rows.length < 80) {
+    return { rows };
+  }
+  return {
+    rowColumns: GL_ROW_COLUMNS,
+    rowValues: rows.map((row) =>
+      GL_ROW_COLUMNS.map((key) => {
+        if (key === "isOpening") return row.isOpening ? 1 : 0;
+        const value = row[key];
+        if (value == null || value === "") return null;
+        return value;
+      }),
+    ),
+  };
+};
+
 /**
  * Build ready General Ledger sections (opening + period lines + running balance).
  * One backend call for all Stage-4 accounts in From/To range.
+ *
+ * Report permission gates the API. isBoss sees every account. Other users
+ * see only assigned ChartOfAccounts; empty assignment returns no accounts.
  */
 export const generalLedgerReportService = async (body, user) => {
   const {
@@ -60,13 +88,11 @@ export const generalLedgerReportService = async (body, user) => {
     stage = "0",
   } = body;
 
-  const allowedAccountIds = allowedAccountIdsOf(user);
-
   const accounts = await repo.findStage4Accounts({
     fromAccountCode,
     toAccountCode,
     accountIds,
-    allowedAccountIds,
+    allowedAccountIds: reportAssignedAccountIds(user),
     stage,
   });
 
@@ -87,8 +113,11 @@ export const generalLedgerReportService = async (body, user) => {
 
   const resolvedAccountIds = accounts.map((acc) => String(acc._id));
   const accountSet = new Set(resolvedAccountIds);
-  // Only the selected departments; Head Office ("0") only when selected.
-  const storeSet = storeIds.length ? new Set(storeIds.map(String)) : null;
+  // Only the departments the user picked. "0" is Head Office and is included
+  // only when that option is selected — not alongside every other store.
+  const storeSet = storeIds.length
+    ? new Set(storeIds.map(String))
+    : null;
 
   const firstOpening = await repo.findOpeningForStart(startDate);
   const fyStart = firstOpening?.DateStart || startDate;
@@ -275,7 +304,7 @@ export const generalLedgerReportService = async (body, user) => {
       closingBalance: runningBalance,
       debitTotal,
       creditTotal,
-      rows,
+      ...packSectionRows(rows),
     });
   }
 

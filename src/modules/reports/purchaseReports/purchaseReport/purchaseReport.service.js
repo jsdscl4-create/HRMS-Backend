@@ -232,6 +232,7 @@ export const purchaseReportService = async (body = {}) => {
     endDate,
     vendor: cleanFilter(body.vendor),
     store: cleanFilter(body.store),
+    storeIds: Array.isArray(body.storeIds) ? body.storeIds : undefined,
     location: cleanFilter(body.location),
     postStatus: toBool(body.postStatus),
     type: cleanFilter(body.type),

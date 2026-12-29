@@ -16,6 +16,32 @@ const idsOf = (values) =>
 const rolesForSave = (_userType, Roles) =>
   [...new Set(Array.isArray(Roles) ? Roles : [])];
 
+const duplicateUserMessage = (error) => {
+  if (error?.code !== 11000) return null;
+  const keys = Object.keys(error.keyPattern || error.keyValue || {});
+  if (keys.includes("firstname")) return labels.userFirstnameExists;
+  if (keys.includes("email")) return labels.userEmailExists;
+  return "Duplicate value.";
+};
+
+/** Active user cannot reuse a first name. A deleted user releases that name. */
+const assertFirstnameAvailable = async (firstname, session, excludeId) => {
+  const name = String(firstname ?? "").trim();
+  if (!name) return;
+  const existing = await userRepository.findByFirstname(name, session);
+  if (!existing) return;
+  if (excludeId && String(existing._id) === String(excludeId)) return;
+  if (existing.softDelete === true) {
+    await userRepository.releaseDeletedFirstname(
+      existing._id,
+      existing.firstname,
+      session,
+    );
+    return;
+  }
+  throw new AppError(HTTP_STATUS.CONFLICT, labels.userFirstnameExists);
+};
+
 /** Attach permission labels + COA ids (same source as login /auth/access). */
 const withRoles = async (user) => {
   if (!user) return user;
@@ -43,6 +69,7 @@ export const userRegisterService = async (data, userId) => {
   try {
     let newUser;
     await session.withTransaction(async () => {
+      await assertFirstnameAvailable(cleanName(rest.firstname), session);
       const [user] = await userRepository.create(
         {
           ...rest,
@@ -71,10 +98,9 @@ export const userRegisterService = async (data, userId) => {
     return newUser;
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw new AppError(
-      HTTP_STATUS.CONFLICT,
-      error.message || error.errors?.[0]?.message || "Duplicate value.",
-    );
+    const duplicate = duplicateUserMessage(error);
+    if (duplicate) throw new AppError(HTTP_STATUS.CONFLICT, duplicate);
+    throw error;
   } finally {
     session.endSession();
   }
@@ -102,6 +128,9 @@ export const updateUserService = async (data, userId) => {
   try {
     let updatedUser;
     await session.withTransaction(async () => {
+      if (rest.firstname !== undefined) {
+        await assertFirstnameAvailable(rest.firstname, session, _id);
+      }
       updatedUser = await userRepository.updateById(
         _id,
         {
@@ -133,10 +162,9 @@ export const updateUserService = async (data, userId) => {
     return await withRoles(updatedUser);
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw new AppError(
-      HTTP_STATUS.CONFLICT,
-      error.message || error.errors?.[0]?.message || "Duplicate value.",
-    );
+    const duplicate = duplicateUserMessage(error);
+    if (duplicate) throw new AppError(HTTP_STATUS.CONFLICT, duplicate);
+    throw error;
   } finally {
     session.endSession();
   }

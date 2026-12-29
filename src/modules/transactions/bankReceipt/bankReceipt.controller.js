@@ -6,6 +6,8 @@ import {
   bankReceiptDetailService,
   bankReceiptListService,
   createBankReceiptService,
+  postBankReceiptService,
+  unpostBankReceiptService,
   updateBankReceiptService,
 } from "./bankReceipt.service.js";
 
@@ -23,6 +25,24 @@ export const updateBankReceiptController = catchAsync(async (req, res) => {
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.bankReceiptUpdatedSuccessfully,
+    data,
+  });
+});
+
+export const postBankReceiptController = catchAsync(async (req, res) => {
+  const data = await postBankReceiptService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.bankReceiptPostedSuccessfully,
+    data,
+  });
+});
+
+export const unpostBankReceiptController = catchAsync(async (req, res) => {
+  const data = await unpostBankReceiptService(req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, {
+    success: true,
+    message: labels.bankReceiptUnpostedSuccessfully,
     data,
   });
 });

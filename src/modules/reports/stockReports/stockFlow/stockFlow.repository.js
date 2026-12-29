@@ -12,13 +12,14 @@ import { StockAdjustment } from "../../../transactions/stockAdjustment/stockAdju
 import { StockReplacement } from "../../../transactions/stockReplacement/stockReplacement.model.js";
 import { InventoryTransferIn } from "../../../transactions/transferIn/transferIn.model.js";
 import { InventoryTransferOut } from "../../../transactions/transferOut/transferOut.model.js";
+import { rcReportPostedValues } from "../../../../constants/RcReport.constants.js";
 import { objectIdIn, toObjectId } from "../../../../utils/objectId.js";
+import { DC_STOCK_FLOW_STATUSES } from "../../../../utils/stockFlow.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG_OPTS = { allowDiskUse: true };
 
-const toDouble = (path) => ({
-  $convert: { input: path, to: "double", onError: 0, onNull: 0 },
-});
+const toDouble = (path) => voucherAmountExpr(path);
 
 const ymd = (path) => ({
   $substrCP: [
@@ -271,7 +272,6 @@ export const StockFlowRepository = {
 
   //   const agg = (Model, pipeline) =>
   //     Model.collection.aggregate(pipeline, AGG_OPTS).toArray();
-  //   console.log("locIds--------->", locIds);
   //   const [
   //     rc,
   //     purchase,
@@ -832,10 +832,12 @@ export const StockFlowRepository = {
     // TransferType value used by Internal Transfer documents in InventoryTransferOut.
     const INTERNAL_TRANSFER_TYPE = "Internal Transfer";
 
-    const rcPostedMatch = { PostStatus: { $ne: "false" } };
-    // New controller: Invoiced + Deliverd (legacy typo). Keep Delivered too.
+    // Unpost stores boolean false. Legacy rows use string "false".
+    // $ne: "false" still matches boolean false, so only posted values count.
+    const rcPostedMatch = { PostStatus: { $in: rcReportPostedValues } };
+    // Pending DC already cuts stock. Deliverd is the legacy spelling.
     const dcDeliveredMatch = {
-      PostStatus: { $in: ["Invoiced", "Deliverd", "Delivered"] },
+      PostStatus: { $in: DC_STOCK_FLOW_STATUSES },
     };
     const returnPostedMatch = {
       PostStatus: { $in: [true, "true", "True"] },

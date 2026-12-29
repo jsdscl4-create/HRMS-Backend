@@ -42,7 +42,7 @@ export class ClientOpeningRepository {
         $push: { ClientData: { $each: data?.ClientData || [] } },
         $set: { createdBy: data?.userId },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -56,19 +56,12 @@ export class ClientOpeningRepository {
         Status: data?.Status,
         createdBy: data?.userId,
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
   async deleteById(data) {
-    return await ClientOpening.findByIdAndUpdate(
-      data?._id,
-      {
-        softDelete: true,
-        createdBy: data?.userId,
-      },
-      { new: true },
-    );
+    return await ClientOpening.findByIdAndDelete(data?._id).lean();
   }
 
   async findAll() {

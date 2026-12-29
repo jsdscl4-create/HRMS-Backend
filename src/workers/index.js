@@ -8,10 +8,7 @@ await connectDB();
 
 const smsWorker = startSmsWorker();
 
-console.log("SMS worker process started");
-
 const shutdown = async () => {
-  console.log("SMS worker shutting down…");
   setTimeout(() => process.exit(1), 10000).unref();
   try {
     await smsWorker.close();

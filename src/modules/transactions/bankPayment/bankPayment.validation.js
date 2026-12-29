@@ -40,6 +40,7 @@ const voucherLineSchema = z
     Ref: optStr,
     show: z.union([z.boolean(), z.string()]).optional(),
     Client: optStr,
+    Transporter: optStr,
     ClientRef2: optStr,
   })
   .passthrough();
@@ -80,3 +81,6 @@ export const deleteBankPaymentSchema = z
     bankPaymentId: objectId("Bank payment id"),
   })
   .strict();
+
+export const postBankPaymentSchema = deleteBankPaymentSchema;
+export const unpostBankPaymentSchema = deleteBankPaymentSchema;

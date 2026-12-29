@@ -1,3 +1,5 @@
+import { formatCode } from "./nextCode.js";
+
 // PR voucher number = "PR" + PurchaseInvoice  e.g. "PR" + "0201" => "PR0201"
 export const buildPurchaseVoucherNumber = (purchaseInvoice) =>
   `PR${purchaseInvoice}`;
@@ -10,6 +12,10 @@ export const buildPurchaseReturnVoucherNumber = (purchaseReturn) =>
 export const buildSalesVoucherNumber = (salesInvoice) =>
   `SL${salesInvoice}`;
 
+// Co cost voucher = "Co" + SalesInvoice  e.g. "Co" + "01" => "Co01"
+export const buildSalesCostVoucherNumber = (salesInvoice) =>
+  `Co${salesInvoice}`;
+
 // DSL voucher number = "DSL" + DitributorInvoiceCode  e.g. "DSL01"
 export const buildDistributorSalesVoucherNumber = (invoiceCode) =>
   `DSL${invoiceCode}`;
@@ -17,6 +23,10 @@ export const buildDistributorSalesVoucherNumber = (invoiceCode) =>
 // SR voucher number = "SR" + SalesReturnNumber  e.g. "SR" + "01" => "SR01"
 export const buildSalesReturnVoucherNumber = (salesReturnNumber) =>
   `SR${salesReturnNumber}`;
+
+// RSO cost stub / costing = "RSO" + SalesReturnNumber  e.g. "RSO000101"
+export const buildSalesReturnRsoVoucherNumber = (salesReturnNumber) =>
+  `RSO${salesReturnNumber}`;
 
 // ETI voucher number = "ETI" + TransferCode  e.g. "ETI" + "01" => "ETI01"
 export const buildTransferInVoucherNumber = (transferCode) =>
@@ -26,6 +36,15 @@ export const buildTransferInVoucherNumber = (transferCode) =>
 export const buildTransferOutVoucherNumber = (transferCode) =>
   `ETO${transferCode}`;
 
+const nextPrefixedNumber = (prefix, lastNumber, minWidth = 4) => {
+  const last = String(lastNumber ?? "");
+  const suffix =
+    last && last.startsWith(prefix) ? last.slice(prefix.length) : "";
+  const lastSeq = Number(suffix) || 0;
+  const width = Math.max(minWidth, suffix.length || 0);
+  return `${prefix}${formatCode(lastSeq + 1, width)}`;
+};
+
 // BP voucher number = "BP" + YYYYMM + 0001  e.g. "BP2026100001"
 export const getBankPaymentMonthPrefix = (voucherDate) => {
   const yyyymm = String(voucherDate ?? "")
@@ -34,14 +53,8 @@ export const getBankPaymentMonthPrefix = (voucherDate) => {
   return `BP${yyyymm}`;
 };
 
-export const getNextBankPaymentVoucherNumber = (voucherDate, lastNumber) => {
-  const prefix = getBankPaymentMonthPrefix(voucherDate);
-  const lastSeq =
-    lastNumber && String(lastNumber).startsWith(prefix)
-      ? Number(String(lastNumber).slice(prefix.length)) || 0
-      : 0;
-  return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
-};
+export const getNextBankPaymentVoucherNumber = (voucherDate, lastNumber) =>
+  nextPrefixedNumber(getBankPaymentMonthPrefix(voucherDate), lastNumber);
 
 // CP voucher number = "CP" + YYYYMM + 0001  e.g. "CP2026100001"
 export const getCashPaymentMonthPrefix = (voucherDate) => {
@@ -51,14 +64,8 @@ export const getCashPaymentMonthPrefix = (voucherDate) => {
   return `CP${yyyymm}`;
 };
 
-export const getNextCashPaymentVoucherNumber = (voucherDate, lastNumber) => {
-  const prefix = getCashPaymentMonthPrefix(voucherDate);
-  const lastSeq =
-    lastNumber && String(lastNumber).startsWith(prefix)
-      ? Number(String(lastNumber).slice(prefix.length)) || 0
-      : 0;
-  return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
-};
+export const getNextCashPaymentVoucherNumber = (voucherDate, lastNumber) =>
+  nextPrefixedNumber(getCashPaymentMonthPrefix(voucherDate), lastNumber);
 
 const monthKey = (voucherDate) => {
   // Date → UTC Y-M (matches normalized VoucherDate midnight UTC)
@@ -79,14 +86,11 @@ export const getNextReceiptVoucherNumber = (
   voucherType,
   voucherDate,
   lastNumber,
-) => {
-  const prefix = getReceiptMonthPrefix(voucherType, voucherDate);
-  const lastSeq =
-    lastNumber && String(lastNumber).startsWith(prefix)
-      ? Number(String(lastNumber).slice(prefix.length)) || 0
-      : 0;
-  return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
-};
+) =>
+  nextPrefixedNumber(
+    getReceiptMonthPrefix(voucherType, voucherDate),
+    lastNumber,
+  );
 
 export const getBankReceiptMonthPrefix = (voucherDate) =>
   getReceiptMonthPrefix("BR", voucherDate);

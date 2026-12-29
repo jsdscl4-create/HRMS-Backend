@@ -35,16 +35,12 @@ export class GroupRepository {
     return await Group.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
-  async deleteById(_id, userId) {
-    return await Group.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { new: true },
-    );
+  async deleteById(_id, _userId) {
+    return await Group.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

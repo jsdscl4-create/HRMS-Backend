@@ -33,16 +33,12 @@ export class CityRepository {
     return await City.findByIdAndUpdate(
       _id,
       { ...data, updatedBy: userId },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
-  async deleteById(_id, userId) {
-    return await City.findByIdAndUpdate(
-      _id,
-      { softDelete: true, updatedBy: userId },
-      { new: true },
-    );
+  async deleteById(_id, _userId) {
+    return await City.findByIdAndDelete(_id).lean();
   }
 
   async findAll() {

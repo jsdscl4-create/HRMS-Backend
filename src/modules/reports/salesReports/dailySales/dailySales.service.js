@@ -1,6 +1,7 @@
 import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.model.js";
 import { InvoiceOpening } from "../../../setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
+import { idMatchList } from "../../../../utils/objectId.js";
 
 const storeIdsOf = (store) =>
   store
@@ -12,7 +13,7 @@ const storeIdsOf = (store) =>
 
 const applyStore = (match, store, storeIds) => {
   if (store && store !== "All") {
-    match.Store = storeIds.length ? { $in: storeIds } : undefined;
+    match.Store = storeIds.length ? { $in: idMatchList(storeIds) } : undefined;
   }
   return match;
 };

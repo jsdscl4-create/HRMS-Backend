@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
+import { reportScopeBlocksAll } from "../../../../utils/reportScope.js";
 import {
   dayBefore,
   textOf,
@@ -57,7 +58,9 @@ export const vendorWiseClientLedgerService = async (query) => {
   const vendorCode = textOf(vendor.code);
   const before = dayBefore(startDate);
 
-  const customers = await repo.findCustomersByVendor(vendorId);
+  const customers = reportScopeBlocksAll(query)
+    ? []
+    : await repo.findCustomersByVendor(vendorId);
   if (!customers.length) {
     return {
       meta: {

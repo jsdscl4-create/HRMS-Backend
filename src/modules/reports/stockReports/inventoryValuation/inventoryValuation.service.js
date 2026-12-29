@@ -60,7 +60,6 @@ export const inventoryValuationService = async (filters = {}) => {
 
   let dump;
   try {
-    const dumpStarted = Date.now();
     dump = await repo.fetchProductDump({
       startDate,
       endDate,
@@ -70,9 +69,6 @@ export const inventoryValuationService = async (filters = {}) => {
       status,
       damage,
     });
-    console.log(
-      `[InventoryValuation] dump ${dump.length} rows in ${Date.now() - dumpStarted}ms`,
-    );
   } catch (err) {
     console.error("[InventoryValuation] GetDataByDateProduct", err?.message);
     const timedOut = /timed out/i.test(String(err?.message || ""));

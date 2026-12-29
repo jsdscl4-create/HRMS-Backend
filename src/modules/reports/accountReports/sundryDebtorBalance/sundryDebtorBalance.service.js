@@ -4,6 +4,7 @@ import {
 } from "../../../../constants/SundryDebtorBalance.constants.js";
 import { labels } from "../../../../labels/index.js";
 import { round2 } from "../../../../utils/number.js";
+import { reportScopeBlocksAll } from "../../../../utils/reportScope.js";
 import { oidList } from "../../../../utils/reportLookups.js";
 import { createSundryDebtorBalanceWriter } from "./sundryDebtorBalance.export.js";
 import {
@@ -94,6 +95,9 @@ const roundRow = (row) => ({
 });
 
 export const buildSundryDebtorBalanceRows = async (filters = {}) => {
+  if (reportScopeBlocksAll(filters)) {
+    return { rows: [], openingYear: null, warning: "" };
+  }
   await repo.ensureIndexes();
 
   const distributors = await repo.loadDistributorDocs(filters.distributorIds);

@@ -6,11 +6,15 @@ import {
   bankPaymentListController,
   createBankPaymentController,
   deleteBankPaymentController,
+  postBankPaymentController,
+  unpostBankPaymentController,
   updateBankPaymentController,
 } from "./bankPayment.controller.js";
 import {
   createBankPaymentSchema,
   deleteBankPaymentSchema,
+  postBankPaymentSchema,
+  unpostBankPaymentSchema,
   updateBankPaymentSchema,
 } from "./bankPayment.validation.js";
 
@@ -35,6 +39,20 @@ bankPaymentRoutes.delete(
   authMiddleware,
   validationPipe(deleteBankPaymentSchema),
   deleteBankPaymentController,
+);
+
+bankPaymentRoutes.patch(
+  "/post",
+  authMiddleware,
+  validationPipe(postBankPaymentSchema),
+  postBankPaymentController,
+);
+
+bankPaymentRoutes.patch(
+  "/unpost",
+  authMiddleware,
+  validationPipe(unpostBankPaymentSchema),
+  unpostBankPaymentController,
 );
 
 bankPaymentRoutes.get("/list", authMiddleware, bankPaymentListController);

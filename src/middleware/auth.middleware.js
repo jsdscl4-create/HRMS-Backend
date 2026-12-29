@@ -8,6 +8,7 @@ import {
   loadUserAccess,
   userHasPermission,
 } from "../utils/userAccess.js";
+import { applyReportScope } from "../utils/reportScope.js";
 
 export const authMiddleware = async (req, _res, next) => {
   const authHeader = req.headers.authorization;
@@ -65,5 +66,6 @@ export const authMiddleware = async (req, _res, next) => {
     }
   }
 
+  applyReportScope(req);
   next();
 };

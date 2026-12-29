@@ -1,5 +1,8 @@
 import { DistrbutorInvoice } from "../modules/distributor/saleInvoice/saleInvoice.model.js";
+import { InvoiceOpening } from "../modules/setups/openings/invoiceOpening/invoiceOpening.model.js";
 import { loadClientLedger, loadPartyAdvanceBalance } from "./knockoff.js";
+import mongoose from "mongoose";
+import { idOf, toObjectId } from "./objectId.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -11,20 +14,69 @@ const isAdvanceOnly = (dist) =>
 
 const round2 = (n) => Number((Number(n) || 0).toFixed(2));
 
-/**
- * Unpaid distributor invoices (Posted). Remaining > 1 matches old JS-ERP.
- * In-memory Remaining filter avoids mongoose CastError on `$gt`.
- */
-const findUnpaidInvoices = async (distributorId) => {
-  if (!distributorId) return [];
-  const docs = await DistrbutorInvoice.find({
-    Distrbutor: distributorId,
-    PostStatus: "Posted",
-  })
-    .select("InvoiceDate Remaining DitributorInvoiceCode")
-    .lean();
-  return docs.filter((doc) => (Number(doc?.Remaining) || 0) > 1);
+const distributorIdVariants = (distributorId) => {
+  const text = idOf(distributorId);
+  if (!text) return [];
+  const oid = toObjectId(text);
+  return oid ? [text, oid] : [text];
 };
+
+/**
+ * Same unpaid remaining the sale-order screen shows as Aging Amount.
+ * Legacy invoices store Distrbutor as a string and PostStatus as "true"/"Send",
+ * so this reads the raw collection and does not require PostStatus "Posted".
+ * Remaining > 1 matches Aging (Remaining). Opening lines are included in amount.
+ */
+const loadUnpaidAging = async (distributorId) => {
+  const ids = distributorIdVariants(distributorId);
+  if (!ids.length) return { amount: 0, invoices: [] };
+
+  const docs = await DistrbutorInvoice.collection
+    .find({
+      Distrbutor: { $in: ids },
+      Remaining: { $gt: 1 },
+    })
+    .project({
+      InvoiceDate: 1,
+      Remaining: 1,
+      DitributorInvoiceCode: 1,
+    })
+    .toArray();
+
+  const invoices = docs
+    .filter((doc) => (Number(doc?.Remaining) || 0) > 1)
+    .map((doc) => ({
+      InvoiceDate: doc.InvoiceDate,
+      Remaining: Number(doc.Remaining) || 0,
+      DitributorInvoiceCode: doc.DitributorInvoiceCode || "",
+    }));
+
+  let total = invoices.reduce((sum, row) => sum + row.Remaining, 0);
+
+  const clientKeys = new Set(ids.map((id) => String(id)));
+  const opening = await InvoiceOpening.findOne({
+    softDelete: mongoose.trusted({ $ne: true }),
+  })
+    .sort({ DateStart: -1 })
+    .select("InvoiceData")
+    .lean();
+
+  for (const line of opening?.InvoiceData || []) {
+    if (!clientKeys.has(String(line?.Client || ""))) continue;
+    const remaining =
+      Number(line?.RemaingAmount ?? line?.RemainingAmount ?? 0) || 0;
+    if (remaining > 1) total += remaining;
+  }
+
+  return { amount: round2(total), invoices };
+};
+
+const findUnpaidInvoices = async (distributorId) =>
+  (await loadUnpaidAging(distributorId)).invoices;
+
+/** Aging amount for the sale-order screen. */
+export const distributorAgingAmount = async (distributorId) =>
+  (await loadUnpaidAging(distributorId)).amount;
 
 /** Same number the sale order screen shows: credit limit − unpaid remaining. */
 export const saleOrderAvailableLimit = async (dist) => {
@@ -34,11 +86,7 @@ export const saleOrderAvailableLimit = async (dist) => {
   const limit = Number(String(raw).replace(/,/g, ""));
   if (!Number.isFinite(limit) || limit <= 0) return null;
 
-  const invoices = await findUnpaidInvoices(dist._id);
-  const pending = invoices.reduce(
-    (sum, item) => sum + (Number(item.Remaining) || 0),
-    0,
-  );
+  const pending = await distributorAgingAmount(dist._id);
   return {
     limit,
     pending: round2(pending),
@@ -150,10 +198,7 @@ export const checkCreditLimit = async (
   }
 
   const unpaid = await findUnpaidInvoices(dist._id);
-  const pending = unpaid.reduce(
-    (sum, item) => sum + (Number(item.Remaining) || 0),
-    0,
-  );
+  const pending = await distributorAgingAmount(dist._id);
 
   // Advance-only: order must fit unused advance − pending (no days check)
   if (advanceOnly) {

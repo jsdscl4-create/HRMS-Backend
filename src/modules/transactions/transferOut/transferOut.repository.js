@@ -6,6 +6,7 @@ import { findStockByProductOrName } from "../../../utils/stock.js";
 import UserModel from "../../../model/user.model.js";
 import Voucher from "../../../model/voucher.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { InventoryTransferOut } from "./transferOut.model.js";
 
 const withDetails = (query) =>
@@ -41,17 +42,15 @@ export class TransferOutRepository {
 
   async updateById(_id, data, session) {
     return await InventoryTransferOut.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
 
   async findLastTransferCode(session) {
-    const last = await InventoryTransferOut.findOne({}, { TransferCode: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.TransferCode;
+    return findMaxNumericCode(InventoryTransferOut, "TransferCode", {
+      session,
+    });
   }
 
   async findUserCloseMonths(userId) {

@@ -6,6 +6,7 @@ import {
   utcDayEnd,
   utcDayStart,
 } from "../../../setups/openings/yearEnd/yearEnd.dates.js";
+import { voucherAmountExpr } from "../../../../utils/voucherAmount.js";
 
 const AGG = { allowDiskUse: true };
 
@@ -25,9 +26,7 @@ const oidList = (ids = []) => {
   return out;
 };
 
-const toAmountExpr = (fieldPath) => ({
-  $convert: {
-    input: {
+const toAmountExpr = (fieldPath) => voucherAmountExpr({
       $replaceAll: {
         // Trim spaces — values like "2278.86 " fail $convert and become 0.
         input: {
@@ -38,12 +37,7 @@ const toAmountExpr = (fieldPath) => ({
         find: ",",
         replacement: "",
       },
-    },
-    to: "double",
-    onError: 0,
-    onNull: 0,
-  },
-});
+    });
 
 const lineAmountSum = (field) => ({
   $sum: {
@@ -76,7 +70,7 @@ export class ImbalanceVouchersRepository {
       .toArray();
   }
 
-  buildMatch({ startDate, endDate, voucherType, storeId }) {
+  buildMatch({ startDate, endDate, voucherType, storeId, storeIds }) {
     // Most VoucherDate values are YYYY-MM-DD strings; a few are BSON Date.
     // Lexicographic string range works for YYYY-MM-DD; also keep Date bounds.
     const fromDate = utcDayStart(startDate);
@@ -99,9 +93,15 @@ export class ImbalanceVouchersRepository {
         ],
       };
     }
-    if (storeId && /^[a-fA-F0-9]{24}$/.test(String(storeId))) {
+    const scoped = Array.isArray(storeIds) && storeIds.length
+      ? storeIds
+      : storeId
+        ? [storeId]
+        : [];
+    const scopedIds = scoped.filter((id) => /^[a-fA-F0-9]{24}$/.test(String(id)));
+    if (scopedIds.length) {
       match["VoucharData.store"] = {
-        $in: oidList([storeId]),
+        $in: oidList(scopedIds),
       };
     }
     return match;
@@ -112,6 +112,7 @@ export class ImbalanceVouchersRepository {
     endDate,
     voucherType,
     storeId,
+    storeIds,
     search = "",
     page = 1,
     limit = 100,
@@ -124,6 +125,7 @@ export class ImbalanceVouchersRepository {
       startDate,
       endDate,
       voucherType,
+      storeIds,
       storeId,
     });
 

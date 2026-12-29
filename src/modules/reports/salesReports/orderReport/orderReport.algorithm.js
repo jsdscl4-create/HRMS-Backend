@@ -3,10 +3,9 @@
  * Status: case-insensitive PostStatus match (unlike DC's Delivered/Invoiced/Cancel rules).
  */
 
-export const num = (value) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
+import { resolveVoucherAmount } from "../../../../utils/voucherAmount.js";
+
+export const num = (value) => resolveVoucherAmount(value);
 
 export const toDay = (value) => {
   if (!value) return "";
@@ -59,6 +58,23 @@ export const orderStatusMatch = (status) => {
   const lower = wanted.toLowerCase();
   if (lower === "deliverd" || lower === "delivered") {
     return { PostStatus: { $in: ["Deliverd", "Delivered", "deliverd", "delivered"] } };
+  }
+  if (
+    lower === "partial delivered" ||
+    lower === "partially delivered" ||
+    lower === "partialdeliverd" ||
+    lower === "partiallydeliverd"
+  ) {
+    return {
+      PostStatus: {
+        $in: [
+          "Partial Delivered",
+          "Partially Delivered",
+          "partial delivered",
+          "partially delivered",
+        ],
+      },
+    };
   }
   if (lower === "false" || lower === "unpost" || lower === "unposted") {
     return {

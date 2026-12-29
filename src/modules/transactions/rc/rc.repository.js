@@ -4,6 +4,7 @@ import { findStockByProductOrName } from "../../../utils/stock.js";
 import { notDeleted } from "../../../utils/notDeleted.js";
 import { objectIdIn } from "../../../utils/objectId.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { Rc } from "./rc.model.js";
 
 export class RcRepository {
@@ -18,17 +19,13 @@ export class RcRepository {
 
   async updateById(_id, data, session) {
     return await Rc.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
 
   async findLastCode(session) {
-    const last = await Rc.findOne({}, { RcCode: 1 })
-      .sort({ _id: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.RcCode;
+    return findMaxNumericCode(Rc, "RcCode", { session });
   }
 
   withDetails(query) {
@@ -123,7 +120,7 @@ export class RcRepository {
 
   async updateStockById(_id, data, session) {
     return await StockModal.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }

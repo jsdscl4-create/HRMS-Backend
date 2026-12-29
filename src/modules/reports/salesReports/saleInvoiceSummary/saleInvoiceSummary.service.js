@@ -52,6 +52,12 @@ const clientCodeOf = (row) =>
 
 const clientSalesFlowOf = (row) => row.clientDoc?.SalesFlowRef || "";
 
+/** Nearest rupee, including negative return amounts. */
+const roundRupee = (value) => {
+  const amount = money(value);
+  return amount < 0 ? -Math.round(-amount) : Math.round(amount);
+};
+
 /**
  * Old popup Total column.
  * Gross − discount − GST − TTS + add freight − less freight.
@@ -484,7 +490,11 @@ const buildProductSummary = async (filters, summary, meta) => {
   ]);
 
   const mapped = lineRows.map((row, index) => mapProductLineRow(row, index));
-  const rows = groupProductRows(mapped, summary);
+  const rows = groupProductRows(mapped, summary).map((row) => ({
+    ...row,
+    netAmount: roundRupee(row.netAmount),
+    totalAmount: roundRupee(row.netAmount),
+  }));
   const discountBreakup = emptyDiscountBreakup();
   for (const key of DISCOUNT_BREAKUP_KEYS) {
     discountBreakup[key] = sumMoney(rows, key);
@@ -499,7 +509,12 @@ const buildProductSummary = async (filters, summary, meta) => {
     ),
   );
   const grossAmount = sumMoney(rows, "grossAmount");
-  const netAmount = money(grossAmount - discount);
+  // Product & Client rows show Net Amount, so the footer follows those rupee rows.
+  // Product Wise card keeps Gross − Discount, rounded to the nearest rupee.
+  const netAmount =
+    summary === "productAndClientWise"
+      ? sumMoney(rows, "netAmount")
+      : roundRupee(grossAmount - discount);
 
   return {
     hasData: true,
@@ -527,12 +542,13 @@ const buildProductSummary = async (filters, summary, meta) => {
 };
 
 export const saleInvoiceSummaryService = async (body = {}) => {
-  const { startDate, endDate, store, location, summary } = body;
+  const { startDate, endDate, store, storeIds, location, summary } = body;
 
   const filters = {
     startDate,
     endDate,
     store,
+    storeIds: Array.isArray(storeIds) ? storeIds : undefined,
     location: location || undefined,
   };
 

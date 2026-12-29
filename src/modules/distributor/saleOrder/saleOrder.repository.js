@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { objectIdIn } from "../../../utils/objectId.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
+import { Sku } from "../../setups/productSetup/sku/sku.model.js";
+import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
 import { DistributorSaleOrder } from "./saleOrder.model.js";
 
 const withDetails = (query) =>
@@ -19,51 +23,16 @@ export class SaleOrderRepository {
     return await Distributor.findById(_id).lean();
   }
 
-  /**
-   * Highest numeric OrderCode (not string sort).
-   * String sort breaks once codes pass 99 or mixed prefixes exist
-   * (e.g. "GALAXY…000007" sorts above "004228" → next wrongly becomes "08").
-   */
-  async findLastOrderCode(session) {
-    const pipeline = [
-      {
-        $project: {
-          OrderCode: 1,
-          digitChars: {
-            $regexFindAll: {
-              input: { $ifNull: ["$OrderCode", ""] },
-              regex: /\d/,
-            },
-          },
-        },
-      },
-      {
-        $project: {
-          OrderCode: 1,
-          seq: {
-            $convert: {
-              input: {
-                $reduce: {
-                  input: "$digitChars",
-                  initialValue: "",
-                  in: { $concat: ["$$value", "$$this.match"] },
-                },
-              },
-              to: "long",
-              onError: 0,
-              onNull: 0,
-            },
-          },
-        },
-      },
-      { $sort: { seq: -1 } },
-      { $limit: 1 },
-    ];
+  async findProductsByIds(ids) {
+    const idFilter = objectIdIn(ids);
+    if (!idFilter) return [];
+    return await Sku.find({ _id: idFilter })
+      .select("isForSND ProductName")
+      .lean();
+  }
 
-    const query = DistributorSaleOrder.aggregate(pipeline);
-    if (session) query.session(session);
-    const [last] = await query;
-    return last?.OrderCode;
+  async findLastOrderCode(session) {
+    return findMaxNumericCode(DistributorSaleOrder, "OrderCode", { session });
   }
 
   async create(data, session) {
@@ -130,7 +99,31 @@ export class SaleOrderRepository {
     return await DistributorSaleOrder.findByIdAndUpdate(
       _id,
       { $set: { PostStatus } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
+  }
+
+  async findById(_id, session) {
+    return await DistributorSaleOrder.findById(_id)
+      .session(session ?? null)
+      .lean();
+  }
+
+  async findActiveDcByOrderCode(orderCode, session) {
+    const code = String(orderCode || "").trim();
+    if (!code) return null;
+    return await OrderDc.findOne({
+      "DCData.Order": code,
+      PostStatus: mongoose.trusted({ $ne: "Cancelled" }),
+    })
+      .select("_id DCCode PostStatus")
+      .session(session ?? null)
+      .lean();
+  }
+
+  async deleteById(_id, session) {
+    return await DistributorSaleOrder.findByIdAndDelete(_id)
+      .session(session ?? null)
+      .lean();
   }
 }

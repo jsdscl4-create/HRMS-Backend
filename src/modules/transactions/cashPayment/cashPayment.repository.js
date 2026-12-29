@@ -1,18 +1,25 @@
 import mongoose from "mongoose";
 import Voucher from "../../../model/voucher.model.js";
+import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { populateLean } from "../../../utils/safeRef.js";
 
 const accountSelect = "AccountCode AccountName Stage Type";
 
-const withDetails = (query) =>
-  query
-    .populate("VoucherMainAccount", accountSelect)
-    .populate("VoucharData.Account", accountSelect)
-    .populate({
-      path: "VoucharData.store",
-      select: "code StoreName Location",
-      populate: { path: "Location", select: "code LocationName" },
-    })
-    .populate("createdBy", "firstname lastname username");
+const detailPopulate = [
+  { path: "VoucherMainAccount", select: accountSelect },
+  { path: "VoucharData.Account", select: accountSelect },
+  { path: "VoucharData.Transporter", select: "code TransporterName OldCode" },
+  { path: "VoucharData.Client", select: "code CutomerName" },
+  { path: "VoucharData.vendor", select: "code VendorName" },
+  {
+    path: "VoucharData.store",
+    select: "code StoreName Location",
+    populate: { path: "Location", select: "code LocationName" },
+  },
+  { path: "createdBy", select: "firstname lastname username" },
+];
+
+const populateDetails = (doc) => populateLean(Voucher, doc, detailPopulate);
 
 export class CashPaymentRepository {
   async create(data, session) {
@@ -26,7 +33,7 @@ export class CashPaymentRepository {
 
   async updateById(_id, data, session) {
     return await Voucher.findByIdAndUpdate(_id, data, {
-      new: true,
+      returnDocument: 'after',
       session,
     });
   }
@@ -36,31 +43,33 @@ export class CashPaymentRepository {
   }
 
   async findLastCpNumberForMonth(prefix, session) {
-    const last = await Voucher.findOne(
-      {
-        VoucherType: "CP",
-        VoucherNumber: mongoose.trusted({
-          $regex: `^${prefix}`,
-        }),
-      },
-      { VoucherNumber: 1 },
-    )
-      .sort({ VoucherNumber: -1 })
-      .session(session ?? null)
-      .lean();
-    return last?.VoucherNumber;
+    return findMaxNumericCode(Voucher, "VoucherNumber", {
+      filter: { VoucherType: "CP" },
+      prefix,
+      session,
+    });
   }
 
   async findDetailedById(_id) {
-    return await withDetails(
-      Voucher.findOne({ _id, VoucherType: "CP" }),
-    ).lean();
+    const doc = await Voucher.findOne({ _id, VoucherType: "CP" }).lean();
+    return populateDetails(doc);
+  }
+
+  async findDetailedByVoucherNumber(VoucherNumber) {
+    const number = String(VoucherNumber ?? "").trim();
+    if (!number) return null;
+    const doc = await Voucher.findOne({
+      VoucherNumber: number,
+      VoucherType: "CP",
+    }).lean();
+    return populateDetails(doc);
   }
 
   async findAll() {
-    return await withDetails(
-      Voucher.find({ VoucherType: "CP" }).sort({ createdAt: -1 }),
-    ).lean();
+    const docs = await Voucher.find({ VoucherType: "CP" })
+      .sort({ createdAt: -1 })
+      .lean();
+    return populateDetails(docs);
   }
 
   listFilter(search) {

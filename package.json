@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/costing.test.js tests/costingRateFallback.test.js tests/voucherAmount.test.js",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "worker": "node src/workers/index.js",
@@ -20,6 +20,7 @@
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.7.4",
     "cloudinary": "^2.11.0",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.5",

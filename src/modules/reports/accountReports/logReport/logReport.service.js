@@ -2,6 +2,7 @@ import {
   actionCategoryOf,
   logReportRepository as repo,
 } from "./logReport.repository.js";
+import { reportScopeBlocksAll } from "../../../../utils/reportScope.js";
 
 const isoOf = (value) => {
   if (!value) return "";
@@ -11,6 +12,21 @@ const isoOf = (value) => {
 };
 
 export const logReportService = async (query) => {
+  if (reportScopeBlocksAll(query)) {
+    return {
+      meta: {
+        startDate: query.startDate,
+        endDate: query.endDate,
+        page: query.page || 1,
+        limit: query.limit || 0,
+        total: 0,
+        totalPages: 0,
+        sort: query.sort || "createdAt:desc",
+      },
+      stats: {},
+      rows: [],
+    };
+  }
   const result = await repo.queryReport(query);
   const rawRows = result.rows || [];
 

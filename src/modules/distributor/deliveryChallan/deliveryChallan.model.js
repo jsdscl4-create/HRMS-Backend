@@ -82,6 +82,7 @@ const OrderDCSchema = new Schema(
     BiltyNumber: { type: String, trim: true, default: "" },
     Biltytype: { type: String, trim: true, default: "" },
     Status: { type: String, trim: true, default: "" },
+    DCsend: { type: Boolean, default: false },
     createdBy: { type: Schema.Types.ObjectId, ref: REFS.user },
   },
   { timestamps: true, collection: "orderdcs" },
