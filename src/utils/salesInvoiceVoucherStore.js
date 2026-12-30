@@ -280,7 +280,8 @@ const lookupSourceInvoiceStore = async (voucher, session) => {
     return lookupInvoiceStore(sourceInvoiceNumber(voucher, ["Prr"]), session);
   }
   if (type === "DSL") {
-    return lookupInvoiceStore(sourceInvoiceNumber(voucher, ["DSL"]), session);
+    const refs = refVariants(sourceInvoiceNumber(voucher, ["DSL"]));
+    return (await findDistributorInvoiceStore(refs, session)) || missingStore;
   }
   return missingStore;
 };

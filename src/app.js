@@ -170,6 +170,10 @@ app.use(
 app.use(cookieParser());
 app.use(hpp());
 
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({ success: true });
+});
+
 app.use("/api/auth", authRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/location", locationRoutes);
