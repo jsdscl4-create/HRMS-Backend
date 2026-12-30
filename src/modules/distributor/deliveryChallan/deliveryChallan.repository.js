@@ -127,9 +127,10 @@ export class DeliveryChallanRepository {
       PostStatus: "Delivered",
     })
       .select(
-        "DCCode DCDate Store Distrbutor PostStatus Biltytype BiltyAmount BiltyNumber DCData",
+        "DCCode DCDate Store Location Distrbutor PostStatus Biltytype BiltyAmount BiltyNumber DCData",
       )
-      .populate("Store", "code StoreName")
+      .populate("Store", "code StoreName Location")
+      .populate("Location", "code LocationName")
       .populate(
         "DCData.product",
         "code ProductCode ProductName OpeningRate RetailPrice",

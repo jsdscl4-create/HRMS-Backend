@@ -34,6 +34,7 @@ const priceListSchema = new mongoose.Schema(
     PriceListStatus: { type: String, required: true, trim: true },
     SchemeDateFrom: { type: String, trim: true },
     SchemeDateTo: { type: String, trim: true },
+    isBoss: { type: mongoose.Schema.Types.Mixed, default: false },
     softDelete: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: REFS.user },

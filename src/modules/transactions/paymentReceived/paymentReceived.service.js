@@ -10,11 +10,11 @@ import {
 import { writeActivityLog } from "../../../utils/activityLog.js";
 import { applyPartyControlAccounts } from "../../../utils/applyPartyControlAccounts.js";
 import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
-import {
-  getNextReceiptVoucherNumber,
-  getReceiptMonthPrefix,
-} from "../../../utils/voucherCode.js";
 import { PaymentReceivedRepository } from "./paymentReceived.repository.js";
+import { ChartOfAccount } from "../../setups/accountSetups/chartOfAccount/chartOfAccount.model.js";
+import { Administrative } from "../../setups/accountSetups/administrative/administrative.model.js";
+import { createBankReceiptService } from "../bankReceipt/bankReceipt.service.js";
+import { idHex as idOf } from "../../../utils/objectId.js";
 
 const paymentReceivedRepository = new PaymentReceivedRepository();
 
@@ -68,18 +68,86 @@ const isPaymentReceivedRejected = (status) => {
 const isPaymentReceivedOpen = (status) =>
   !isPaymentReceivedPosted(status) && !isPaymentReceivedRejected(status);
 
-const totalsFromLines = (rows = []) => {
-  let TotalDebit = 0;
-  let TotalCredit = 0;
-  for (const line of rows) {
-    TotalDebit += Number(line.Debit) || 0;
-    TotalCredit += Number(line.Credit) || 0;
+const assertBankMainAccount = async (accountId) => {
+  const id = String(idOf(accountId) || accountId || "").trim();
+  const admin = await Administrative.findOne({}).select("bankAccountSeries").lean();
+  const series = String(admin?.bankAccountSeries || "10202").trim();
+  const account = id
+    ? await ChartOfAccount.findById(id)
+        .select("AccountCode Stage softDelete isActive")
+        .lean()
+    : null;
+  const code = String(account?.AccountCode || "").trim();
+  const bank =
+    account &&
+    account.softDelete !== true &&
+    account.isActive !== false &&
+    String(account.Stage) === "4" &&
+    series &&
+    code.startsWith(series) &&
+    code !== series;
+  if (!bank) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.paymentReceivedBankAccountRequired,
+    );
   }
-  return { TotalDebit, TotalCredit };
+};
+
+/** BR lines: debit the bank for the receipt total; credit each party ReciptData row. */
+const bankReceiptLinesFromReceipt = (doc) => {
+  const mainId = String(idOf(doc.ReciptMainAccount) || doc.ReciptMainAccount || "").trim();
+  const rows = Array.isArray(doc.ReciptData) ? doc.ReciptData : [];
+  const party = rows.filter((line) => {
+    const accountId = String(idOf(line.Account) || line.Account || "").trim();
+    const debit = Number(line.Debit) || 0;
+    const credit = Number(line.Credit) || 0;
+    if (accountId && accountId === mainId && debit > 0 && credit === 0) {
+      return false;
+    }
+    return debit > 0 || credit > 0;
+  });
+
+  let partyDebit = 0;
+  let partyCredit = 0;
+  const creditLines = party.map((line, index) => {
+    const debit = Number(line.Debit) || 0;
+    const credit = Number(line.Credit) || 0;
+    partyDebit += debit;
+    partyCredit += credit;
+    return {
+      id: index + 2,
+      Account: idOf(line.Account) || line.Account,
+      Client: idOf(line.Client) || undefined,
+      store: idOf(line.store) || undefined,
+      Debit: debit,
+      Credit: credit,
+      Ref: line.Ref || "",
+      ClientRef2: line.ClientRef2 || "",
+      Narration: line.Narration || "",
+    };
+  });
+
+  const total = Number((partyCredit - partyDebit).toFixed(2));
+  const store = creditLines.find((line) => line.store)?.store;
+  return [
+    {
+      id: 1,
+      Account: mainId,
+      Debit: total,
+      Credit: 0,
+      store,
+      Ref: "",
+      ClientRef2: "",
+      Narration: "",
+    },
+    ...creditLines,
+  ];
 };
 
 export const createPaymentReceivedService = async (data, userId) => {
   await assertMonthOpen(data.ReciptDate, userId);
+  await assertBankMainAccount(data.ReciptMainAccount);
 
   const ReciptData = await applyPartyControlAccounts(data.ReciptData);
   const isAdvance = isAdvanceReceipt(ReciptData);
@@ -210,13 +278,13 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
         return;
       }
 
-      // Accepted → voucher create (knockoff pehle create pe ho chuka / advance pe skip)
+      // Accepted → BR voucher. Reject never creates one. Existing link is reused.
+      await assertBankMainAccount(doc.ReciptMainAccount);
       const existingVoucher =
-        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
-        (await paymentReceivedRepository.findVoucherByNumber(
-          doc.ReciptNumber,
+        await paymentReceivedRepository.findLinkedVoucherById(
+          doc.Voucher,
           session,
-        ));
+        );
       let voucher = existingVoucher;
       if (voucher?._id) {
         voucher = await paymentReceivedRepository.setVoucherPosted(
@@ -225,37 +293,16 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
           session,
         );
       } else if (!doc.Voucher) {
-        const VoucharData = await stampSalesInvoiceStoreOnLines(
-          await applyPartyControlAccounts(doc.ReciptData),
-          session,
-        );
-        const { TotalDebit, TotalCredit } = totalsFromLines(VoucharData);
-        const prefix = getReceiptMonthPrefix("PRC", doc.ReciptDate);
-        const lastVoucherNumber =
-          await paymentReceivedRepository.findLastPrcNumberForMonth(
-            prefix,
-            session,
-          );
-        const VoucherNumber = getNextReceiptVoucherNumber(
-          "PRC",
-          doc.ReciptDate,
-          lastVoucherNumber,
-        );
-        voucher = await paymentReceivedRepository.createVoucher(
+        voucher = await createBankReceiptService(
           {
-            VoucherType: "PRC",
-            VoucherNumber,
             VoucherDate: doc.ReciptDate,
             PaidTo: doc.PaidTo || "",
-            Ref: doc.Ref || "",
-            Type: doc.Type || "",
-            VoucherMainAccount: doc.ReciptMainAccount,
-            VoucharData,
-            TotalDebit,
-            TotalCredit,
-            status: true,
+            Type: doc.Type || "Online",
+            VoucherMainAccount: idOf(doc.ReciptMainAccount) || doc.ReciptMainAccount,
+            VoucharData: bankReceiptLinesFromReceipt(doc),
             createdBy: userId,
           },
+          userId,
           session,
         );
       }
@@ -324,7 +371,10 @@ export const unpostPaymentReceivedVoucherService = async (data, userId) => {
       await assertMonthOpen(doc.ReciptDate, userId);
 
       const voucher =
-        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
+        (await paymentReceivedRepository.findLinkedVoucherById(
+          doc.Voucher,
+          session,
+        )) ||
         (await paymentReceivedRepository.findVoucherByNumber(
           doc.ReciptNumber,
           session,
@@ -432,6 +482,7 @@ export const updatePaymentReceivedService = async (data, userId) => {
 
       await assertMonthOpen(doc.ReciptDate, userId);
       await assertMonthOpen(data.ReciptDate, userId);
+      await assertBankMainAccount(data.ReciptMainAccount);
 
       if (!doc.isAdvance) {
         const oldKnockoff = buildKnockoffFromVoucharData(doc.ReciptData);
@@ -529,7 +580,10 @@ export const deletePaymentReceivedService = async (data, user) => {
       await assertMonthOpen(doc.ReciptDate, user?.userId);
 
       const voucher =
-        (await paymentReceivedRepository.findVoucherById(doc.Voucher, session)) ||
+        (await paymentReceivedRepository.findLinkedVoucherById(
+          doc.Voucher,
+          session,
+        )) ||
         (await paymentReceivedRepository.findVoucherByNumber(
           doc.ReciptNumber,
           session,

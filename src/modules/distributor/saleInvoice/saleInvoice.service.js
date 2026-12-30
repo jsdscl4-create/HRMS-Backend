@@ -15,6 +15,9 @@ import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.j
 import { loadClientLedger } from "../../../utils/knockoff.js";
 import { withComputedPriceList } from "../../../utils/priceListSchemeNet.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
+import { loadUserAccess } from "../../../utils/userAccess.js";
+import { userStoreLocationAllowed } from "../../../utils/userStoreScope.js";
+import { Store } from "../../setups/userSetups/store/store.model.js";
 
 const repository = new DistributorSaleInvoiceRepository();
 
@@ -241,6 +244,38 @@ const buildDslVoucher = ({
 };
 
 export const createDistributorSaleInvoiceService = async (data, userId) => {
+  const dcPreview = await repository.findDcByCode(data.DcNumber);
+  if (!dcPreview) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
+  }
+  const dcDate = String(dcPreview.DCDate || "").slice(0, 10);
+  const dcStoreId = idOf(dcPreview.Store);
+  const dcLocationId = idOf(dcPreview.Location);
+  if (!dcDate || !dcStoreId) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanNotFound,
+    );
+  }
+
+  const access = await loadUserAccess(userId);
+  const storeDoc = await Store.findById(dcStoreId).select("Location").lean();
+  if (
+    !userStoreLocationAllowed(access, dcStoreId, dcLocationId, storeDoc)
+  ) {
+    throw new AppError(
+      HTTP_STATUS.FORBIDDEN,
+      labels.distributorSaleInvoiceStoreNotAllowed,
+    );
+  }
+
+  // Date and store always come from the selected DC.
+  data = {
+    ...data,
+    InvoiceDate: dcDate,
+    Store: dcStoreId,
+  };
+
   const closeMonths = await repository.findUserCloseMonths(userId);
   if (isMonthClosed(data.InvoiceDate, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
@@ -283,6 +318,18 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
         throw new AppError(
           HTTP_STATUS.NOT_FOUND,
           labels.deliveryChallanNotFound,
+        );
+      }
+      if (String(idOf(dc.Distrbutor) || dc.Distrbutor) !== String(data.Distrbutor)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.deliveryChallanNotFound,
+        );
+      }
+      if (String(idOf(dc.Store) || dc.Store) !== String(data.Store)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.distributorSaleInvoiceStoreNotAllowed,
         );
       }
       if (dc.PostStatus === "Cancelled") {

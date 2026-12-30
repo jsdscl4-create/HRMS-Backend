@@ -1174,4 +1174,9 @@ export const labels = {
   orderBookerTargetAlreadyUpload: "This Booker Target Already Upload",
   orderBookerTargetDuplicateProduct:
     "Duplicate product in TargetData — each product can be added only once",
+
+  distributorSaleInvoiceStoreNotAllowed:
+    "This store or location is not assigned to the logged-in user",
+  paymentReceivedBankAccountRequired:
+    "Main account must be a bank account",
 }

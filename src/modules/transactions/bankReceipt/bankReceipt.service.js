@@ -62,51 +62,80 @@ const isPosted = (status) => {
   return value === "post" || value === "true" || value === "1";
 };
 
-export const createBankReceiptService = async (data, userId) => {
+const writeBankReceipt = async (data, userId, VoucharData, totals, session) => {
+  await stampSalesInvoiceStoreOnLines(VoucharData, session);
+  const prefix = getReceiptMonthPrefix("BR", data.VoucherDate);
+  const lastNumber = await bankReceiptRepository.findLastBrNumberForMonth(
+    prefix,
+    session,
+  );
+  const VoucherNumber = getNextReceiptVoucherNumber(
+    "BR",
+    data.VoucherDate,
+    lastNumber,
+  );
+  const created = await bankReceiptRepository.create(
+    {
+      VoucherType: "BR",
+      VoucherNumber,
+      VoucherDate: data.VoucherDate,
+      PaidTo: data.PaidTo || "",
+      Type: data.Type || "Online",
+      // Bank Receipt saves as posted (same as Cash Receipt create).
+      status: true,
+      VoucherMainAccount: data.VoucherMainAccount,
+      VoucharData,
+      TotalDebit: totals.TotalDebit,
+      TotalCredit: totals.TotalCredit,
+      createdBy: data.createdBy || userId,
+    },
+    session,
+  );
+  await writeActivityLog(
+    {
+      userId,
+      action: "create",
+      page: "Voucher",
+      refNumber: created.VoucherNumber,
+      responseStatus: 200,
+      payload: { VoucherType: "BR" },
+    },
+    session,
+  );
+  return created;
+};
+
+export const createBankReceiptService = async (data, userId, session) => {
   const VoucharData = await applyPartyControlAccounts(data.VoucharData);
   const posted = { ...data, VoucharData };
-  const { TotalDebit, TotalCredit } = assertBrBalance(posted);
+  const totals = assertBrBalance(posted);
 
-  const session = await mongoose.startSession();
+  // Caller owns the session (payment-receipt accept shares one transaction).
+  if (session) {
+    try {
+      return await writeBankReceipt(data, userId, VoucharData, totals, session);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      if (error.code === 11000) {
+        throw new AppError(
+          HTTP_STATUS.CONFLICT,
+          labels.bankReceiptAlreadyExists,
+        );
+      }
+      throw error;
+    }
+  }
+
+  const ownSession = await mongoose.startSession();
   try {
     let created;
-    await session.withTransaction(async () => {
-      await stampSalesInvoiceStoreOnLines(VoucharData, session);
-      const prefix = getReceiptMonthPrefix("BR", data.VoucherDate);
-      const lastNumber =
-        await bankReceiptRepository.findLastBrNumberForMonth(prefix, session);
-      const VoucherNumber = getNextReceiptVoucherNumber(
-        "BR",
-        data.VoucherDate,
-        lastNumber,
-      );
-      created = await bankReceiptRepository.create(
-        {
-          VoucherType: "BR",
-          VoucherNumber,
-          VoucherDate: data.VoucherDate,
-          PaidTo: data.PaidTo || "",
-          Type: data.Type || "Online",
-          // Bank Receipt saves as posted (same as Cash Receipt create).
-          status: true,
-          VoucherMainAccount: data.VoucherMainAccount,
-          VoucharData,
-          TotalDebit,
-          TotalCredit,
-          createdBy: data.createdBy || userId,
-        },
-        session,
-      );
-      await writeActivityLog(
-        {
-          userId,
-          action: "create",
-          page: "Voucher",
-          refNumber: created.VoucherNumber,
-          responseStatus: 200,
-          payload: { VoucherType: "BR" },
-        },
-        session,
+    await ownSession.withTransaction(async () => {
+      created = await writeBankReceipt(
+        data,
+        userId,
+        VoucharData,
+        totals,
+        ownSession,
       );
     });
     return await bankReceiptRepository.findDetailedById(created._id);
@@ -120,7 +149,7 @@ export const createBankReceiptService = async (data, userId) => {
     }
     throw error;
   } finally {
-    session.endSession();
+    ownSession.endSession();
   }
 };
 
