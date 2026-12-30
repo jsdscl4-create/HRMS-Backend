@@ -374,6 +374,7 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
           InvoiceData: data.InvoiceData,
           Distrbutor: data.Distrbutor,
           Store: data.Store,
+          Location: dc.Location || data.Location || undefined,
           InvoiceDate: data.InvoiceDate,
           PostStatus: "Posted",
           DcNumber: data.DcNumber,
@@ -473,6 +474,9 @@ export const distributorSaleInvoiceDetailService = async (invoiceId) => {
       HTTP_STATUS.NOT_FOUND,
       labels.distributorSaleInvoiceNotFound,
     );
+  }
+  if (!doc.Location && doc.DcNumber) {
+    doc.Location = await repository.findDcLocationByCode(doc.DcNumber);
   }
   return doc;
 };

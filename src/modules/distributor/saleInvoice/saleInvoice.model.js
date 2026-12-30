@@ -81,6 +81,10 @@ const DistrbutorInvoiceSchema = new Schema(
       ref: REFS.store,
       required: true,
     },
+    Location: {
+      type: Schema.Types.ObjectId,
+      ref: REFS.location,
+    },
     InvoiceDate: { type: String, required: true, trim: true },
     PostStatus: {
       type: String,

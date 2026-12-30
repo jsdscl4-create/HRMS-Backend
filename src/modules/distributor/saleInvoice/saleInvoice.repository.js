@@ -11,6 +11,7 @@ import { Distributor } from "../../setups/distributorSetups/distributor/distribu
 import { PriceList } from "../../setups/distributorSetups/priceList/priceList.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
+import "../../setups/userSetups/location/location.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { DistrbutorInvoice } from "./saleInvoice.model.js";
 
@@ -56,7 +57,12 @@ const withDetails = (query) =>
       "Distrbutor",
       "DistrbutorSystemCode DistrbutorName City CreditLimit CreditDays PriceList",
     )
-    .populate("Store", "code StoreName")
+    .populate({
+      path: "Store",
+      select: "code StoreName Location",
+      populate: { path: "Location", select: "code LocationName" },
+    })
+    .populate("Location", "code LocationName")
     .populate(
       "InvoiceData.product",
       "code ProductCode ProductName OpeningRate RetailPrice",
@@ -97,6 +103,17 @@ export class DistributorSaleInvoiceRepository {
 
   async findDcByCode(dcCode, session) {
     return await OrderDc.findOne({ DCCode: dcCode }).session(session ?? null);
+  }
+
+  /** Selected DC location for voucher display on invoices saved before Location was stored. */
+  async findDcLocationByCode(dcCode) {
+    const code = String(dcCode ?? "").trim();
+    if (!code) return null;
+    const dc = await OrderDc.findOne({ DCCode: code })
+      .select("Location")
+      .populate("Location", "code LocationName")
+      .lean();
+    return dc?.Location || null;
   }
 
   /** Sale order numbers stored on each DC line, keyed by DC code. */
