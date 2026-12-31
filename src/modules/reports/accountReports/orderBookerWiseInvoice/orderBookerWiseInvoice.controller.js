@@ -6,7 +6,7 @@ import { orderBookerWiseInvoiceService } from "./orderBookerWiseInvoice.service.
 
 export const orderBookerWiseInvoiceController = catchAsync(
   async (req, res) => {
-    const data = await orderBookerWiseInvoiceService(req.body);
+    const data = await orderBookerWiseInvoiceService(req.body, req.user);
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
       message: labels.orderBookerWiseInvoiceFetchedSuccessfully,

@@ -117,6 +117,7 @@ export class OrderBookerWiseInvoiceRepository {
             CustomerName: 1,
             SalesFlowRef: 1,
             code: 1,
+            City: 1,
           },
         },
       )

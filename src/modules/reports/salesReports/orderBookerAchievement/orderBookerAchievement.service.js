@@ -7,6 +7,10 @@ import { labels } from "../../../../labels/index.js";
 import { round2 } from "../../../../utils/number.js";
 import { createOrderBookerAchievementWriter } from "./orderBookerAchievement.export.js";
 import {
+  clientAllowedInUserCity,
+  clientIdSetForUserCity,
+} from "../../../../utils/userCityScope.js";
+import {
   OrderBookerAchievementRepository,
   periodFromMonth,
 } from "./orderBookerAchievement.repository.js";
@@ -95,9 +99,10 @@ const addQty = (map, key, carton, amount = 0) => {
   entry.amount += money(amount);
 };
 
-export const buildOrderBookerAchievementRows = async (filters = {}) => {
+export const buildOrderBookerAchievementRows = async (filters = {}, user) => {
   await repo.ensureIndexes();
   const { startDate, endDate } = periodFromMonth(filters.month);
+  const cityClientIds = await clientIdSetForUserCity(user);
   const scopedStores = Array.isArray(filters.storeIds)
     ? filters.storeIds.map(String).filter(Boolean)
     : [];
@@ -136,6 +141,7 @@ export const buildOrderBookerAchievementRows = async (filters = {}) => {
   const bookerByClient = new Map();
   for (const dist of distributors) {
     const clientId = String(dist._id);
+    if (!clientAllowedInUserCity(clientId, cityClientIds)) continue;
     const bookerId = text(dist.OrderBooker) || "Un_define";
     bookerByClient.set(clientId, bookerId);
     if (!clientsByBooker.has(bookerId)) clientsByBooker.set(bookerId, []);
@@ -153,6 +159,7 @@ export const buildOrderBookerAchievementRows = async (filters = {}) => {
     const productId = text(line.Product);
     if (!productById.has(productId)) continue;
     const clientId = text(line.Client);
+    if (!clientAllowedInUserCity(clientId, cityClientIds)) continue;
     const bookerId = bookerByClient.get(clientId) || "Un_define";
     if (bookerFilterActive && !selectedBookerIds.has(bookerId)) continue;
     addQty(salesMap, sumKey(bookerId, productId), line.carton, line.ProductAmount);
@@ -163,6 +170,7 @@ export const buildOrderBookerAchievementRows = async (filters = {}) => {
   for (const line of orderLines) {
     const productId = text(line.Product);
     if (!productById.has(productId)) continue;
+    if (!clientAllowedInUserCity(line.Client, cityClientIds)) continue;
     addQty(
       orderByClientProduct,
       clientProductKey(text(line.Client), productId),
@@ -174,6 +182,7 @@ export const buildOrderBookerAchievementRows = async (filters = {}) => {
   for (const line of dcLines) {
     const productId = text(line.Product);
     if (!productById.has(productId)) continue;
+    if (!clientAllowedInUserCity(line.Client, cityClientIds)) continue;
     addQty(
       dcByClientProduct,
       clientProductKey(text(line.Client), productId),
@@ -196,6 +205,7 @@ export const buildOrderBookerAchievementRows = async (filters = {}) => {
     if (!booker) continue;
     const targetDoc = targetByBooker.get(bookerId);
     if (!targetDoc?.TargetData?.length) continue;
+    if (cityClientIds && !(clientsByBooker.get(bookerId) || []).length) continue;
 
     const zsmId = text(booker.ZSM);
     const zsm = zsmId ? geo.zsmById.get(zsmId) : null;
@@ -265,10 +275,10 @@ export const buildOrderBookerAchievementRows = async (filters = {}) => {
   return { rows: filtered, period: { startDate, endDate } };
 };
 
-export const orderBookerAchievementService = async (filters = {}) => {
+export const orderBookerAchievementService = async (filters = {}, user) => {
   const page = filters.page || 1;
   const limit = filters.limit || orderBookerAchievementDefaultLimit;
-  const built = await buildOrderBookerAchievementRows(filters);
+  const built = await buildOrderBookerAchievementRows(filters, user);
   const totals = sumTotals(built.rows);
   const start = (page - 1) * limit;
   const pageRows = built.rows.slice(start, start + limit).map((row) => {
@@ -303,8 +313,8 @@ export const orderBookerAchievementService = async (filters = {}) => {
   };
 };
 
-export const orderBookerAchievementExportService = async (filters, res) => {
-  const built = await buildOrderBookerAchievementRows(filters);
+export const orderBookerAchievementExportService = async (filters, res, user) => {
+  const built = await buildOrderBookerAchievementRows(filters, user);
   const totals = sumTotals(built.rows);
   const writer = createOrderBookerAchievementWriter(
     filters.format || "xlsx",

@@ -3,6 +3,7 @@ import {
   salesDumpMastersTtlMs,
 } from "../../../../constants/SalesDump.constants.js";
 import { oidList } from "../../../../utils/reportLookups.js";
+import { cityMatchValues } from "../../../../utils/userCityScope.js";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
@@ -214,9 +215,10 @@ export const geoClientIds = (masters, filters) => {
     .map((client) => client.id);
 };
 
-/** Ids of customers and distributors living in `cityId` (the "only distributor city" rule). */
+/** Ids of customers and distributors living in `cityId`. */
 export const clientIdsInCity = async (cityId) => {
-  const values = oidList([cityId]);
+  const values = await cityMatchValues(cityId);
+  if (!values.length) return [];
   const filter = { City: { $in: values } };
   const [customers, distributors] = await Promise.all([
     read(Customer, { _id: 1 }, filter),
