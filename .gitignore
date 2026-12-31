@@ -1,2 +1,25 @@
+
+
 node_modules
 .env
+.env.example
+dump.rdb
+# Local probe / parity temp files (never commit)
+tmp-valuation*
+tmp-iv*
+tmp-*.js
+tmp-*.mjs
+tmp-*.out.txt
+tmp-*.out
+_tmp*
+# Local probe / one-off scripts (seed + grant helpers stay in repo)
+scripts/inspect-*
+scripts/debug-*
+scripts/smoke-*
+scripts/check-*
+scripts/compare-*
+scripts/tmp-*
+scripts/fix*
+scripts/apply*
+scripts/drop*
+scripts/wrap-*

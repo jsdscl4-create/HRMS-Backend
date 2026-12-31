@@ -1,0 +1,146 @@
+import ExcelJS from "exceljs";
+
+const FILE_NAME = "Account_Activity_Report";
+
+export const accountActivityExportColumns = [
+  { key: "accountCode", header: "Account No" },
+  { key: "accountName", header: "Account Name" },
+  { key: "debit", header: "Debit", numeric: true },
+  { key: "credit", header: "Credit", numeric: true },
+  { key: "balance", header: "Balance", numeric: true },
+];
+
+const MIME = {
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  csv: "text/csv; charset=utf-8",
+  json: "application/json; charset=utf-8",
+};
+
+const cell = (column, row) => {
+  const value = row[column.key];
+  if (value === null || value === undefined) return "";
+  return value;
+};
+
+const csvCell = (value) => {
+  const textValue = String(value);
+  return /[",\r\n]/.test(textValue)
+    ? `"${textValue.replace(/"/g, '""')}"`
+    : textValue;
+};
+
+const wait = (res) =>
+  res.writableNeedDrain
+    ? new Promise((resolve) => res.once("drain", resolve))
+    : null;
+
+const jsonWriter = (res) => {
+  let first = true;
+  let meta = null;
+  res.write('{"rows":[');
+  return {
+    async writeMeta(value) {
+      meta = value;
+    },
+    async write(rows) {
+      if (!rows.length) return;
+      res.write(
+        `${first ? "" : ","}${rows.map((row) => JSON.stringify(row)).join(",")}`,
+      );
+      first = false;
+      await wait(res);
+    },
+    async end({ totals, total, meta: endMeta }) {
+      const payloadMeta = endMeta || meta || {};
+      res.end(
+        `],"total":${total},"totals":${JSON.stringify(totals)},"meta":${JSON.stringify(payloadMeta)}}`,
+      );
+    },
+  };
+};
+
+const csvWriter = (res) => {
+  res.write("\uFEFF");
+  res.write(
+    `${accountActivityExportColumns.map((column) => csvCell(column.header)).join(",")}\r\n`,
+  );
+  const line = (row) =>
+    `${accountActivityExportColumns.map((column) => csvCell(cell(column, row))).join(",")}\r\n`;
+  return {
+    async writeMeta() {},
+    async write(rows) {
+      if (!rows.length) return;
+      res.write(rows.map(line).join(""));
+      await wait(res);
+    },
+    async end({ totalsRow }) {
+      res.end(line(totalsRow));
+    },
+  };
+};
+
+const xlsxWriter = (res) => {
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: res,
+    useStyles: true,
+    useSharedStrings: false,
+  });
+  const sheet = workbook.addWorksheet("Account Activity", {
+    views: [{ state: "frozen", ySplit: 1 }],
+  });
+  sheet.columns = accountActivityExportColumns.map((column) => ({
+    header: column.header,
+    key: column.key,
+    width: column.numeric ? 14 : 22,
+    style: column.numeric ? { numFmt: "#,##0.00" } : {},
+  }));
+  sheet.getRow(1).font = { bold: true };
+  sheet.getRow(1).commit();
+
+  return {
+    async writeMeta() {},
+    async write(rows) {
+      for (const row of rows) {
+        sheet
+          .addRow(
+            Object.fromEntries(
+              accountActivityExportColumns.map((column) => [
+                column.key,
+                cell(column, row),
+              ]),
+            ),
+          )
+          .commit();
+      }
+    },
+    async end({ totalsRow }) {
+      const total = sheet.addRow(
+        Object.fromEntries(
+          accountActivityExportColumns.map((column) => [
+            column.key,
+            cell(column, totalsRow),
+          ]),
+        ),
+      );
+      total.font = { bold: true };
+      total.commit();
+      sheet.commit();
+      await workbook.commit();
+    },
+  };
+};
+
+const writers = { xlsx: xlsxWriter, csv: csvWriter, json: jsonWriter };
+
+export const createAccountActivityWriter = (format, res) => {
+  res.status(200);
+  res.setHeader("Content-Type", MIME[format]);
+  if (format !== "json") {
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${FILE_NAME}.${format}"`,
+    );
+  }
+  res.setHeader("Cache-Control", "no-store");
+  return writers[format](res);
+};
