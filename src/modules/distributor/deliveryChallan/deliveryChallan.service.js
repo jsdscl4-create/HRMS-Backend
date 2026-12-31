@@ -31,6 +31,8 @@ import {
   saleOrderQtyMatchesDc,
 } from "../../../utils/saleOrderDeliveryStatus.js";
 import { DeliveryChallanRepository } from "./deliveryChallan.repository.js";
+import { distributorLedgerService } from "../saleInvoice/saleInvoice.service.js";
+import { userStoreLocationAllowed } from "../../../utils/userStoreScope.js";
 
 const deliveryChallanRepository = new DeliveryChallanRepository();
 
@@ -433,13 +435,37 @@ export const deliveryChallanListService = async (query = {}) => {
 
 export const deliveryChallanDeliveredByDistributorService = async (
   distributorId,
+  access,
 ) => {
   const dist =
     await deliveryChallanRepository.findDistributorById(distributorId);
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
-  return deliveryChallanRepository.findDeliveredByDistributor(distributorId);
+  const rows =
+    await deliveryChallanRepository.findDeliveredByDistributor(distributorId);
+  const visible = (Array.isArray(rows) ? rows : []).filter((dc) =>
+    userStoreLocationAllowed(
+      access,
+      dc.Store,
+      dc.Location,
+      dc.Store,
+    ),
+  );
+
+  const balanceByDate = new Map();
+  for (const dc of visible) {
+    const asOf = String(dc.DCDate || "").slice(0, 10);
+    if (!asOf || balanceByDate.has(asOf)) continue;
+    const ledger = await distributorLedgerService(distributorId, asOf);
+    balanceByDate.set(asOf, ledger.totalBalance);
+  }
+
+  return visible.map((dc) => ({
+    ...dc,
+    ledgerBalance:
+      balanceByDate.get(String(dc.DCDate || "").slice(0, 10)) ?? null,
+  }));
 };
 
 export const deliveryChallanDetailService = async (deliveryChallanId) => {

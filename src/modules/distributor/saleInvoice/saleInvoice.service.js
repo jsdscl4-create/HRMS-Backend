@@ -15,6 +15,13 @@ import { buildDistributorSalesVoucherNumber } from "../../../utils/voucherCode.j
 import { loadClientLedger } from "../../../utils/knockoff.js";
 import { withComputedPriceList } from "../../../utils/priceListSchemeNet.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
+import { loadUserAccess } from "../../../utils/userAccess.js";
+import { userStoreLocationAllowed } from "../../../utils/userStoreScope.js";
+import {
+  assertDistributorInUserCity,
+  distributorIdsForUserCity,
+} from "../../../utils/userCityScope.js";
+import { Store } from "../../setups/userSetups/store/store.model.js";
 
 const repository = new DistributorSaleInvoiceRepository();
 
@@ -241,6 +248,38 @@ const buildDslVoucher = ({
 };
 
 export const createDistributorSaleInvoiceService = async (data, userId) => {
+  const dcPreview = await repository.findDcByCode(data.DcNumber);
+  if (!dcPreview) {
+    throw new AppError(HTTP_STATUS.NOT_FOUND, labels.deliveryChallanNotFound);
+  }
+  const dcDate = String(dcPreview.DCDate || "").slice(0, 10);
+  const dcStoreId = idOf(dcPreview.Store);
+  const dcLocationId = idOf(dcPreview.Location);
+  if (!dcDate || !dcStoreId) {
+    throw new AppError(
+      HTTP_STATUS.BAD_REQUEST,
+      labels.deliveryChallanNotFound,
+    );
+  }
+
+  const access = await loadUserAccess(userId);
+  const storeDoc = await Store.findById(dcStoreId).select("Location").lean();
+  if (
+    !userStoreLocationAllowed(access, dcStoreId, dcLocationId, storeDoc)
+  ) {
+    throw new AppError(
+      HTTP_STATUS.FORBIDDEN,
+      labels.distributorSaleInvoiceStoreNotAllowed,
+    );
+  }
+
+  // Date and store always come from the selected DC.
+  data = {
+    ...data,
+    InvoiceDate: dcDate,
+    Store: dcStoreId,
+  };
+
   const closeMonths = await repository.findUserCloseMonths(userId);
   if (isMonthClosed(data.InvoiceDate, closeMonths)) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.monthIsClosed);
@@ -250,6 +289,7 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(dist, access);
 
   const adminRaw = await repository.findAdministrative();
   if (!adminRaw) {
@@ -283,6 +323,18 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
         throw new AppError(
           HTTP_STATUS.NOT_FOUND,
           labels.deliveryChallanNotFound,
+        );
+      }
+      if (String(idOf(dc.Distrbutor) || dc.Distrbutor) !== String(data.Distrbutor)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.deliveryChallanNotFound,
+        );
+      }
+      if (String(idOf(dc.Store) || dc.Store) !== String(data.Store)) {
+        throw new AppError(
+          HTTP_STATUS.BAD_REQUEST,
+          labels.distributorSaleInvoiceStoreNotAllowed,
         );
       }
       if (dc.PostStatus === "Cancelled") {
@@ -327,6 +379,7 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
           InvoiceData: data.InvoiceData,
           Distrbutor: data.Distrbutor,
           Store: data.Store,
+          Location: dc.Location || data.Location || undefined,
           InvoiceDate: data.InvoiceDate,
           PostStatus: "Posted",
           DcNumber: data.DcNumber,
@@ -376,7 +429,7 @@ const withSaleOrderNumbers = async (rows = []) => {
   }));
 };
 
-export const distributorSaleInvoiceListService = async (query = {}) => {
+export const distributorSaleInvoiceListService = async (query = {}, user) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
   const hasPaging =
@@ -386,16 +439,18 @@ export const distributorSaleInvoiceListService = async (query = {}) => {
     limitRaw !== undefined &&
     limitRaw !== null &&
     String(limitRaw).trim() !== "";
+  const distributorIds = await distributorIdsForUserCity(user);
 
   // No page/limit → full list (payment receipt picker, etc.)
   if (!hasPaging) {
-    return await withSaleOrderNumbers(await repository.findAll());
+    return await withSaleOrderNumbers(await repository.findAll(distributorIds));
   }
 
   const page = await repository.findPage({
     page: pageRaw,
     limit: limitRaw,
     search: query.search,
+    distributorIds,
   });
   return {
     ...page,
@@ -410,7 +465,7 @@ export const distributorSaleInvoiceByDistributorsService = async (body = {}) => 
   return await repository.findByDistributors(distributorIds);
 };
 
-export const distributorSaleInvoiceDetailService = async (invoiceId) => {
+export const distributorSaleInvoiceDetailService = async (invoiceId, user) => {
   const raw = String(invoiceId ?? "").trim();
   let doc = await repository.findDetailedById(raw);
   // GL / voucher links open /DistrbutorInvoiceView/{DitributorInvoiceCode}.
@@ -427,6 +482,17 @@ export const distributorSaleInvoiceDetailService = async (invoiceId) => {
       labels.distributorSaleInvoiceNotFound,
     );
   }
+  if (!doc.Location && doc.DcNumber) {
+    doc.Location = await repository.findDcLocationByCode(doc.DcNumber);
+  }
+  const distId = doc.Distrbutor?._id ?? doc.Distrbutor;
+  const dist =
+    doc.Distrbutor && typeof doc.Distrbutor === "object" && doc.Distrbutor.City
+      ? doc.Distrbutor
+      : distId
+        ? await repository.findDistributorById(distId)
+        : null;
+  await assertDistributorInUserCity(dist, user);
   return doc;
 };
 
@@ -477,7 +543,7 @@ export const deleteDistributorSaleInvoiceService = async (data) => {
   }
 };
 
-export const distributorLedgerService = async (distributorId, asOfDate) => {
+export const distributorLedgerService = async (distributorId, asOfDate, user) => {
   const oid = toObjectId(distributorId);
   if (!oid) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.distributorNotFound);
@@ -487,6 +553,7 @@ export const distributorLedgerService = async (distributorId, asOfDate) => {
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(dist, user);
 
   // Invoice form only needs balance — skip full entry dump (was the slow path).
   const loaded = Number(await loadClientLedger(String(oid), asOfDate));
@@ -510,7 +577,7 @@ export const distributorLedgerService = async (distributorId, asOfDate) => {
   };
 };
 
-export const distributorPriceListService = async (distributorId) => {
+export const distributorPriceListService = async (distributorId, user) => {
   const oid = toObjectId(distributorId);
   if (!oid) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.distributorNotFound);
@@ -519,6 +586,7 @@ export const distributorPriceListService = async (distributorId) => {
   if (!result.distributor) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(result.distributor, user);
   // No assigned price list → still 200 so FE can fall back to product rates
   return {
     distributor: result.distributor,

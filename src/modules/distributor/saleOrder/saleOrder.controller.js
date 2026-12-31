@@ -21,7 +21,7 @@ export const createSaleOrderController = catchAsync(async (req, res) => {
 });
 
 export const saleOrderListController = catchAsync(async (req, res) => {
-  const result = await saleOrderListService(req.query || {});
+  const result = await saleOrderListService(req.query || {}, req.user);
   if (Array.isArray(result)) {
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
@@ -41,7 +41,7 @@ export const saleOrderListController = catchAsync(async (req, res) => {
 });
 
 export const saleOrderDetailController = catchAsync(async (req, res) => {
-  const data = await saleOrderDetailService(req.params.saleOrderId);
+  const data = await saleOrderDetailService(req.params.saleOrderId, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.saleOrderFetchedSuccessfully,
@@ -68,7 +68,7 @@ export const deleteSaleOrderController = catchAsync(async (req, res) => {
 });
 
 export const saleOrderCreditCheckController = catchAsync(async (req, res) => {
-  const data = await saleOrderCreditCheckService(req.body);
+  const data = await saleOrderCreditCheckService(req.body, req.user);
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.saleOrderCreditCheckedSuccessfully,

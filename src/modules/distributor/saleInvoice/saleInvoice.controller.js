@@ -40,7 +40,10 @@ export const deleteDistributorSaleInvoiceController = catchAsync(
 
 export const distributorSaleInvoiceListController = catchAsync(
   async (req, res) => {
-    const result = await distributorSaleInvoiceListService(req.query || {});
+    const result = await distributorSaleInvoiceListService(
+      req.query || {},
+      req.user,
+    );
     if (Array.isArray(result)) {
       sendResponse(res, HTTP_STATUS.OK, {
         success: true,
@@ -77,6 +80,7 @@ export const distributorSaleInvoiceDetailController = catchAsync(
   async (req, res) => {
     const data = await distributorSaleInvoiceDetailService(
       req.params.distributorSaleInvoiceId,
+      req.user,
     );
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
@@ -91,6 +95,7 @@ export const distributorLedgerController = catchAsync(async (req, res) => {
   const data = await distributorLedgerService(
     req.params.distributorId,
     asOf,
+    req.user,
   );
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
@@ -100,7 +105,10 @@ export const distributorLedgerController = catchAsync(async (req, res) => {
 });
 
 export const distributorPriceListController = catchAsync(async (req, res) => {
-  const data = await distributorPriceListService(req.params.distributorId);
+  const data = await distributorPriceListService(
+    req.params.distributorId,
+    req.user,
+  );
   sendResponse(res, HTTP_STATUS.OK, {
     success: true,
     message: labels.distributorPriceListFetchedSuccessfully,

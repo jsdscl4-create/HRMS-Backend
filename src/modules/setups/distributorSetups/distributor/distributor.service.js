@@ -3,6 +3,7 @@ import { AppError } from "../../../../errors/AppError.js";
 import { labels } from "../../../../labels/index.js";
 import { addCodes, getNextCode } from "../../../../utils/nextCode.js";
 import { withHashedPassword } from "../../../../utils/password.js";
+import { loadUserAccess } from "../../../../utils/userAccess.js";
 import {
   backfillDistributorsAdvanceDiscountPolicy,
   ensureZeroPercentPolicyId,
@@ -26,11 +27,22 @@ const withDefaultAdvanceDiscountPolicy = async (data) => {
   return { ...data, advanceDiscountPolicy: zeroPolicyId };
 };
 
+/** Price List is writable only when the logged-in user is isBoss. */
+const withoutPriceListUnlessBoss = async (data, userId) => {
+  const access = await loadUserAccess(userId);
+  if (access?.isBoss === true) return data;
+  if (!data || typeof data !== "object") return data;
+  const next = { ...data };
+  delete next.PriceList;
+  return next;
+};
+
 export const createDistributorService = async (data, userId) => {
   // model se aakhri code uthao, us se agla banao (01, 02 ...)
   const lastCode = await distributorRepository.findLastCode();
   const DistrbutorSystemCode = getNextCode(lastCode);
-  const withPolicy = await withDefaultAdvanceDiscountPolicy(data);
+  const scoped = await withoutPriceListUnlessBoss(data, userId);
+  const withPolicy = await withDefaultAdvanceDiscountPolicy(scoped);
   const doc = await withHashedPassword(
     { ...withPolicy, DistrbutorSystemCode },
     PASSWORD_FIELD,
@@ -48,19 +60,22 @@ export const bulkCreateDistributorService = async (data, userId) => {
     );
   const lastCode = await distributorRepository.findLastCode();
   const zeroPolicyId = await ensureZeroPercentPolicyId();
+  const access = await loadUserAccess(userId);
   const docs = await Promise.all(
     addCodes(data.entries, lastCode)
       .map(withSystemCode)
-      .map((entry) =>
-        withHashedPassword(
+      .map((entry) => {
+        const next = { ...entry };
+        if (access?.isBoss !== true) delete next.PriceList;
+        return withHashedPassword(
           {
-            ...entry,
+            ...next,
             advanceDiscountPolicy:
-              entry.advanceDiscountPolicy || zeroPolicyId || undefined,
+              next.advanceDiscountPolicy || zeroPolicyId || undefined,
           },
           PASSWORD_FIELD,
-        ),
-      ),
+        );
+      }),
   );
   return await distributorRepository.createMany(docs, userId);
 };
@@ -70,7 +85,8 @@ export const updateDistributorService = async (data, userId) => {
   const record = await distributorRepository.findById(distributorId);
   if (!record)
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
-  const fields = await withHashedPassword(rest, PASSWORD_FIELD);
+  const scoped = await withoutPriceListUnlessBoss(rest, userId);
+  const fields = await withHashedPassword(scoped, PASSWORD_FIELD);
   return await distributorRepository.updateById(distributorId, fields, userId);
 };
 

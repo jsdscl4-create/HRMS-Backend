@@ -102,7 +102,7 @@ export class CustomerRepository {
 
     let query = Customer.find(filter)
       .select(
-        "CutomerName CustomerName code SalesFlowRef Store AdvanceTaxApply Filler",
+        "CutomerName CustomerName code SalesFlowRef Store AdvanceTaxApply Filler City",
       )
       .sort({ CutomerName: 1 });
 

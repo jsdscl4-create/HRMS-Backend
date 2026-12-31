@@ -9,7 +9,7 @@ import {
 
 export const orderBookerAchievementQueryController = catchAsync(
   async (req, res) => {
-    const data = await orderBookerAchievementService(req.body);
+    const data = await orderBookerAchievementService(req.body, req.user);
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
       message:
@@ -23,7 +23,7 @@ export const orderBookerAchievementQueryController = catchAsync(
 export const orderBookerAchievementExportController = catchAsync(
   async (req, res) => {
     try {
-      await orderBookerAchievementExportService(req.filters, res);
+      await orderBookerAchievementExportService(req.filters, res, req.user);
     } catch (error) {
       if (res.headersSent) {
         res.destroy(error);

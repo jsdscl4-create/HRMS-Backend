@@ -4,7 +4,7 @@ import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { populateLean } from "../../../utils/safeRef.js";
 
 const accountSelect = "AccountCode AccountName Stage Type";
-const storeSelect = "code StoreName";
+const storeSelect = "code StoreName Location";
 const clientSelect = "code CutomerName";
 const distributorSelect = "DistrbutorSystemCode DistrbutorName";
 const vendorSelect = "code VendorName";
@@ -16,7 +16,11 @@ const detailPopulate = [
   { path: "VoucharData.Distrbutor", select: distributorSelect },
   { path: "VoucharData.Transporter", select: transporterSelect },
   { path: "VoucharData.vendor", select: vendorSelect },
-  { path: "VoucharData.store", select: storeSelect },
+  {
+    path: "VoucharData.store",
+    select: storeSelect,
+    populate: { path: "Location", select: "code LocationName" },
+  },
   { path: "createdBy", select: "firstname lastname username" },
 ];
 

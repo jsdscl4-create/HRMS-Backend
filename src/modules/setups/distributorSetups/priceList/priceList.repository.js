@@ -155,7 +155,7 @@ export class PriceListRepository {
       PriceListStatus: "Active",
     })
       .select(
-        "PriceListNumber PriceListName PriceListStatus PriceListDate SchemeDateFrom SchemeDateTo createdAt",
+        "PriceListNumber PriceListName PriceListStatus PriceListDate SchemeDateFrom SchemeDateTo isBoss createdAt",
       )
       .sort({ createdAt: -1 })
       .lean();

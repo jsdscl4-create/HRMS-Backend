@@ -169,6 +169,12 @@ export class PaymentReceivedRepository {
     );
   }
 
+  /** Linked receipt voucher — BR after accept, or a legacy PRC. */
+  async findLinkedVoucherById(_id, session) {
+    if (!_id || !mongoose.isValidObjectId(_id)) return null;
+    return await Voucher.findById(_id).session(session ?? null);
+  }
+
   async findVoucherByNumber(VoucherNumber, session) {
     const number = String(VoucherNumber ?? "").trim();
     if (!number) return null;
@@ -180,18 +186,15 @@ export class PaymentReceivedRepository {
 
   async deleteVoucherById(_id, session) {
     if (!_id) return null;
-    return await Voucher.findOneAndDelete(
-      { _id, VoucherType: "PRC" },
-      { session },
-    );
+    return await Voucher.findByIdAndDelete(_id, { session });
   }
 
   async setVoucherPosted(_id, posted, session) {
     if (!_id) return null;
-    return await Voucher.findOneAndUpdate(
-      { _id, VoucherType: "PRC" },
+    return await Voucher.findByIdAndUpdate(
+      _id,
       { status: posted },
-      { returnDocument: 'after', session },
+      { returnDocument: "after", session },
     );
   }
 }

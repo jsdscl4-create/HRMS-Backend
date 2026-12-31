@@ -265,22 +265,47 @@ const applyStoreToAllLines = (voucher, storeId) => {
 const lookupSourceInvoiceStore = async (voucher, session) => {
   const type = text(voucher?.VoucherType);
   if (type === "SL" || type === "Co") {
-    return lookupInvoiceStore(sourceInvoiceNumber(voucher, ["SL", "Co"]), session);
+    const refs = refVariants(sourceInvoiceNumber(voucher, ["SL", "Co"]));
+    return (await findSalesInvoiceStore(refs, session)) || missingStore;
   }
   if (type === "SR" || type === "RSO" || type === "CoR") {
-    return lookupInvoiceStore(
+    const refs = refVariants(
       sourceInvoiceNumber(voucher, ["SR", "RSO", "CoR"]),
-      session,
+    );
+    return (
+      (await findByFieldStore(
+        SalesInvoiceReturn,
+        ["SalesReturnNumber", "SalesFlowRef"],
+        refs,
+        session,
+      )) || missingStore
     );
   }
   if (type === "PR") {
-    return lookupInvoiceStore(sourceInvoiceNumber(voucher, ["PR"]), session);
+    const refs = refVariants(sourceInvoiceNumber(voucher, ["PR"]));
+    return (
+      (await findByFieldStore(
+        PurchaseInvoice,
+        ["PurchaseInvoice", "SalesFlowRef", "invoiceCode"],
+        refs,
+        session,
+      )) || missingStore
+    );
   }
   if (type === "Prr") {
-    return lookupInvoiceStore(sourceInvoiceNumber(voucher, ["Prr"]), session);
+    const refs = refVariants(sourceInvoiceNumber(voucher, ["Prr"]));
+    return (
+      (await findByFieldStore(
+        PurchaseReturn,
+        ["PurchaseReturn", "SalesFlowRef", "returnCode"],
+        refs,
+        session,
+      )) || missingStore
+    );
   }
   if (type === "DSL") {
-    return lookupInvoiceStore(sourceInvoiceNumber(voucher, ["DSL"]), session);
+    const refs = refVariants(sourceInvoiceNumber(voucher, ["DSL"]));
+    return (await findDistributorInvoiceStore(refs, session)) || missingStore;
   }
   return missingStore;
 };
@@ -298,9 +323,13 @@ export const stampVoucherStoresFromInvoice = async (voucher, session) => {
     return voucher;
   }
 
-  await stampSalesInvoiceStoreOnLines(voucher.VoucharData, session);
   const source = await lookupSourceInvoiceStore(voucher, session);
-  if (source.found) applyStoreToAllLines(voucher, source.storeId);
+  if (source.found) {
+    applyStoreToAllLines(voucher, source.storeId);
+    return voucher;
+  }
+
+  await stampSalesInvoiceStoreOnLines(voucher.VoucharData, session);
   return voucher;
 };
 

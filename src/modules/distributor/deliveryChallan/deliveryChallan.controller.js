@@ -80,6 +80,7 @@ export const deliveryChallanDeliveredByDistributorController = catchAsync(
   async (req, res) => {
     const data = await deliveryChallanDeliveredByDistributorService(
       req.params.distributorId,
+      req.user,
     );
     sendResponse(res, HTTP_STATUS.OK, {
       success: true,
