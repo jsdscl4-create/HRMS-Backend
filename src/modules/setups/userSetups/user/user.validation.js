@@ -213,6 +213,8 @@ export const createUserSchema = z
 export const updateUserSchema = z
   .object({
     ...userShape,
+    // Keep ChartOfAccounts unchanged when the update body omits it.
+    ChartOfAccounts: idList("Chart of accounts").optional(),
     // Admin reset from Edit User (optional)
     password: z
       .string({ message: "Password is required" })

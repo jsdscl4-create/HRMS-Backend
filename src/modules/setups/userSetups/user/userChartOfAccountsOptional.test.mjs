@@ -47,4 +47,23 @@ assert.equal(
 );
 assert.deepEqual(updatedEmpty.data.ChartOfAccounts, []);
 
+const updatedWithoutAccounts = updateUserSchema.safeParse({
+  userId,
+  firstname: "keepcoa",
+});
+assert.equal(
+  updatedWithoutAccounts.success,
+  true,
+  updatedWithoutAccounts.success
+    ? ""
+    : updatedWithoutAccounts.error.issues[0]?.message,
+);
+assert.equal(
+  Object.prototype.hasOwnProperty.call(
+    updatedWithoutAccounts.data,
+    "ChartOfAccounts",
+  ),
+  false,
+);
+
 console.log("userChartOfAccountsOptional.test.mjs passed");
