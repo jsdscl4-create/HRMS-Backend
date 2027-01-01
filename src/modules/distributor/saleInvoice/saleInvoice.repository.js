@@ -117,6 +117,15 @@ export class DistributorSaleInvoiceRepository {
     return dc?.Location || null;
   }
 
+  async findDcBiltyNumberByCode(dcCode) {
+    const code = String(dcCode ?? "").trim();
+    if (!code) return "";
+    const dc = await OrderDc.findOne({ DCCode: code })
+      .select("BiltyNumber")
+      .lean();
+    return String(dc?.BiltyNumber || "").trim();
+  }
+
   /** Sale order numbers stored on each DC line, keyed by DC code. */
   async findSaleOrderNumbersByDcCodes(dcCodes = []) {
     const codes = [
@@ -140,6 +149,25 @@ export class DistributorSaleInvoiceRepository {
         ),
       ];
       byDc.set(String(dc.DCCode), orders);
+    }
+    return byDc;
+  }
+
+  async findDcBiltyNumbersByDcCodes(dcCodes = []) {
+    const codes = [
+      ...new Set(
+        (Array.isArray(dcCodes) ? dcCodes : [])
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    const byDc = new Map();
+    if (!codes.length) return byDc;
+    const rows = await OrderDc.find({ DCCode: mongoose.trusted({ $in: codes }) })
+      .select("DCCode BiltyNumber")
+      .lean();
+    for (const dc of rows) {
+      byDc.set(String(dc.DCCode), String(dc?.BiltyNumber || "").trim());
     }
     return byDc;
   }

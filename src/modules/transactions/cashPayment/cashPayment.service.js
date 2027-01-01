@@ -8,6 +8,7 @@ import {
   getNextCashPaymentVoucherNumber,
 } from "../../../utils/voucherCode.js";
 import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
+import { orderPaymentVoucherLines } from "../../../utils/voucherLineOrder.js";
 import { CashPaymentRepository } from "./cashPayment.repository.js";
 
 const cashPaymentRepository = new CashPaymentRepository();
@@ -91,7 +92,10 @@ const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit 
 });
 
 export const createCashPaymentService = async (data, userId) => {
-  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const VoucharData = orderPaymentVoucherLines(
+    await applyTransporterControlAccounts(data.VoucharData),
+    data.VoucherMainAccount,
+  );
   const posted = { ...data, VoucharData };
   const { TotalDebit, TotalCredit } = assertCpBalance(posted);
   const session = await mongoose.startSession();
@@ -164,8 +168,11 @@ export const updateCashPaymentService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? existing.VoucherMainAccount,
-        VoucharData: await applyTransporterControlAccounts(
-          payload.VoucharData ?? existing.VoucharData,
+        VoucharData: orderPaymentVoucherLines(
+          await applyTransporterControlAccounts(
+            payload.VoucharData ?? existing.VoucharData,
+          ),
+          payload.VoucherMainAccount ?? existing.VoucherMainAccount,
         ),
       };
       const { TotalDebit, TotalCredit } = assertCpBalance(next);

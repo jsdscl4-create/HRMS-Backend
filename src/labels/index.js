@@ -790,6 +790,8 @@ export const labels = {
     "Cannot clear cheque after Rejected / Return To Customer / Bounce",
   customerChequeCannotChangeAfterRollback:
     "Cannot change status after Rejected / Return To Customer / Bounce",
+  customerChequeActionDateRequired: "Date is required",
+  customerChequeActionDateInvalid: "Date is invalid",
   customerChequeClearAccountsRequired:
     "VoucherMainAccount and Account are required to clear cheque",
   customerChequeClearAmountInvalid: "Clear amount must be greater than 0",

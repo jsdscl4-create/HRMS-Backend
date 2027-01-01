@@ -14,6 +14,7 @@ import {
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
 import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
+import { orderJournalVoucherLines } from "../../../utils/voucherLineOrder.js";
 import { JournalVoucherRepository } from "./journalVoucher.repository.js";
 
 const journalVoucherRepository = new JournalVoucherRepository();
@@ -105,7 +106,9 @@ const knockoffMeta = (voucher) => ({
 export const createJournalVoucherService = async (data, userId) => {
   const voucherDate = normalizeVoucherDate(data.VoucherDate);
   await assertMonthOpen(voucherDate, userId);
-  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const VoucharData = orderJournalVoucherLines(
+    await applyTransporterControlAccounts(data.VoucharData),
+  );
   const { TotalDebit, TotalCredit } = assertJvBalance(VoucharData);
   // normal JV knockoff: Ref / Slip only (invoice adjust alag API me hai)
   const invoiceData = buildKnockoffFromVoucharData(VoucharData);
@@ -219,8 +222,10 @@ export const updateJournalVoucherService = async (data, userId) => {
         session,
       });
 
-      const rows = await applyTransporterControlAccounts(
-        payload.VoucharData ?? doc.VoucharData,
+      const rows = orderJournalVoucherLines(
+        await applyTransporterControlAccounts(
+          payload.VoucharData ?? doc.VoucharData,
+        ),
       );
       const { TotalDebit, TotalCredit } = assertJvBalance(rows);
       const invoiceData = buildKnockoffFromVoucharData(rows);
