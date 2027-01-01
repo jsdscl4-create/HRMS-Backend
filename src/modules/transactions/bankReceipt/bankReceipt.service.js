@@ -9,6 +9,7 @@ import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
+import { orderReceiptVoucherLines } from "../../../utils/voucherLineOrder.js";
 import { BankReceiptRepository } from "./bankReceipt.repository.js";
 
 const bankReceiptRepository = new BankReceiptRepository();
@@ -16,7 +17,8 @@ const bankReceiptRepository = new BankReceiptRepository();
 const accountIdOf = (value) => String(value?._id ?? value ?? "").trim();
 
 /**
- * Receipt: party Credit >= party Debit; main Debit = Credit - Debit (net > 0).
+ * Receipt: party Credit >= party Debit; main Debit = Credit - Debit (net >= 0).
+ * Equal Debit and Credit still posts a main-account Debit 0 line.
  */
 const assertBrBalance = (data) => {
   const mainId = accountIdOf(data.VoucherMainAccount);
@@ -43,7 +45,7 @@ const assertBrBalance = (data) => {
   const net = Number((partyCredit - partyDebit).toFixed(2));
   if (
     partyCredit <= 0 ||
-    net <= 0 ||
+    net < 0 ||
     Math.abs(mainDebit - net) > 0.01 ||
     Math.abs(totalDebit - totalCredit) > 0.01
   ) {
@@ -106,7 +108,10 @@ const writeBankReceipt = async (data, userId, VoucharData, totals, session) => {
 };
 
 export const createBankReceiptService = async (data, userId, session) => {
-  const VoucharData = await applyPartyControlAccounts(data.VoucharData);
+  const VoucharData = orderReceiptVoucherLines(
+    await applyPartyControlAccounts(data.VoucharData),
+    data.VoucherMainAccount,
+  );
   const posted = { ...data, VoucharData };
   const totals = assertBrBalance(posted);
 
@@ -169,8 +174,11 @@ export const updateBankReceiptService = async (data, userId) => {
   const next = {
     VoucherMainAccount:
       payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-    VoucharData: await stampSalesInvoiceStoreOnLines(
-      await applyPartyControlAccounts(payload.VoucharData ?? doc.VoucharData),
+    VoucharData: orderReceiptVoucherLines(
+      await stampSalesInvoiceStoreOnLines(
+        await applyPartyControlAccounts(payload.VoucharData ?? doc.VoucharData),
+      ),
+      payload.VoucherMainAccount ?? doc.VoucherMainAccount,
     ),
   };
   const { TotalDebit, TotalCredit } = assertBrBalance(next);
