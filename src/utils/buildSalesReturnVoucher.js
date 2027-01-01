@@ -236,7 +236,7 @@ export const buildSalesReturnVoucher = (invoice, admin) => {
   if (absGap > SR_VOUCHER_ROUNDING_MAX) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
-      labels.salesInvoiceVoucherRoundingTooLarge ||
+      labels.salesInvoiceReturnVoucherRoundingTooLarge ||
         `Sales return voucher rounding difference ${absGap} exceeds max ${SR_VOUCHER_ROUNDING_MAX}`,
     );
   }
