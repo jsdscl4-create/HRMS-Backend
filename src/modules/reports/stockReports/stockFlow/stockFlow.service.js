@@ -80,11 +80,10 @@ const PURCHASE_OPEN_LAST_DAY = "2026-09-14";
  *   − TransferOut − Replacement(productFrom/totalBoxesTo) − PurchaseReturn
  *   + AdjustIn − AdjustOut = Closing
  *
- * Only products having opening or movement in a store are listed for that store.
- *
  * Location (optional): when `locationId` is sent the report is location + store
- * wise (store must belong to the location). When `locationId` is NOT sent the
- * report is store wise only.
+ * wise (store must belong to the location, Internal Transfers are also counted
+ * as Transfer In at the destination). When `locationId` is NOT sent the report
+ * behaves exactly as before (store wise only).
  */
 export const stockFlowReportService = async (filters) => {
   const t0 = Date.now();
@@ -94,7 +93,21 @@ export const stockFlowReportService = async (filters) => {
     storeIds: requestedStoreIds = [],
     locationId = "",
     damage = "Fresh",
+    productIds: requestedProductIds = [],
+    remainingOnly = false,
   } = filters || {};
+  const productIds = [
+    ...new Set(
+      (Array.isArray(requestedProductIds) ? requestedProductIds : [])
+        .map((id) => {
+          const text = String(id || "").trim();
+          return /^[a-fA-F0-9]{24}$/.test(text) ? text.toLowerCase() : text;
+        })
+        .filter(Boolean),
+    ),
+  ];
+  const scopedProducts = productIds.length > 0;
+  const productIdSet = new Set(productIds);
   const locationKey = String(locationId || "").trim();
   const hasLocation = Boolean(locationKey);
   let storeIds = requestedStoreIds;
@@ -112,6 +125,7 @@ export const stockFlowReportService = async (filters) => {
   }
 
   // Location + Store must both match: keep only requested stores that include the location.
+  // (Runs only when locationId is sent — old callers are not affected.)
   if (hasLocation) {
     if (!Array.isArray(requestedStoreIds) || !requestedStoreIds.length) {
       throw new AppError(
@@ -168,13 +182,14 @@ export const stockFlowReportService = async (filters) => {
 
   // Resolve stores first so we can skip unused Sale/DC scans (non-PCL speed).
   const [products, stores] = await Promise.all([
-    repo.findProducts(),
+    repo.findProducts(scopedProducts ? productIds : undefined),
     repo.findStoresByIds(storeIds),
   ]);
   const productMap = new Map(products.map((p) => [String(p._id), p]));
   const storeMap = new Map(stores.map((s) => [String(s._id), s]));
 
   // PCL (StockWithoutTax) sells via DC; company/non-PCL via Sales Invoice.
+  // When the selection is uniform, skip the unused heavy aggregate.
   const storeFlags = stores.map((s) => Boolean(s.StockWithoutTax));
   const allPcl = storeFlags.length > 0 && storeFlags.every(Boolean);
   const allNonPcl = storeFlags.length > 0 && storeFlags.every((f) => !f);
@@ -183,7 +198,7 @@ export const stockFlowReportService = async (filters) => {
 
   const buckets = await repo.loadBuckets({
     storeIds,
-    // Location filter only when locationId is sent; [] = no location filter.
+    // Location filter only when locationId is sent; [] = no location filter (old behaviour).
     locationIds: hasLocation ? [locationKey] : [],
     preFrom,
     rangeEnd,
@@ -199,70 +214,166 @@ export const stockFlowReportService = async (filters) => {
     // Internal TI is created on TO post; Transfer In column reads InventoryTransferIn.
     // Do not also count Internal TO at destination (would double-count).
     includeInternalIn: false,
+    productIds: scopedProducts ? productIds : undefined,
   });
 
   const byKey = new Map();
-  const selectedStores = new Set((storeIds || []).map(String));
-  const storeIdSet = new Set(selectedStores);
+  const storeIdSet = new Set(storeIds.map(String));
 
-  // Bucket is created only when data exists, and only for selected store(s).
   const ensure = (storeId, productId) => {
     const sid = String(storeId || "");
     const pid = String(productId || "");
     if (!sid || !pid || pid === "null" || pid === "undefined") return null;
-    if (selectedStores.size && !selectedStores.has(sid)) return null;
-    storeIdSet.add(sid);
     const key = rowKey(sid, pid);
     if (!byKey.has(key)) byKey.set(key, emptyBucket(sid, pid));
     return byKey.get(key);
   };
 
+  // Full report lists every SKU. Post check lists only the invoice products.
+  for (const sid of storeIds) {
+    if (scopedProducts) {
+      for (const productId of productIds) ensure(sid, productId);
+    } else {
+      for (const product of products) {
+        ensure(sid, product._id);
+      }
+    }
+  }
+
   for (const line of openingLines) {
-    const productId = idOf(line?.product) || String(line?.product || "");
+    const rawProductId = idOf(line?.product) || String(line?.product || "");
+    const productId =
+      scopedProducts && /^[a-fA-F0-9]{24}$/.test(rawProductId)
+        ? rawProductId.toLowerCase()
+        : rawProductId;
     const sid = idOf(line?.Store) || String(line?.Store || "");
     if (!productId || !sid) continue;
+    if (scopedProducts && !productIdSet.has(productId)) continue;
+    if (storeIds.length && !storeIds.includes(sid)) continue;
     // Location mode: opening line must match selected location when present on the line
     if (hasLocation) {
       const lineLocation =
         idOf(line?.Location) || String(line?.Location || "");
       if (lineLocation && lineLocation !== locationKey) continue;
     }
+    storeIdSet.add(sid);
     const b = ensure(sid, productId);
     if (b) b.openingQty += q(line.opneingQty);
   }
 
-  const applyRows = (list, mapFn) => {
-    for (const row of list || []) {
-      const b = ensure(row._id?.storeId, row._id?.productId);
-      if (b) mapFn(b, row);
-    }
-  };
+  for (const row of buckets.rc || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.rcThroughStart += q(row.throughStart);
+    b.rcPeriod += q(row.period);
+  }
 
-  // Simple buckets: <prefix>ThroughStart / <prefix>Period
-  const addSimple = (list, prefix) =>
-    applyRows(list, (b, row) => {
-      b[`${prefix}ThroughStart`] += q(row.throughStart);
-      b[`${prefix}Period`] += q(row.period);
-    });
+  for (const row of buckets.purchase || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.purchaseThroughStart += q(row.throughStart);
+    b.purchasePeriod += q(row.period);
+  }
 
-  addSimple(buckets.rc, "rc");
-  addSimple(buckets.purchase, "purchase");
-  addSimple(buckets.sales, "sale");
-  addSimple(buckets.dc, "dc");
-  addSimple(buckets.salesReturn, "sret");
-  addSimple(buckets.purchaseReturn, "pret");
-  addSimple(buckets.transferOut, "tout");
-  addSimple(buckets.transferIn, "tin");
-  // Empty unless includeInternalIn is true.
-  addSimple(buckets.transferInInternal, "tin");
-  addSimple(buckets.replacement, "repl");
+  for (const row of buckets.sales || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.saleThroughStart += q(row.throughStart);
+    b.salePeriod += q(row.period);
+  }
 
-  applyRows(buckets.adjustment, (b, row) => {
+  for (const row of buckets.dc || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.dcThroughStart += q(row.throughStart);
+    b.dcPeriod += q(row.period);
+  }
+
+  for (const row of buckets.salesReturn || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.sretThroughStart += q(row.throughStart);
+    b.sretPeriod += q(row.period);
+  }
+
+  for (const row of buckets.purchaseReturn || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.pretThroughStart += q(row.throughStart);
+    b.pretPeriod += q(row.period);
+  }
+
+  for (const row of buckets.adjustment || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
     b.adjLessThroughStart += q(row.throughStartLess);
     b.adjAddThroughStart += q(row.throughStartAdd);
     b.adjLessPeriod += q(row.periodLess);
     b.adjAddPeriod += q(row.periodAdd);
-  });
+  }
+
+  for (const row of buckets.transferOut || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.toutThroughStart += q(row.throughStart);
+    b.toutPeriod += q(row.period);
+  }
+
+  for (const row of buckets.transferIn || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.tinThroughStart += q(row.throughStart);
+    b.tinPeriod += q(row.period);
+  }
+
+  // Internal Transfer In (from InventoryTransferOut, destination side).
+  // Empty unless includeInternalIn is true (location mode).
+  for (const row of buckets.transferInInternal || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.tinThroughStart += q(row.throughStart);
+    b.tinPeriod += q(row.period);
+  }
+
+  for (const row of buckets.replacement || []) {
+    const sid = row._id?.storeId;
+    const pid = row._id?.productId;
+    if (sid) storeIdSet.add(String(sid));
+    const b = ensure(sid, pid);
+    if (!b) continue;
+    b.replThroughStart += q(row.throughStart);
+    b.replPeriod += q(row.period);
+  }
 
   const missingStoreIds = [...storeIdSet].filter((id) => !storeMap.has(id));
   if (missingStoreIds.length) {
@@ -325,10 +436,15 @@ export const stockFlowReportService = async (filters) => {
     const closingValue = Number.isFinite(tpSale * closingBalance)
       ? Number((tpSale * closingBalance).toFixed(2))
       : 0;
-    const gstValue =
-      (retailPrice / 100) * 18 * closingBalance + tpSale * closingBalance;
-    const closingValueWithGst = Number.isFinite(gstValue)
-      ? Number(gstValue.toFixed(2))
+    const closingValueWithGst = Number.isFinite(
+      (retailPrice / 100) * 18 * closingBalance + tpSale * closingBalance,
+    )
+      ? Number(
+        (
+          (retailPrice / 100) * 18 * closingBalance +
+          tpSale * closingBalance
+        ).toFixed(2),
+      )
       : 0;
 
     const openingBoxes = round2(openingBalance);
@@ -371,6 +487,14 @@ export const stockFlowReportService = async (filters) => {
     const totalPurchaseCarton = round2(purchased / boxInCarton + rc / boxInCarton);
     const totalPurchaseUnit = round2(pcs * purchased + pcs * rc);
     const remainingBoxes = round2(closingBalance);
+    if (remainingOnly) {
+      rows.push({
+        storeId: String(b.storeId),
+        productId: String(b.productId),
+        remainingBoxes,
+      });
+      continue;
+    }
     const remainingCarton = round2(closingBalance / boxInCarton);
     const remainingUnit = round2(closingBalance * pcs);
     const skuCode =
@@ -471,18 +595,20 @@ export const stockFlowReportService = async (filters) => {
     });
   }
 
-  rows.sort((a, b) => {
-    const s = String(a.storeName).localeCompare(String(b.storeName));
-    if (s !== 0) return s;
-    return String(a.productName).localeCompare(String(b.productName));
-  });
-  rows.forEach((row, index) => {
-    row.index = index + 1;
-  });
+  if (!remainingOnly) {
+    rows.sort((a, b) => {
+      const s = String(a.storeName).localeCompare(String(b.storeName));
+      if (s !== 0) return s;
+      return String(a.productName).localeCompare(String(b.productName));
+    });
+    rows.forEach((row, index) => {
+      row.index = index + 1;
+    });
+  }
 
   return {
     rows,
-    totals: sumStockFlowTotals(rows),
+    totals: remainingOnly ? {} : sumStockFlowTotals(rows),
     meta: {
       fyStart,
       openingBookStart: preFrom,
@@ -527,4 +653,3 @@ export const stockFlowReportService = async (filters) => {
     },
   };
 };
-

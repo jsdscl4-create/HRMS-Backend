@@ -151,6 +151,25 @@ const productIdOk = {
   _productId: { $nin: [null, "", "null", "undefined"] },
 };
 
+const normalizeProductIds = (productIds) => [
+  ...new Set(
+    (Array.isArray(productIds) ? productIds : [])
+      .map((id) => {
+        const objectId = toObjectId(id);
+        if (objectId) return String(objectId);
+        return String(id || "").trim();
+      })
+      .filter((id) => id && id !== "null" && id !== "undefined"),
+  ),
+];
+
+/** Full report keeps every product. Post check passes only invoice products. */
+const productScopeMatch = (productIds) => {
+  const ids = normalizeProductIds(productIds);
+  if (!ids.length) return productIdOk;
+  return { _productId: { $in: ids } };
+};
+
 /** Early string-date bounds for indexed fields (avoid full collection scan). */
 const earlyDateMatch = (field, from, to) => {
   if (!from || !to) return {};
@@ -175,12 +194,21 @@ export const StockFlowRepository = {
   findOpeningForFy: async (fyStart) =>
     StockFlowRepository.findOpeningForStart(fyStart),
 
-  findProducts: () =>
-    Sku.find({})
+  findProducts: (productIds) => {
+    const ids = normalizeProductIds(productIds);
+    const scoped = Array.isArray(productIds);
+    const filter = scoped ? objectIdIn(ids) : null;
+    const query = !scoped
+      ? Sku.find({})
+      : filter
+        ? Sku.find({ _id: filter })
+        : Sku.find({ _id: { $in: [] } });
+    return query
       .select(
         "ProductName BoxinCarton PcsinBox TPSale RetailPrice salesFlowRef code mastercode",
       )
-      .lean(),
+      .lean();
+  },
 
   findStoresByIds: async (storeIds = []) => {
     const filter = objectIdIn(storeIds);
@@ -813,6 +841,8 @@ export const StockFlowRepository = {
     skipSales = false,
     /** When true (non-PCL company stores), skip DC aggs. */
     skipDc = false,
+    /** When set, aggregates only these products. Omit for the full report. */
+    productIds,
     /**
      * When true, Internal Transfers (stored only in InventoryTransferOut, with
      * StoreTo / LocationTo) are also counted as Transfer In at the destination.
@@ -903,7 +933,7 @@ export const StockFlowRepository = {
             }),
           },
         },
-        { $match: productIdOk },
+        { $match: productScopeMatch(productIds) },
         {
           $lookup: {
             from: Sku.collection.collectionName,
@@ -969,7 +999,7 @@ export const StockFlowRepository = {
             _piBox: purchaseBoxExpr,
           },
         },
-        { $match: productIdOk },
+        { $match: productScopeMatch(productIds) },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
@@ -1017,7 +1047,7 @@ export const StockFlowRepository = {
           },
           {
             $match: {
-              ...productIdOk,
+              ...productScopeMatch(productIds),
               _saleBox: { $gt: 0 },
             },
           },
@@ -1073,7 +1103,7 @@ export const StockFlowRepository = {
           },
           {
             $match: {
-              ...productIdOk,
+              ...productScopeMatch(productIds),
               _dcBox: { $gt: 0 },
             },
           },
@@ -1154,7 +1184,7 @@ export const StockFlowRepository = {
         },
         {
           $match: {
-            ...productIdOk,
+            ...productScopeMatch(productIds),
             _sretBox: { $gt: 0 },
           },
         },
@@ -1202,7 +1232,7 @@ export const StockFlowRepository = {
             _pretBox: purchaseReturnBoxExpr,
           },
         },
-        { $match: productIdOk },
+        { $match: productScopeMatch(productIds) },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
@@ -1254,7 +1284,7 @@ export const StockFlowRepository = {
             }),
           },
         },
-        { $match: productIdOk },
+        { $match: productScopeMatch(productIds) },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
@@ -1317,7 +1347,7 @@ export const StockFlowRepository = {
             _toutBox: transferBoxExpr,
           },
         },
-        { $match: productIdOk },
+        { $match: productScopeMatch(productIds) },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
@@ -1363,7 +1393,7 @@ export const StockFlowRepository = {
             _tinBox: transferBoxExpr,
           },
         },
-        { $match: productIdOk },
+        { $match: productScopeMatch(productIds) },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
@@ -1419,7 +1449,7 @@ export const StockFlowRepository = {
               _tinBox: transferBoxExpr,
             },
           },
-          { $match: productIdOk },
+          { $match: productScopeMatch(productIds) },
           {
             $group: {
               _id: { storeId: "$_storeId", productId: "$_productId" },
@@ -1469,7 +1499,7 @@ export const StockFlowRepository = {
             _replBox: replacementBoxExpr,
           },
         },
-        { $match: productIdOk },
+        { $match: productScopeMatch(productIds) },
         {
           $group: {
             _id: { storeId: "$_storeId", productId: "$_productId" },
