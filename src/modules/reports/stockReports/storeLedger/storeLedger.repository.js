@@ -85,6 +85,7 @@ const voucherPipeline = (startDate, endDate) => [
       Credit: toAmountExpr("$VoucharData.Credit"),
       Debit: toAmountExpr("$VoucharData.Debit"),
       ClientRef2: { $ifNull: ["$VoucharData.ClientRef2", ""] },
+      Ref: { $ifNull: ["$VoucharData.Ref", ""] },
       Narration: { $ifNull: ["$VoucharData.Narration", ""] },
       Chq: { $ifNull: ["$VoucharData.Chq", "$VoucharData.chq"] },
       VoucherType: 1,
@@ -123,6 +124,7 @@ const receiptPipeline = (startDate, endDate) => [
       Credit: toAmountExpr("$ReciptData.Credit"),
       Debit: toAmountExpr("$ReciptData.Debit"),
       ClientRef2: { $ifNull: ["$ReciptData.ClientRef2", ""] },
+      Ref: { $ifNull: ["$ReciptData.Ref", ""] },
       Narration: { $ifNull: ["$ReciptData.Narration", ""] },
       Chq: { $ifNull: ["$ReciptData.Chq", "$ReciptData.chq"] },
       VoucherType: { $literal: "BR" },
@@ -147,7 +149,12 @@ export class StoreLedgerRepository {
     try {
       return await SalesInvoice.collection
         .find(
-          { SalesInvoice: { $in: invoiceNos } },
+          {
+            $or: [
+              { SalesInvoice: { $in: invoiceNos } },
+              { SalesFlowRef: { $in: invoiceNos } },
+            ],
+          },
           {
             projection: {
               SalesInvoice: 1,

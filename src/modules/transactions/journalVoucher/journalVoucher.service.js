@@ -14,7 +14,6 @@ import {
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
 import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
-import { orderJournalVoucherLines } from "../../../utils/voucherLineOrder.js";
 import { JournalVoucherRepository } from "./journalVoucher.repository.js";
 
 const journalVoucherRepository = new JournalVoucherRepository();
@@ -103,15 +102,24 @@ const knockoffMeta = (voucher) => ({
   VoucherDate: voucher.VoucherDate,
 });
 
+/** JV: Slip is reference only — knockoff invoice comes from Ref. */
+const jvKnockoff = (rows) =>
+  buildKnockoffFromVoucharData(
+    (rows || []).map((row) => {
+      const line =
+        typeof row?.toObject === "function" ? row.toObject() : { ...row };
+      delete line.Slip;
+      return line;
+    }),
+  );
+
 export const createJournalVoucherService = async (data, userId) => {
   const voucherDate = normalizeVoucherDate(data.VoucherDate);
   await assertMonthOpen(voucherDate, userId);
-  const VoucharData = orderJournalVoucherLines(
-    await applyTransporterControlAccounts(data.VoucharData),
-  );
+  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
   const { TotalDebit, TotalCredit } = assertJvBalance(VoucharData);
-  // normal JV knockoff: Ref / Slip only (invoice adjust alag API me hai)
-  const invoiceData = buildKnockoffFromVoucharData(VoucharData);
+  // JV knockoff: Ref only (Slip is reference; invoice adjust alag API me hai)
+  const invoiceData = jvKnockoff(VoucharData);
 
   const session = await mongoose.startSession();
   try {
@@ -214,21 +222,20 @@ export const updateJournalVoucherService = async (data, userId) => {
       await assertMonthOpen(doc.VoucherDate, userId);
       await assertMonthOpen(nextDate, userId);
 
-      const oldKnockoff = buildKnockoffFromVoucharData(doc.VoucharData);
       await applyInvoiceKnockoff({
-        invoiceData: oldKnockoff.length ? oldKnockoff : doc.invoiceData || [],
+        invoiceData: doc.invoiceData?.length
+          ? doc.invoiceData
+          : jvKnockoff(doc.VoucharData),
         meta: knockoffMeta(doc),
         reverse: true,
         session,
       });
 
-      const rows = orderJournalVoucherLines(
-        await applyTransporterControlAccounts(
-          payload.VoucharData ?? doc.VoucharData,
-        ),
+      const rows = await applyTransporterControlAccounts(
+        payload.VoucharData ?? doc.VoucharData,
       );
       const { TotalDebit, TotalCredit } = assertJvBalance(rows);
-      const invoiceData = buildKnockoffFromVoucharData(rows);
+      const invoiceData = jvKnockoff(rows);
 
       if (payload.VoucherDate !== undefined) doc.VoucherDate = nextDate;
       if (payload.Cheque !== undefined) doc.Cheque = payload.Cheque;

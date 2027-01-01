@@ -10,6 +10,41 @@ import {
   sumLineField,
 } from "./assertAdminVoucherAccounts.js";
 
+/** Header discount is pre-GST. Split it by line after-discount, then rebuild GST. */
+const applyHeaderDiscount = (lines, headerDiscount) => {
+  const discount = Math.max(money(headerDiscount), 0);
+  const base = lines.reduce(
+    (sum, line) => sum + Math.max(money(line?.ValueAfterDiscout), 0),
+    0,
+  );
+  const capped = Math.min(discount, base);
+  if (!lines.length || capped <= 0 || base <= 0) {
+    return {
+      gst: sumLineField(lines, "Gst"),
+      net:
+        sumLineField(lines, "netAmunt") || sumLineField(lines, "ValuewithGst"),
+    };
+  }
+
+  let allocated = 0;
+  let gst = 0;
+  let net = 0;
+  lines.forEach((line, index) => {
+    const after = Math.max(money(line?.ValueAfterDiscout), 0);
+    const share =
+      index === lines.length - 1
+        ? money(capped - allocated)
+        : money((capped * after) / base);
+    if (index !== lines.length - 1) allocated = money(allocated + share);
+    const taxable = Math.max(money(after - share), 0);
+    const rate = after > 0 ? (Number(line?.Gst) || 0) / after : 0;
+    const lineGst = money(taxable * rate);
+    gst = money(gst + lineGst);
+    net = money(net + taxable + lineGst);
+  });
+  return { gst, net };
+};
+
 /**
  * Server-side PR voucher from invoice + Administrative only.
  * FE payload accounts are ignored — no bypass / no N/A Account lines.
@@ -37,10 +72,7 @@ export const buildPurchaseInvoiceVoucher = (invoice, admin) => {
   );
 
   const lineDiscount = sumLineField(lines, "discount");
-  const linesGst = sumLineField(lines, "Gst");
   const afterDiscount = sumLineField(lines, "ValueAfterDiscout");
-  const linesNet =
-    sumLineField(lines, "netAmunt") || sumLineField(lines, "ValuewithGst");
   const grossFromLines = sumLineField(lines, "GrossAmount");
   const gross =
     grossFromLines > 0 ? grossFromLines : afterDiscount + lineDiscount;
@@ -48,12 +80,16 @@ export const buildPurchaseInvoiceVoucher = (invoice, admin) => {
   const headerDiscount = money(invoice?.Discount);
   const headerGst = money(invoice?.GST);
   const advanceTax = money(invoice?.AdvanceTax);
+  const adjusted = applyHeaderDiscount(lines, headerDiscount);
+  const linesGst = adjusted.gst;
+  const linesNet = adjusted.net;
   const discountTotal = money(lineDiscount + headerDiscount);
   const gstTotal = money(linesGst + headerGst);
 
   const computedCreditors = money(
-    (linesNet > 0 ? linesNet : gross - lineDiscount + linesGst) -
-      headerDiscount +
+    (linesNet > 0
+      ? linesNet
+      : gross - lineDiscount - headerDiscount + linesGst) +
       headerGst +
       advanceTax,
   );

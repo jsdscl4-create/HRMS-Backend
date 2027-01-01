@@ -178,7 +178,7 @@ export const createCashReceiptService = async (data, userId) => {
         invoiceData,
         meta: knockoffMeta(created, await createdByName(userId)),
         reverse: false,
-        writePaymentDetail: data.fromSaleInvoiceRealization === true,
+        writePaymentDetail: isSaleInvoiceRealizeCash(data, VoucharData),
         session,
       });
       await applyInvoiceShortage(VoucharData, "add", session);

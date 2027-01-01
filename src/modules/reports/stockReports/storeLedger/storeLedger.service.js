@@ -2,6 +2,7 @@ import { AppError } from "../../../../errors/AppError.js";
 import { HTTP_STATUS } from "../../../../constants/httpStatus.js";
 import { labels } from "../../../../labels/index.js";
 import { asNum, round2 } from "../../../../utils/number.js";
+import { isAdvanceOrUnrealized } from "../../../../utils/customerChequeLifecycle.js";
 import { idOf } from "../../../../utils/objectId.js";
 import {
   softStoreId,
@@ -19,6 +20,22 @@ const emptyTotals = () => ({
   creditAmount: 0,
   debitAmount: 0,
 });
+
+/** Receipt invoice no: ClientRef2 (legacy), else Ref (new CR/BR). */
+const receiptInvoiceRef = (row) => {
+  const clientRef = String(row?.ClientRef2 ?? "").trim();
+  if (clientRef && !isAdvanceOrUnrealized(clientRef)) return clientRef;
+  const ref = String(row?.Ref ?? "").trim();
+  if (ref && !isAdvanceOrUnrealized(ref)) return ref;
+  return "";
+};
+
+const indexInvoice = (map, invoice) => {
+  const salesInvoice = String(invoice?.SalesInvoice ?? "").trim();
+  const salesFlowRef = String(invoice?.SalesFlowRef ?? "").trim();
+  if (salesInvoice) map.set(salesInvoice, invoice);
+  if (salesFlowRef) map.set(salesFlowRef, invoice);
+};
 
 const sumTotals = (rows) => {
   let totalCredit = 0;
@@ -75,23 +92,19 @@ export const storeLedgerReportService = async (filters = {}) => {
   }
 
   const invoiceNos = [
-    ...new Set(
-      rows
-        .map((row) => String(row.ClientRef2 ?? "").trim())
-        .filter(Boolean),
-    ),
+    ...new Set(rows.map((row) => receiptInvoiceRef(row)).filter(Boolean)),
   ];
 
   const invoices = await repo.findInvoicesByNumbers(invoiceNos);
-  const invByNo = new Map(
-    invoices.map((inv) => [String(inv.SalesInvoice), inv]),
-  );
+  const invByNo = new Map();
+  for (const inv of invoices) indexInvoice(invByNo, inv);
 
   const storeIdStrs = [
     ...new Set(
-      invoices
-        .map((inv) => softStoreId(inv.Store))
-        .filter(Boolean),
+      [
+        ...invoices.map((inv) => softStoreId(inv.Store)),
+        ...rows.map((row) => softStoreId(row.store)),
+      ].filter(Boolean),
     ),
   ];
   const stores = await repo.findStoresByIds(storeIdStrs);
@@ -112,23 +125,30 @@ export const storeLedgerReportService = async (filters = {}) => {
   );
 
   rows = rows.map((row) => {
-    const invoiceKey = String(row.ClientRef2 ?? "").trim();
-    const inv = invByNo.get(invoiceKey);
+    const invoiceKey = receiptInvoiceRef(row);
+    const inv = invoiceKey ? invByNo.get(invoiceKey) : undefined;
     const invoiceStoreId = inv?.Store != null ? softStoreId(inv.Store) : "";
     const storeName = storeNameById.get(invoiceStoreId) || "";
+    const lineStoreId = softStoreId(row.store);
+    const lineStoreName = lineStoreId
+      ? storeNameById.get(lineStoreId) || ""
+      : "";
     const clientId = idOf(row.Client);
     const customer = customerById.get(clientId);
     const creditAmount = money(row.Credit);
     const debitAmount = money(row.Debit);
-    const invoiceNumber =
-      inv?.SalesInvoice || row.ClientRef2 || "";
+    const invoiceNumber = invoiceKey;
     const salesFlowRef = inv?.SalesFlowRef || "";
     const invoiceDate = inv?.SalesInvoiceDate
       ? String(inv.SalesInvoiceDate).slice(0, 10)
       : "";
-    const clientName = customer?.CutomerName || "";
+    const clientName = customer?.CutomerName || clientId || "";
     const clientRef = customer?.SalesFlowRef || "";
-    const displayStore = storeName || String(row.store || "0");
+    const legacyLineStore =
+      !lineStoreId && row.store && String(row.store) !== "0"
+        ? String(row.store)
+        : "";
+    const displayStore = storeName || lineStoreName || legacyLineStore || "0";
 
     return {
       Account: row.Account,
@@ -138,7 +158,7 @@ export const storeLedgerReportService = async (filters = {}) => {
       Client: clientId,
       Credit: creditAmount,
       Debit: debitAmount,
-      ClientRef2: row.ClientRef2 || "",
+      ClientRef2: row.ClientRef2 || invoiceKey || "",
       Narration: row.Narration || "",
       Chq: row.Chq || "",
       VoucherType: row.VoucherType,
