@@ -11,7 +11,7 @@ import {
 } from "./assertAdminVoucherAccounts.js";
 
 /** Max |Dr − Cr| that may post to Administrative Difference Account. */
-export const SI_VOUCHER_ROUNDING_MAX = 0.55;
+export const SI_VOUCHER_ROUNDING_MAX = 0.6;
 
 const toCents = (value) => Math.round(money(value) * 100);
 const fromCents = (cents) => money(cents / 100);

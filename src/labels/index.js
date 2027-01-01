@@ -529,8 +529,10 @@ export const labels = {
   salesInvoiceDeletedSuccessfully: "Sales invoice deleted successfully",
   salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
   salesInvoiceVoucherRoundingTooLarge:
-    "Sales invoice voucher rounding difference exceeds 0.55 — check NetSales / amounts",
+    "Sales invoice voucher rounding difference exceeds 0.60 — check NetSales / amounts",
 
+  salesInvoiceReturnVoucherRoundingTooLarge:
+    "Sales invoice return voucher rounding difference exceeds 0.55 — check NetSales / amounts",
   salesInvoiceReturnCreatedSuccessfully:
     "Sales invoice return created successfully",
   salesInvoiceReturnBulkCreatedSuccessfully:

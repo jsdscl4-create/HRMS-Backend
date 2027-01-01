@@ -33,6 +33,14 @@ export const isPclStore = (store) =>
  * Same rule as Sales Invoice post:
  * month remaining and TotalProduct qty must both cover required boxes.
  */
+const mapQty = (map, productId) => {
+  const raw = String(productId || "");
+  if (map.has(raw)) return qtyNumber(map.get(raw));
+  const lower = raw.toLowerCase();
+  if (lower !== raw && map.has(lower)) return qtyNumber(map.get(lower));
+  return 0;
+};
+
 export const monthStockShortfalls = ({
   grouped = [],
   remainingByProduct = new Map(),
@@ -42,12 +50,8 @@ export const monthStockShortfalls = ({
   for (const item of grouped) {
     const productId = String(item.productId || "");
     const required = qtyNumber(item.required);
-    const monthRemaining = remainingByProduct.has(productId)
-      ? qtyNumber(remainingByProduct.get(productId))
-      : 0;
-    const totalProductQty = totalQtyByProduct.has(productId)
-      ? qtyNumber(totalQtyByProduct.get(productId))
-      : 0;
+    const monthRemaining = mapQty(remainingByProduct, productId);
+    const totalProductQty = mapQty(totalQtyByProduct, productId);
     if (monthRemaining >= required && totalProductQty >= required) continue;
     details.push({
       productId,

@@ -93,7 +93,21 @@ export const stockFlowReportService = async (filters) => {
     storeIds: requestedStoreIds = [],
     locationId = "",
     damage = "Fresh",
+    productIds: requestedProductIds = [],
+    remainingOnly = false,
   } = filters || {};
+  const productIds = [
+    ...new Set(
+      (Array.isArray(requestedProductIds) ? requestedProductIds : [])
+        .map((id) => {
+          const text = String(id || "").trim();
+          return /^[a-fA-F0-9]{24}$/.test(text) ? text.toLowerCase() : text;
+        })
+        .filter(Boolean),
+    ),
+  ];
+  const scopedProducts = productIds.length > 0;
+  const productIdSet = new Set(productIds);
   const locationKey = String(locationId || "").trim();
   const hasLocation = Boolean(locationKey);
   let storeIds = requestedStoreIds;
@@ -168,7 +182,7 @@ export const stockFlowReportService = async (filters) => {
 
   // Resolve stores first so we can skip unused Sale/DC scans (non-PCL speed).
   const [products, stores] = await Promise.all([
-    repo.findProducts(),
+    repo.findProducts(scopedProducts ? productIds : undefined),
     repo.findStoresByIds(storeIds),
   ]);
   const productMap = new Map(products.map((p) => [String(p._id), p]));
@@ -200,6 +214,7 @@ export const stockFlowReportService = async (filters) => {
     // Internal TI is created on TO post; Transfer In column reads InventoryTransferIn.
     // Do not also count Internal TO at destination (would double-count).
     includeInternalIn: false,
+    productIds: scopedProducts ? productIds : undefined,
   });
 
   const byKey = new Map();
@@ -214,17 +229,26 @@ export const stockFlowReportService = async (filters) => {
     return byKey.get(key);
   };
 
-  // Always list every SKU for selected store(s) — even with no opening / movement.
+  // Full report lists every SKU. Post check lists only the invoice products.
   for (const sid of storeIds) {
-    for (const product of products) {
-      ensure(sid, product._id);
+    if (scopedProducts) {
+      for (const productId of productIds) ensure(sid, productId);
+    } else {
+      for (const product of products) {
+        ensure(sid, product._id);
+      }
     }
   }
 
   for (const line of openingLines) {
-    const productId = idOf(line?.product) || String(line?.product || "");
+    const rawProductId = idOf(line?.product) || String(line?.product || "");
+    const productId =
+      scopedProducts && /^[a-fA-F0-9]{24}$/.test(rawProductId)
+        ? rawProductId.toLowerCase()
+        : rawProductId;
     const sid = idOf(line?.Store) || String(line?.Store || "");
     if (!productId || !sid) continue;
+    if (scopedProducts && !productIdSet.has(productId)) continue;
     if (storeIds.length && !storeIds.includes(sid)) continue;
     // Location mode: opening line must match selected location when present on the line
     if (hasLocation) {
@@ -463,6 +487,14 @@ export const stockFlowReportService = async (filters) => {
     const totalPurchaseCarton = round2(purchased / boxInCarton + rc / boxInCarton);
     const totalPurchaseUnit = round2(pcs * purchased + pcs * rc);
     const remainingBoxes = round2(closingBalance);
+    if (remainingOnly) {
+      rows.push({
+        storeId: String(b.storeId),
+        productId: String(b.productId),
+        remainingBoxes,
+      });
+      continue;
+    }
     const remainingCarton = round2(closingBalance / boxInCarton);
     const remainingUnit = round2(closingBalance * pcs);
     const skuCode =
@@ -563,18 +595,20 @@ export const stockFlowReportService = async (filters) => {
     });
   }
 
-  rows.sort((a, b) => {
-    const s = String(a.storeName).localeCompare(String(b.storeName));
-    if (s !== 0) return s;
-    return String(a.productName).localeCompare(String(b.productName));
-  });
-  rows.forEach((row, index) => {
-    row.index = index + 1;
-  });
+  if (!remainingOnly) {
+    rows.sort((a, b) => {
+      const s = String(a.storeName).localeCompare(String(b.storeName));
+      if (s !== 0) return s;
+      return String(a.productName).localeCompare(String(b.productName));
+    });
+    rows.forEach((row, index) => {
+      row.index = index + 1;
+    });
+  }
 
   return {
     rows,
-    totals: sumStockFlowTotals(rows),
+    totals: remainingOnly ? {} : sumStockFlowTotals(rows),
     meta: {
       fyStart,
       openingBookStart: preFrom,

@@ -205,6 +205,14 @@ const assertMonthStockForDc = async ({
 }) => {
   const grouped = groupDcBoxes(rows, productMap);
   if (!grouped.length) return;
+  const productIds = [
+    ...new Set(
+      grouped
+        .map((item) => String(item.productId || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (!productIds.length) return;
 
   const storeId = idOf(Store);
   const locationId = idOf(Location);
@@ -220,15 +228,24 @@ const assertMonthStockForDc = async ({
     storeIds: [storeId],
     locationId,
     damage: "Fresh",
+    productIds,
+    remainingOnly: true,
   };
   const report = isPclStore(store)
     ? await distributorStockFlowReportService(reportFilters)
     : await stockFlowReportService(reportFilters);
 
   const remainingByProduct = new Map();
+  for (const productId of productIds) {
+    remainingByProduct.set(productId, 0);
+    remainingByProduct.set(productId.toLowerCase(), 0);
+  }
   for (const row of report?.rows || []) {
     if (String(row?.storeId || "") !== String(storeId)) continue;
-    remainingByProduct.set(String(row.productId), qtyNumber(row.remainingBoxes));
+    const remaining = qtyNumber(row.remainingBoxes);
+    const productId = String(row.productId || "");
+    remainingByProduct.set(productId, remaining);
+    remainingByProduct.set(productId.toLowerCase(), remaining);
   }
 
   const totalQtyByProduct = new Map();
