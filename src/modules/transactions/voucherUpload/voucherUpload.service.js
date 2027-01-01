@@ -22,7 +22,6 @@ import {
   getNextReceiptVoucherNumber,
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
-import { fillEmptyMainAccountNarration } from "../../../utils/voucherLineOrder.js";
 import { VoucherUploadRepository } from "./voucherUpload.repository.js";
 
 const voucherUploadRepository = new VoucherUploadRepository();
@@ -236,10 +235,7 @@ const prepareVoucher = async (item, closeMonths) => {
     status: postedStatus(voucherType),
     TotalDebit,
     TotalCredit,
-    VoucharData:
-      voucherType === "JV"
-        ? lines
-        : fillEmptyMainAccountNarration(lines, idHex(item.VoucherMainAccount)),
+    VoucharData: lines,
   };
 };
 

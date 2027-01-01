@@ -314,13 +314,6 @@ export class GeneralLedgerRepository {
         },
       },
       ...matchVoucherDateDayStages(startDate, endDate),
-      {
-        $addFields: {
-          _firstNarration: {
-            $ifNull: [{ $arrayElemAt: ["$VoucharData.Narration", 0] }, ""],
-          },
-        },
-      },
     ];
     const shrink = this.#shrinkLinesStage(accountIdStrings);
     if (shrink) pipeline.push(shrink);
@@ -357,7 +350,6 @@ export class GeneralLedgerRepository {
         Chq: "$VoucharData.Chq",
         ChqNumber: { $ifNull: ["$ChequeNumber", "$Cheque"] },
         Narration: { $ifNull: ["$VoucharData.Narration", ""] },
-        FirstNarration: { $ifNull: ["$_firstNarration", ""] },
         Ref: { $ifNull: ["$VoucharData.Ref", ""] },
         InvoiceRef: { $ifNull: ["$VoucharData.InvoiceRef", ""] },
         ClientRef2: { $ifNull: ["$VoucharData.ClientRef2", ""] },

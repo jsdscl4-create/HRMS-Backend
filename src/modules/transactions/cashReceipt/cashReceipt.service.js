@@ -118,6 +118,17 @@ const knockoffMeta = (voucher, createdBy = "") => ({
   createdBy,
 });
 
+/** Sale Invoice Payment Realization cash lines always carry Client + invoice Ref + Shortage. */
+const isSaleInvoiceRealizeCash = (data, voucharData) => {
+  if (data?.fromSaleInvoiceRealization === true) return true;
+  return (voucharData || []).some((line) => {
+    if (!line?.Client) return false;
+    if (!Object.prototype.hasOwnProperty.call(line, "Shortage")) return false;
+    const ref = String(line.Ref || line.ClientRef2 || line.Slip || "").trim();
+    return Boolean(ref);
+  });
+};
+
 export const createCashReceiptService = async (data, userId) => {
   await assertMonthOpen(data.VoucherDate, userId);
   const VoucharData = orderReceiptVoucherLines(
