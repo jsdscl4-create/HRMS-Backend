@@ -11,10 +11,11 @@ import { ClientOpening } from "../modules/setups/openings/clientOpening/clientOp
 import Voucher from "../model/voucher.model.js";
 import { voucherAmountExpr } from "./voucherAmount.js";
 
-/** Match invoice codes with/without leading zeros (UI may send 3948 or 003948). */
+/** Match numeric invoice codes with/without leading zeros. Keep SalesFlowRef exact. */
 const refVariants = (ref) => {
   const raw = String(ref || "").trim();
   if (!raw) return [];
+  if (/[a-zA-Z]/.test(raw)) return [raw];
   const digits = raw.replace(/\D/g, "");
   const values = new Set([raw]);
   if (digits) {
@@ -181,8 +182,14 @@ const findSalesInvoice = async (row, session) => {
 
   const ref = invoiceRefOf(row);
   if (!ref) return null;
-  const refs = refVariants(ref);
 
+  const exact = await SalesInvoice.findOne({
+    $or: [{ SalesFlowRef: ref }, { SalesInvoice: ref }],
+  }).session(session ?? null);
+  if (exact) return exact;
+
+  const refs = refVariants(ref).filter((value) => value !== ref);
+  if (!refs.length) return null;
   return SalesInvoice.findOne({
     $or: [
       { SalesFlowRef: mongoose.trusted({ $in: refs }) },
@@ -201,8 +208,14 @@ const findDistributorInvoice = async (row, session) => {
 
   const ref = invoiceRefOf(row);
   if (!ref) return null;
-  const refs = refVariants(ref);
 
+  const exact = await DistrbutorInvoice.findOne({
+    $or: [{ DitributorInvoiceCode: ref }, { DcNumber: ref }],
+  }).session(session ?? null);
+  if (exact) return exact;
+
+  const refs = refVariants(ref).filter((value) => value !== ref);
+  if (!refs.length) return null;
   return DistrbutorInvoice.findOne({
     $or: [
       { DitributorInvoiceCode: mongoose.trusted({ $in: refs }) },
@@ -213,7 +226,14 @@ const findDistributorInvoice = async (row, session) => {
 
 const findOpeningByInvoiceNumber = async (invoiceNumber, session) => {
   if (!invoiceNumber) return null;
-  const refs = refVariants(invoiceNumber);
+  const exact = await InvoiceOpening.findOne({
+    softDelete: mongoose.trusted({ $ne: true }),
+    "InvoiceData.Invoice": invoiceNumber,
+  }).session(session ?? null);
+  if (exact) return exact;
+
+  const refs = refVariants(invoiceNumber).filter((value) => value !== invoiceNumber);
+  if (!refs.length) return null;
   return InvoiceOpening.findOne({
     softDelete: mongoose.trusted({ $ne: true }),
     "InvoiceData.Invoice": mongoose.trusted({ $in: refs }),
