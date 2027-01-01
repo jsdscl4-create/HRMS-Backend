@@ -35,6 +35,55 @@ const customerChequeRepository = new CustomerChequeRepository();
 
 const todayIsoDate = () => new Date().toLocaleDateString("en-CA");
 
+const isoDateOrEmpty = (value) => {
+  const text = String(value ?? "").trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : "";
+};
+
+const datedActionDate = (data, status) => {
+  if (status === "Received") {
+    return isoDateOrEmpty(data.RecOrRejectDate || data.Date);
+  }
+  if (status === "Deposit") {
+    return isoDateOrEmpty(data.DepositOrReturn || data.Date);
+  }
+  if (status === "Clear") {
+    return isoDateOrEmpty(data.VoucherDate || data.RealizeDate || data.Date);
+  }
+  return "";
+};
+
+const resolveChequeStatusDate = (data, status, doc) => {
+  if (
+    status === "Rejected" ||
+    status === "Bounce" ||
+    status === "Return To Customer"
+  ) {
+    return todayIsoDate();
+  }
+  if (status === "Received" || status === "Deposit" || status === "Clear") {
+    const date = datedActionDate(data, status);
+    if (!date) {
+      throw new AppError(
+        HTTP_STATUS.BAD_REQUEST,
+        labels.customerChequeActionDateRequired,
+      );
+    }
+    return date;
+  }
+  return (
+    isoDateOrEmpty(
+      data.RealizeDate ||
+        data.RecOrRejectDate ||
+        data.DepositOrReturn ||
+        data.Date ||
+        data.VoucherDate,
+    ) ||
+    isoDateOrEmpty(doc.ChqDate) ||
+    todayIsoDate()
+  );
+};
+
 const buildGroupedFromTable = (table = [], fallbackStatus = "Pending") => {
   const map = new Map();
   for (const row of table) {
@@ -256,7 +305,7 @@ const createClearBrVoucher = async ({
   }
 
   const chequeNos = [...new Set(groups.map((group) => group.chq))].join(", ");
-  const date = VoucherDate || doc.ChqDate;
+  const date = isoDateOrEmpty(VoucherDate) || todayIsoDate();
   await assertMonthOpen(date, userId);
 
   const prefix = getReceiptMonthPrefix("BR", date);
@@ -418,14 +467,7 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
         }
       }
 
-      const statusDate =
-        data.RealizeDate ||
-        data.RecOrRejectDate ||
-        data.DepositOrReturn ||
-        data.Date ||
-        data.VoucherDate ||
-        doc.ChqDate ||
-        todayIsoDate();
+      const statusDate = resolveChequeStatusDate(data, status, doc);
 
       if (isRollbackStatus(status)) {
         if (status === "Bounce") await assertMonthOpen(statusDate, userId);
@@ -460,13 +502,13 @@ export const updateCustomerChequeStatusService = async (data, userId) => {
           groups: targets,
           VoucherMainAccount: data.VoucherMainAccount,
           Account: data.Account,
-          VoucherDate: data.VoucherDate || statusDate,
+          VoucherDate: statusDate,
           userId,
           session,
         });
         setStatusOnDoc(doc, status, chqFilter, {
           Voucher: voucher._id,
-          RealizeDate: data.RealizeDate || data.VoucherDate || doc.ChqDate,
+          RealizeDate: statusDate,
         });
       } else {
         for (const group of targets) {

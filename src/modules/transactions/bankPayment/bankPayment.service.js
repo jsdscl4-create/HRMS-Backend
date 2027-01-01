@@ -13,6 +13,7 @@ import {
   getNextBankPaymentVoucherNumber,
 } from "../../../utils/voucherCode.js";
 import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
+import { orderPaymentVoucherLines } from "../../../utils/voucherLineOrder.js";
 import { BankPaymentRepository } from "./bankPayment.repository.js";
 
 const bankPaymentRepository = new BankPaymentRepository();
@@ -146,7 +147,10 @@ const buildVoucherDoc = ({ data, userId, voucherNumber, TotalDebit, TotalCredit 
 });
 
 export const createBankPaymentService = async (data, userId) => {
-  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const VoucharData = orderPaymentVoucherLines(
+    await applyTransporterControlAccounts(data.VoucharData),
+    data.VoucherMainAccount,
+  );
   const posted = { ...data, VoucharData };
   const { TotalDebit, TotalCredit } = assertBpBalance(posted);
   const session = await mongoose.startSession();
@@ -224,8 +228,11 @@ export const updateBankPaymentService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? existing.VoucherMainAccount,
-        VoucharData: await applyTransporterControlAccounts(
-          payload.VoucharData ?? existing.VoucharData,
+        VoucharData: orderPaymentVoucherLines(
+          await applyTransporterControlAccounts(
+            payload.VoucharData ?? existing.VoucharData,
+          ),
+          payload.VoucherMainAccount ?? existing.VoucherMainAccount,
         ),
       };
       const { TotalDebit, TotalCredit } = assertBpBalance(next);

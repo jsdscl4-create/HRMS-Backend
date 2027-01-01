@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
 import { objectIdIn } from "../../../utils/objectId.js";
+import { distributorRefFilter } from "../../../utils/userCityScope.js";
 import { Distributor } from "../../setups/distributorSetups/distributor/distributor.model.js";
 import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
@@ -44,14 +45,16 @@ export class SaleOrderRepository {
     return await withDetails(DistributorSaleOrder.findById(_id)).lean();
   }
 
-  async findAll() {
+  async findAll(distributorIds) {
     return await withDetails(
-      DistributorSaleOrder.find({}).sort({ createdAt: -1 }),
+      DistributorSaleOrder.find(distributorRefFilter(distributorIds)).sort({
+        OrderCode: -1,
+      }),
     ).lean();
   }
 
-  listFilter(search) {
-    const filter = {};
+  listFilter(search, distributorIds) {
+    const filter = { ...distributorRefFilter(distributorIds) };
     const text = String(search || "").trim();
     if (text) {
       const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -64,27 +67,27 @@ export class SaleOrderRepository {
   }
 
   /** Lightweight list rows (no OrderData) for /DistributorSaleOrderListPage. */
-  listQuery(search) {
-    return DistributorSaleOrder.find(this.listFilter(search))
+  listQuery(search, distributorIds) {
+    return DistributorSaleOrder.find(this.listFilter(search, distributorIds))
       .select("-OrderData")
       .populate(
         "Distrbutor",
         "DistrbutorSystemCode DistrbutorName City CreditLimit CreditDays checkCredit",
       )
       .populate("createdBy", "firstname")
-      .sort({ createdAt: -1 });
+      .sort({ OrderCode: -1 });
   }
 
   /** Offset page; page is 1-based. Optional search. */
-  async findPage({ page = 1, limit = 25, search } = {}) {
+  async findPage({ page = 1, limit = 25, search, distributorIds } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
-    const filter = this.listFilter(search);
+    const filter = this.listFilter(search, distributorIds);
 
     const [total, data] = await Promise.all([
       DistributorSaleOrder.countDocuments(filter),
-      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
+      this.listQuery(search, distributorIds).skip(skip).limit(safeLimit).lean(),
     ]);
 
     return {

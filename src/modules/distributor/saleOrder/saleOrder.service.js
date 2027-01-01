@@ -9,6 +9,11 @@ import {
 } from "../../../utils/distributorCredit.js";
 import { getNextCode } from "../../../utils/nextCode.js";
 import { canUpdateSaleOrderStatus } from "../../../utils/saleOrderStatusChange.js";
+import { loadUserAccess } from "../../../utils/userAccess.js";
+import {
+  assertDistributorInUserCity,
+  distributorIdsForUserCity,
+} from "../../../utils/userCityScope.js";
 import { SaleOrderRepository } from "./saleOrder.repository.js";
 
 const saleOrderRepository = new SaleOrderRepository();
@@ -54,6 +59,7 @@ export const createSaleOrderService = async (data, userId) => {
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(dist, await loadUserAccess(userId));
 
   await assertSaleOrderSndProducts(data.OrderData);
 
@@ -99,7 +105,7 @@ export const createSaleOrderService = async (data, userId) => {
   }
 };
 
-export const saleOrderListService = async (query = {}) => {
+export const saleOrderListService = async (query = {}, user) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
   const hasPaging =
@@ -109,24 +115,34 @@ export const saleOrderListService = async (query = {}) => {
     limitRaw !== undefined &&
     limitRaw !== null &&
     String(limitRaw).trim() !== "";
+  const distributorIds = await distributorIdsForUserCity(user);
 
   // No page/limit → full list (order management needs OrderData)
   if (!hasPaging) {
-    return await saleOrderRepository.findAll();
+    return await saleOrderRepository.findAll(distributorIds);
   }
 
   return await saleOrderRepository.findPage({
     page: pageRaw,
     limit: limitRaw,
     search: query.search,
+    distributorIds,
   });
 };
 
-export const saleOrderDetailService = async (saleOrderId) => {
+export const saleOrderDetailService = async (saleOrderId, user) => {
   const doc = await saleOrderRepository.findDetailedById(saleOrderId);
   if (!doc) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.saleOrderNotFound);
   }
+  const distId = doc.Distrbutor?._id ?? doc.Distrbutor;
+  const dist =
+    doc.Distrbutor && typeof doc.Distrbutor === "object" && doc.Distrbutor.City
+      ? doc.Distrbutor
+      : distId
+        ? await saleOrderRepository.findDistributorById(distId)
+        : null;
+  await assertDistributorInUserCity(dist, user);
   return doc;
 };
 
@@ -231,11 +247,12 @@ export const deleteSaleOrderService = async (data) => {
   }
 };
 
-export const saleOrderCreditCheckService = async (data) => {
+export const saleOrderCreditCheckService = async (data, user) => {
   const dist = await saleOrderRepository.findDistributorById(data.Distrbutor);
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(dist, user);
 
   const orderAmount = Number(data.TotalAmount) || 0;
   const orderDate = data.OrderDate || new Date();

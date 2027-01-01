@@ -13,6 +13,7 @@ import { Sku } from "../../setups/productSetup/sku/sku.model.js";
 import { OrderDc } from "../deliveryChallan/deliveryChallan.model.js";
 import "../../setups/userSetups/location/location.model.js";
 import { findMaxNumericCode } from "../../../utils/findMaxCode.js";
+import { distributorRefFilter } from "../../../utils/userCityScope.js";
 import { DistrbutorInvoice } from "./saleInvoice.model.js";
 
 const toNum = (value) => {
@@ -116,6 +117,15 @@ export class DistributorSaleInvoiceRepository {
     return dc?.Location || null;
   }
 
+  async findDcBiltyNumberByCode(dcCode) {
+    const code = String(dcCode ?? "").trim();
+    if (!code) return "";
+    const dc = await OrderDc.findOne({ DCCode: code })
+      .select("BiltyNumber")
+      .lean();
+    return String(dc?.BiltyNumber || "").trim();
+  }
+
   /** Sale order numbers stored on each DC line, keyed by DC code. */
   async findSaleOrderNumbersByDcCodes(dcCodes = []) {
     const codes = [
@@ -139,6 +149,25 @@ export class DistributorSaleInvoiceRepository {
         ),
       ];
       byDc.set(String(dc.DCCode), orders);
+    }
+    return byDc;
+  }
+
+  async findDcBiltyNumbersByDcCodes(dcCodes = []) {
+    const codes = [
+      ...new Set(
+        (Array.isArray(dcCodes) ? dcCodes : [])
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    const byDc = new Map();
+    if (!codes.length) return byDc;
+    const rows = await OrderDc.find({ DCCode: mongoose.trusted({ $in: codes }) })
+      .select("DCCode BiltyNumber")
+      .lean();
+    for (const dc of rows) {
+      byDc.set(String(dc.DCCode), String(dc?.BiltyNumber || "").trim());
     }
     return byDc;
   }
@@ -205,9 +234,11 @@ export class DistributorSaleInvoiceRepository {
       .lean();
   }
 
-  async findAll() {
+  async findAll(distributorIds) {
     return await withDetails(
-      DistrbutorInvoice.find({}).sort({ createdAt: -1 }),
+      DistrbutorInvoice.find(distributorRefFilter(distributorIds)).sort({
+        DitributorInvoiceCode: -1,
+      }),
     ).lean();
   }
 
@@ -244,8 +275,8 @@ export class DistributorSaleInvoiceRepository {
       .toArray();
   }
 
-  listFilter(search) {
-    const filter = {};
+  listFilter(search, distributorIds) {
+    const filter = { ...distributorRefFilter(distributorIds) };
     const text = String(search || "").trim();
     if (text) {
       const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -263,8 +294,8 @@ export class DistributorSaleInvoiceRepository {
   }
 
   /** Lightweight list rows (InvoiceData kept for length; no product populate). */
-  listQuery(search) {
-    return DistrbutorInvoice.find(this.listFilter(search))
+  listQuery(search, distributorIds) {
+    return DistrbutorInvoice.find(this.listFilter(search, distributorIds))
       .select(
         "InvoiceDate DitributorInvoiceCode DcNumber Store Distrbutor PostStatus InvoiceData createdAt",
       )
@@ -274,19 +305,19 @@ export class DistributorSaleInvoiceRepository {
       )
       .populate("Store", "code StoreName")
       .populate("createdBy", "firstname lastname username")
-      .sort({ createdAt: -1 });
+      .sort({ DitributorInvoiceCode: -1 });
   }
 
   /** Offset page; page is 1-based. Optional search. */
-  async findPage({ page = 1, limit = 25, search } = {}) {
+  async findPage({ page = 1, limit = 25, search, distributorIds } = {}) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
     const skip = (safePage - 1) * safeLimit;
-    const filter = this.listFilter(search);
+    const filter = this.listFilter(search, distributorIds);
 
     const [total, data] = await Promise.all([
       DistrbutorInvoice.countDocuments(filter),
-      this.listQuery(search).skip(skip).limit(safeLimit).lean(),
+      this.listQuery(search, distributorIds).skip(skip).limit(safeLimit).lean(),
     ]);
 
     return {

@@ -1,3 +1,4 @@
+import { attachCreatedByUsers } from "./createdByUser.js";
 import { toObjectId } from "./objectId.js";
 
 const LINE_REF_FIELDS = [
@@ -26,7 +27,12 @@ export const sanitizeVoucherRefs = (doc) => {
     doc.VoucherMainAccount = keepPopulateId(doc.VoucherMainAccount);
   }
   if ("createdBy" in doc) {
-    doc.createdBy = keepPopulateId(doc.createdBy);
+    const createdById = keepPopulateId(doc.createdBy);
+    // Keep a stored display name; only drop empty / invalid populate refs.
+    if (createdById) doc.createdBy = createdById;
+    else if (doc.createdBy == null || doc.createdBy === "") {
+      doc.createdBy = undefined;
+    }
   }
   if (Array.isArray(doc.VoucharData)) {
     for (const row of doc.VoucharData) {
@@ -44,5 +50,6 @@ export const populateLean = async (Model, docs, paths) => {
   const list = Array.isArray(docs) ? docs : [docs];
   list.forEach(sanitizeVoucherRefs);
   const populated = await Model.populate(list, paths);
-  return Array.isArray(docs) ? populated : (populated[0] ?? null);
+  const result = Array.isArray(docs) ? populated : (populated[0] ?? null);
+  return attachCreatedByUsers(result);
 };

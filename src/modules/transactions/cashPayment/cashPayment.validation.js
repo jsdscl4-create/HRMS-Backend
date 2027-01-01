@@ -37,6 +37,7 @@ const voucherLineSchema = z
     vendor: optStr,
     Narration: optStr,
     Ref: optStr,
+    Slip: optStr,
     show: z.union([z.boolean(), z.string()]).optional(),
     Client: optStr,
     Transporter: optStr,

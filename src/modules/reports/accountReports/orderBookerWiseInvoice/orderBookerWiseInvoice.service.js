@@ -4,6 +4,11 @@ import { labels } from "../../../../labels/index.js";
 import { money } from "../../../../utils/number.js";
 import { rowMatchesReportStores } from "../../../../utils/reportScope.js";
 import {
+  assertClientInUserCity,
+  clientAllowedInUserCity,
+  clientIdSetForUserCity,
+} from "../../../../utils/userCityScope.js";
+import {
   OrderBookerWiseInvoiceRepository,
   asNumOf,
   textOf,
@@ -318,7 +323,7 @@ const shapeSalesInvoice = (invoice, lookups) => {
   };
 };
 
-export const orderBookerWiseInvoiceService = async (body = {}) => {
+export const orderBookerWiseInvoiceService = async (body = {}, user) => {
   const {
     startDate,
     endDate,
@@ -348,6 +353,7 @@ export const orderBookerWiseInvoiceService = async (body = {}) => {
         labels.orderBookerWiseInvoiceClientNotFound,
       );
     }
+    await assertClientInUserCity(selectedClient, user);
     clients = [selectedClient];
   } else {
     booker = await repo.findBooker(orderBookerId);
@@ -365,6 +371,11 @@ export const orderBookerWiseInvoiceService = async (body = {}) => {
       clients = await repo.findDistributorsByBooker(orderBookerId);
     }
   }
+
+  const cityClientIds = await clientIdSetForUserCity(user);
+  clients = clients.filter((client) =>
+    clientAllowedInUserCity(client?._id, cityClientIds),
+  );
 
   const clientIds = clients.map((c) => String(c._id));
   const [rawInvoices, ledgerRows] = await Promise.all([

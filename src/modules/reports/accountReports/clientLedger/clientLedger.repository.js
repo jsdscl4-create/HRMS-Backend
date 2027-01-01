@@ -101,7 +101,7 @@ export class ClientLedgerRepository {
     const id = toObjectId(clientId);
     if (!id) return null;
     return Customer.findOne({ _id: id, ...notDeleted })
-      .select("code CutomerName phone email Address SalesFlowRef Status")
+      .select("code CutomerName phone email Address SalesFlowRef Status City")
       .lean();
   }
 
@@ -109,7 +109,7 @@ export class ClientLedgerRepository {
     const inFilter = objectIdIn(clientIds);
     if (!inFilter) return [];
     return Customer.find({ _id: inFilter, ...notDeleted })
-      .select("code CutomerName phone email Address SalesFlowRef Status")
+      .select("code CutomerName phone email Address SalesFlowRef Status City")
       .lean();
   }
 

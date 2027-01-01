@@ -61,9 +61,8 @@ const buildSpec = async (filters, user, variant) => {
   const productIds = allowedProductIds(masters, filters);
   if (!productIds.length) return { empty: true, masters };
 
-  const cityClients = rules.onlyDist && rules.city
-    ? await clientIdsInCity(rules.city)
-    : null;
+  const cityId = user?.City || rules.city;
+  const cityClients = cityId ? await clientIdsInCity(cityId) : null;
   const clientIds = intersect(geoClientIds(masters, filters), cityClients);
   if (clientIds && !clientIds.length) return { empty: true, masters };
 

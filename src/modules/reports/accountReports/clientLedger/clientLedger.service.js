@@ -9,6 +9,11 @@ import {
   isAdvanceOrUnrealized,
   rawInvoiceKeyOf,
 } from "../../../../utils/customerChequeLifecycle.js";
+import {
+  assertClientInUserCity,
+  clientAllowedInUserCity,
+  clientIdSetForUserCity,
+} from "../../../../utils/userCityScope.js";
 
 const repo = new ClientLedgerRepository();
 
@@ -408,7 +413,10 @@ export const clientLedgerReportService = async (body, user) => {
     if (!selectedParty) {
       throw new AppError(HTTP_STATUS.NOT_FOUND, labels.clientNotFound);
     }
+    await assertClientInUserCity(selectedParty, user);
   }
+
+  const cityClientIds = await clientIdSetForUserCity(user);
 
   const openingDoc = await repo.findOpeningForStart(startDate);
   const openingStart = openingDoc?.DateStart || null;
@@ -440,7 +448,9 @@ export const clientLedgerReportService = async (body, user) => {
     scopeFilters: body,
   });
 
-  const clientIds = [...map.keys()];
+  const clientIds = [...map.keys()].filter((clientId) =>
+    clientAllowedInUserCity(clientId, cityClientIds),
+  );
   const partyMap = await buildPartyMap(clientIds);
 
   const ledgers = clientIds

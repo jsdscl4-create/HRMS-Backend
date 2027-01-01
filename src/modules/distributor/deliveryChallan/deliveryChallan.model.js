@@ -88,5 +88,7 @@ const OrderDCSchema = new Schema(
   { timestamps: true, collection: "orderdcs" },
 );
 
+OrderDCSchema.index({ DCCode: -1 });
+
 export const OrderDc = mongoose.model(REFS.orderDc, OrderDCSchema);
 export default OrderDc;

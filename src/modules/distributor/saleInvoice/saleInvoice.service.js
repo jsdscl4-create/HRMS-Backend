@@ -17,6 +17,10 @@ import { withComputedPriceList } from "../../../utils/priceListSchemeNet.js";
 import { DistributorSaleInvoiceRepository } from "./saleInvoice.repository.js";
 import { loadUserAccess } from "../../../utils/userAccess.js";
 import { userStoreLocationAllowed } from "../../../utils/userStoreScope.js";
+import {
+  assertDistributorInUserCity,
+  distributorIdsForUserCity,
+} from "../../../utils/userCityScope.js";
 import { Store } from "../../setups/userSetups/store/store.model.js";
 
 const repository = new DistributorSaleInvoiceRepository();
@@ -285,6 +289,7 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(dist, access);
 
   const adminRaw = await repository.findAdministrative();
   if (!adminRaw) {
@@ -415,16 +420,23 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
 
 const withSaleOrderNumbers = async (rows = []) => {
   const list = Array.isArray(rows) ? rows : [];
-  const byDc = await repository.findSaleOrderNumbersByDcCodes(
-    list.map((row) => row?.DcNumber),
-  );
-  return list.map((row) => ({
-    ...row,
-    SaleOrderNumbers: byDc.get(String(row?.DcNumber || "")) || [],
-  }));
+  const dcCodes = list.map((row) => row?.DcNumber);
+  const [byDc, biltyByDc] = await Promise.all([
+    repository.findSaleOrderNumbersByDcCodes(dcCodes),
+    repository.findDcBiltyNumbersByDcCodes(dcCodes),
+  ]);
+  return list.map((row) => {
+    const dcCode = String(row?.DcNumber || "");
+    return {
+      ...row,
+      SaleOrderNumbers: byDc.get(dcCode) || [],
+      BiltyNumber:
+        biltyByDc.get(dcCode) || String(row?.BiltyNumber || "").trim(),
+    };
+  });
 };
 
-export const distributorSaleInvoiceListService = async (query = {}) => {
+export const distributorSaleInvoiceListService = async (query = {}, user) => {
   const pageRaw = query.page;
   const limitRaw = query.limit;
   const hasPaging =
@@ -434,16 +446,18 @@ export const distributorSaleInvoiceListService = async (query = {}) => {
     limitRaw !== undefined &&
     limitRaw !== null &&
     String(limitRaw).trim() !== "";
+  const distributorIds = await distributorIdsForUserCity(user);
 
   // No page/limit → full list (payment receipt picker, etc.)
   if (!hasPaging) {
-    return await withSaleOrderNumbers(await repository.findAll());
+    return await withSaleOrderNumbers(await repository.findAll(distributorIds));
   }
 
   const page = await repository.findPage({
     page: pageRaw,
     limit: limitRaw,
     search: query.search,
+    distributorIds,
   });
   return {
     ...page,
@@ -458,7 +472,7 @@ export const distributorSaleInvoiceByDistributorsService = async (body = {}) => 
   return await repository.findByDistributors(distributorIds);
 };
 
-export const distributorSaleInvoiceDetailService = async (invoiceId) => {
+export const distributorSaleInvoiceDetailService = async (invoiceId, user) => {
   const raw = String(invoiceId ?? "").trim();
   let doc = await repository.findDetailedById(raw);
   // GL / voucher links open /DistrbutorInvoiceView/{DitributorInvoiceCode}.
@@ -478,6 +492,18 @@ export const distributorSaleInvoiceDetailService = async (invoiceId) => {
   if (!doc.Location && doc.DcNumber) {
     doc.Location = await repository.findDcLocationByCode(doc.DcNumber);
   }
+  if (doc.DcNumber) {
+    const dcBiltyNumber = await repository.findDcBiltyNumberByCode(doc.DcNumber);
+    if (dcBiltyNumber) doc.BiltyNumber = dcBiltyNumber;
+  }
+  const distId = doc.Distrbutor?._id ?? doc.Distrbutor;
+  const dist =
+    doc.Distrbutor && typeof doc.Distrbutor === "object" && doc.Distrbutor.City
+      ? doc.Distrbutor
+      : distId
+        ? await repository.findDistributorById(distId)
+        : null;
+  await assertDistributorInUserCity(dist, user);
   return doc;
 };
 
@@ -528,7 +554,7 @@ export const deleteDistributorSaleInvoiceService = async (data) => {
   }
 };
 
-export const distributorLedgerService = async (distributorId, asOfDate) => {
+export const distributorLedgerService = async (distributorId, asOfDate, user) => {
   const oid = toObjectId(distributorId);
   if (!oid) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.distributorNotFound);
@@ -538,6 +564,7 @@ export const distributorLedgerService = async (distributorId, asOfDate) => {
   if (!dist) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(dist, user);
 
   // Invoice form only needs balance — skip full entry dump (was the slow path).
   const loaded = Number(await loadClientLedger(String(oid), asOfDate));
@@ -561,7 +588,7 @@ export const distributorLedgerService = async (distributorId, asOfDate) => {
   };
 };
 
-export const distributorPriceListService = async (distributorId) => {
+export const distributorPriceListService = async (distributorId, user) => {
   const oid = toObjectId(distributorId);
   if (!oid) {
     throw new AppError(HTTP_STATUS.BAD_REQUEST, labels.distributorNotFound);
@@ -570,6 +597,7 @@ export const distributorPriceListService = async (distributorId) => {
   if (!result.distributor) {
     throw new AppError(HTTP_STATUS.NOT_FOUND, labels.distributorNotFound);
   }
+  await assertDistributorInUserCity(result.distributor, user);
   // No assigned price list → still 200 so FE can fall back to product rates
   return {
     distributor: result.distributor,
