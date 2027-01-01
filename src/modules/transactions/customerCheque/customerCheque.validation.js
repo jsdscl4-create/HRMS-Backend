@@ -201,4 +201,28 @@ export const updateCustomerChequeStatusSchema = z
         });
       }
     }
+    const actionDate =
+      status === "Received"
+        ? data.RecOrRejectDate || data.Date
+        : status === "Deposit"
+          ? data.DepositOrReturn || data.Date
+          : status === "Clear"
+            ? data.VoucherDate || data.RealizeDate || data.Date
+            : "";
+    if (status === "Received" || status === "Deposit" || status === "Clear") {
+      const date = String(actionDate || "").trim();
+      if (!date) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["Date"],
+          message: "Date is required!",
+        });
+      } else if (!/^\d{4}-\d{2}-\d{2}/.test(date)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["Date"],
+          message: "Date is invalid!",
+        });
+      }
+    }
   });

@@ -60,6 +60,7 @@ export const postPaymentReceivedVoucherSchema = z
       message: "status must be Accepted or Rejected!",
     }),
     RejectReson: optStr,
+    Narration: optStr,
   })
   .strict();
 
