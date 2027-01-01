@@ -134,39 +134,115 @@ const readTotalProductQty = async (productId, Store, Location, session) => {
   return qtyNumber(existing?.TotalQuantity);
 };
 
-/**
- * Before TotalProduct is cut: month remaining (stock flow closing) and
- * TotalProduct qty must both cover the summed boxes. Any failure cuts nothing.
- */
-const assertMonthStockForPost = async (invoice, productMap, session) => {
-  const grouped = groupSalesBoxes(invoice.SalesData || [], productMap);
-  if (!grouped.length) return;
+const monthStockKey = (storeId, locationId, startDate, endDate) =>
+  `${storeId}|${locationId}|${startDate}|${endDate}`;
 
-  const storeId = idOf(invoice.Store);
-  const locationId = idOf(invoice.Location);
-  const { startDate, endDate } = invoiceMonthRange(invoice.SalesInvoiceDate);
-  const store = await salesInvoiceRepository.findStoreById(storeId);
+const productKey = (productId) => {
+  const text = String(productId || "").trim();
+  return /^[a-fA-F0-9]{24}$/.test(text) ? text.toLowerCase() : text;
+};
+
+/** Same remaining formula as the report, but only for the requested products. */
+const loadMonthRemainingMap = async ({
+  storeId,
+  locationId,
+  startDate,
+  endDate,
+  pcl,
+  productIds,
+}) => {
+  if (!Array.isArray(productIds) || !productIds.length) return new Map();
   const reportFilters = {
     startDate,
     endDate,
     storeIds: [storeId],
     locationId,
     damage: "Fresh",
+    productIds,
+    remainingOnly: true,
   };
-  // PCL remaining follows Distributor Stock Flow; other stores follow Stock Flow.
-  const report = isPclStore(store)
+  const report = pcl
     ? await distributorStockFlowReportService(reportFilters)
     : await stockFlowReportService(reportFilters);
   const remainingByProduct = new Map();
+  for (const productId of productIds) remainingByProduct.set(productKey(productId), 0);
   for (const row of report?.rows || []) {
     if (String(row?.storeId || "") !== String(storeId)) continue;
-    remainingByProduct.set(String(row.productId), qtyNumber(row.remainingBoxes));
+    remainingByProduct.set(productKey(row.productId), qtyNumber(row.remainingBoxes));
   }
+  return remainingByProduct;
+};
+
+/**
+ * Bulk post reuses month remaining for the same store/location/month.
+ * Missing products are loaded live. Remaining is reduced only after a
+ * successful committed post. TotalProduct is always read live.
+ */
+const createMonthStockCache = () => {
+  let key = "";
+  let remaining = new Map();
+  return {
+    async remainingFor({ monthKey, productIds, load }) {
+      if (key !== monthKey) {
+        key = monthKey;
+        remaining = new Map();
+      }
+      const missing = productIds.filter((id) => !remaining.has(productKey(id)));
+      if (missing.length) {
+        const loaded = await load(missing);
+        for (const id of missing) {
+          remaining.set(productKey(id), qtyNumber(loaded.get(productKey(id))));
+        }
+      }
+      return remaining;
+    },
+    consume(monthKey, grouped) {
+      if (key !== monthKey || !Array.isArray(grouped)) return;
+      for (const item of grouped) {
+        const id = productKey(item.productId);
+        remaining.set(id, qtyNumber(remaining.get(id)) - qtyNumber(item.required));
+      }
+    },
+  };
+};
+
+/**
+ * Before TotalProduct is cut: month remaining (stock flow closing) and
+ * TotalProduct qty must both cover the summed boxes. Any failure cuts nothing.
+ */
+const assertMonthStockForPost = async (
+  invoice,
+  productMap,
+  session,
+  monthStockCache,
+) => {
+  const grouped = groupSalesBoxes(invoice.SalesData || [], productMap);
+  if (!grouped.length) return null;
+
+  const storeId = idOf(invoice.Store);
+  const locationId = idOf(invoice.Location);
+  const { startDate, endDate } = invoiceMonthRange(invoice.SalesInvoiceDate);
+  const store = await salesInvoiceRepository.findStoreById(storeId);
+  const pcl = isPclStore(store);
+  const monthKey = monthStockKey(storeId, locationId, startDate, endDate);
+  const productIds = grouped.map((item) => productKey(item.productId));
+  const load = (ids) =>
+    loadMonthRemainingMap({
+      storeId,
+      locationId,
+      startDate,
+      endDate,
+      pcl,
+      productIds: ids,
+    });
+  const remainingByProduct = monthStockCache
+    ? await monthStockCache.remainingFor({ monthKey, productIds, load })
+    : await load(productIds);
 
   const details = [];
   for (const item of grouped) {
-    const monthRemaining = remainingByProduct.has(item.productId)
-      ? remainingByProduct.get(item.productId)
+    const monthRemaining = remainingByProduct.has(productKey(item.productId))
+      ? remainingByProduct.get(productKey(item.productId))
       : 0;
     const totalProductQty = await readTotalProductQty(
       item.productId,
@@ -193,6 +269,8 @@ const assertMonthStockForPost = async (invoice, productMap, session) => {
       { details },
     );
   }
+
+  return { grouped, monthKey };
 };
 
 /** Store / Location must exist before stock is touched (Post SI). */
@@ -575,6 +653,7 @@ const postOneSalesInvoice = async ({
   session,
   admin,
   rateCache,
+  monthStockCache,
 }) => {
   const invoice = await salesInvoiceRepository.findById(
     item.salesInvoiceId,
@@ -595,9 +674,15 @@ const postOneSalesInvoice = async ({
 
   // Check before any post write. Local standalone Mongo does not roll a claim back.
   await assertStoreAndLocation(invoice);
+  let postedStock = null;
   if (!stockAlreadyHeld(invoice)) {
     const productMap = await loadProductMap(invoice.SalesData || []);
-    await assertMonthStockForPost(invoice, productMap, session);
+    postedStock = await assertMonthStockForPost(
+      invoice,
+      productMap,
+      session,
+      monthStockCache,
+    );
   }
 
   // Concurrent posts of the same invoice: the loser gets a write conflict or
@@ -690,7 +775,7 @@ const postOneSalesInvoice = async ({
     session,
   );
 
-  return invoice._id;
+  return { id: invoice._id, postedStock };
 };
 
 const remainingAmountOf = (invoice) => {
@@ -766,9 +851,9 @@ export const postSalesInvoiceService = async (data, userId) => {
   const rateCache = new Map();
   const session = await mongoose.startSession();
   try {
-    let id;
+    let posted;
     await session.withTransaction(async () => {
-      id = await postOneSalesInvoice({
+      posted = await postOneSalesInvoice({
         item: data,
         userId,
         closeMonths,
@@ -777,7 +862,7 @@ export const postSalesInvoiceService = async (data, userId) => {
         rateCache,
       });
     });
-    return await salesInvoiceRepository.findDetailedById(id);
+    return await salesInvoiceRepository.findDetailedById(posted.id);
   } catch (error) {
     if (error instanceof AppError) throw error;
     if (error.code === 11000) {
@@ -874,6 +959,7 @@ export const bulkPostSalesInvoiceService = async (data, userId) => {
   const closeMonths = await salesInvoiceRepository.findUserCloseMonths(userId);
   const admin = await loadAdministrativeStrict();
   const rateCache = new Map();
+  const monthStockCache = createMonthStockCache();
   let postedCount = 0;
   const failed = [];
   const session = await mongoose.startSession();
@@ -881,16 +967,25 @@ export const bulkPostSalesInvoiceService = async (data, userId) => {
   try {
     for (const item of data.salesInvoices || []) {
       try {
+        let posted;
         await session.withTransaction(async () => {
-          await postOneSalesInvoice({
+          posted = await postOneSalesInvoice({
             item,
             userId,
             closeMonths,
             session,
             admin,
             rateCache,
+            monthStockCache,
           });
         });
+        // Decrement only after the transaction commits. A failed post cuts nothing.
+        if (posted?.postedStock) {
+          monthStockCache.consume(
+            posted.postedStock.monthKey,
+            posted.postedStock.grouped,
+          );
+        }
         postedCount += 1;
       } catch (error) {
         failed.push({

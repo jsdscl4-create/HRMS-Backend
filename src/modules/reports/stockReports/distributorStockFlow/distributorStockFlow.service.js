@@ -84,7 +84,21 @@ export const distributorStockFlowReportService = async (filters = {}) => {
     storeIds: requestedStoreIds = [],
     locationId = "",
     damage = "Fresh",
+    productIds: requestedProductIds = [],
+    remainingOnly = false,
   } = filters;
+  const productIds = [
+    ...new Set(
+      (Array.isArray(requestedProductIds) ? requestedProductIds : [])
+        .map((id) => {
+          const text = String(id || "").trim();
+          return /^[a-fA-F0-9]{24}$/.test(text) ? text.toLowerCase() : text;
+        })
+        .filter(Boolean),
+    ),
+  ];
+  const scopedProducts = productIds.length > 0;
+  const productIdSet = new Set(productIds);
   const locationKey = String(locationId || "").trim();
 
   if (!startDate || !endDate) {
@@ -169,7 +183,7 @@ export const distributorStockFlowReportService = async (filters = {}) => {
       : RC_STOCK_IN_CUTOVER;
 
   const [products, stores] = await Promise.all([
-    repo.findProducts(),
+    repo.findProducts(scopedProducts ? productIds : undefined),
     repo.findStoresByIds(storeIds),
   ]);
   const productMap = new Map(products.map((p) => [String(p._id), p]));
@@ -192,6 +206,7 @@ export const distributorStockFlowReportService = async (filters = {}) => {
     // Internal TI is auto-created on TO post; Transfer In reads InventoryTransferIn.
     // Counting Internal TO at StoreTo as well doubles Transfer In (e.g. 50 → 100).
     includeInternalIn: false,
+    productIds: scopedProducts ? productIds : undefined,
   });
 
   const byKey = new Map();
@@ -208,11 +223,28 @@ export const distributorStockFlowReportService = async (filters = {}) => {
     return byKey.get(key);
   };
 
+  // Full report lists every SKU. Post check lists only the invoice products.
+  for (const sid of storeIds) {
+    if (scopedProducts) {
+      for (const productId of productIds) ensure(sid, productId);
+    } else {
+      for (const product of products) {
+        ensure(sid, product._id);
+      }
+    }
+  }
+
   for (const line of openingLines) {
-    const productId = idOf(line?.product) || String(line?.product || "");
+    const rawProductId = idOf(line?.product) || String(line?.product || "");
+    const productId =
+      scopedProducts && /^[a-fA-F0-9]{24}$/.test(rawProductId)
+        ? rawProductId.toLowerCase()
+        : rawProductId;
     const sid = idOf(line?.Store) || String(line?.Store || "");
     const lineLocation = idOf(line?.Location) || String(line?.Location || "");
     if (!productId || !sid) continue;
+    if (scopedProducts && !productIdSet.has(productId)) continue;
+    if (storeIds.length && !storeIds.includes(sid)) continue;
     // Opening line must match selected location when present on the line
     if (lineLocation && lineLocation !== locationKey) continue;
     const b = ensure(sid, productId);
@@ -308,6 +340,15 @@ export const distributorStockFlowReportService = async (filters = {}) => {
       adjustIn -
       adjustOut;
 
+    if (remainingOnly) {
+      rows.push({
+        storeId: String(b.storeId),
+        productId: String(b.productId),
+        remainingBoxes: round2(closingBalance),
+      });
+      continue;
+    }
+
     const tpSale = asNum(product?.TPSale);
     const skuCode =
       product?.salesFlowRef || product?.code || product?.mastercode || "";
@@ -351,11 +392,13 @@ export const distributorStockFlowReportService = async (filters = {}) => {
     });
   }
 
-  rows.sort((a, b) => {
-    const s = String(a.storeName).localeCompare(String(b.storeName));
-    if (s !== 0) return s;
-    return String(a.productName).localeCompare(String(b.productName));
-  });
+  if (!remainingOnly) {
+    rows.sort((a, b) => {
+      const s = String(a.storeName).localeCompare(String(b.storeName));
+      if (s !== 0) return s;
+      return String(a.productName).localeCompare(String(b.productName));
+    });
+  }
 
   return {
     rows,

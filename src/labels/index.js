@@ -530,8 +530,10 @@ export const labels = {
   salesInvoiceDeletedSuccessfully: "Sales invoice deleted successfully",
   salesInvoiceVoucherExists: "Voucher already exists for this sales invoice",
   salesInvoiceVoucherRoundingTooLarge:
-    "Sales invoice voucher rounding difference exceeds 0.55 — check NetSales / amounts",
+    "Sales invoice voucher rounding difference exceeds 0.60 — check NetSales / amounts",
 
+  salesInvoiceReturnVoucherRoundingTooLarge:
+    "Sales invoice return voucher rounding difference exceeds 0.55 — check NetSales / amounts",
   salesInvoiceReturnCreatedSuccessfully:
     "Sales invoice return created successfully",
   salesInvoiceReturnBulkCreatedSuccessfully:
@@ -790,6 +792,8 @@ export const labels = {
     "Cannot clear cheque after Rejected / Return To Customer / Bounce",
   customerChequeCannotChangeAfterRollback:
     "Cannot change status after Rejected / Return To Customer / Bounce",
+  customerChequeActionDateRequired: "Date is required",
+  customerChequeActionDateInvalid: "Date is invalid",
   customerChequeClearAccountsRequired:
     "VoucherMainAccount and Account are required to clear cheque",
   customerChequeClearAmountInvalid: "Clear amount must be greater than 0",

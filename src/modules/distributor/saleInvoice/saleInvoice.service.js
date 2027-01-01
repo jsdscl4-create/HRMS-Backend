@@ -420,13 +420,20 @@ export const createDistributorSaleInvoiceService = async (data, userId) => {
 
 const withSaleOrderNumbers = async (rows = []) => {
   const list = Array.isArray(rows) ? rows : [];
-  const byDc = await repository.findSaleOrderNumbersByDcCodes(
-    list.map((row) => row?.DcNumber),
-  );
-  return list.map((row) => ({
-    ...row,
-    SaleOrderNumbers: byDc.get(String(row?.DcNumber || "")) || [],
-  }));
+  const dcCodes = list.map((row) => row?.DcNumber);
+  const [byDc, biltyByDc] = await Promise.all([
+    repository.findSaleOrderNumbersByDcCodes(dcCodes),
+    repository.findDcBiltyNumbersByDcCodes(dcCodes),
+  ]);
+  return list.map((row) => {
+    const dcCode = String(row?.DcNumber || "");
+    return {
+      ...row,
+      SaleOrderNumbers: byDc.get(dcCode) || [],
+      BiltyNumber:
+        biltyByDc.get(dcCode) || String(row?.BiltyNumber || "").trim(),
+    };
+  });
 };
 
 export const distributorSaleInvoiceListService = async (query = {}, user) => {
@@ -484,6 +491,10 @@ export const distributorSaleInvoiceDetailService = async (invoiceId, user) => {
   }
   if (!doc.Location && doc.DcNumber) {
     doc.Location = await repository.findDcLocationByCode(doc.DcNumber);
+  }
+  if (doc.DcNumber) {
+    const dcBiltyNumber = await repository.findDcBiltyNumberByCode(doc.DcNumber);
+    if (dcBiltyNumber) doc.BiltyNumber = dcBiltyNumber;
   }
   const distId = doc.Distrbutor?._id ?? doc.Distrbutor;
   const dist =

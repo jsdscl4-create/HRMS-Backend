@@ -13,6 +13,7 @@ import {
   getReceiptMonthPrefix,
 } from "../../../utils/voucherCode.js";
 import { applyTransporterControlAccounts } from "../../../utils/applyTransporterControlAccount.js";
+import { orderReceiptVoucherLines } from "../../../utils/voucherLineOrder.js";
 import { stampSalesInvoiceStoreOnLines } from "../../../utils/salesInvoiceVoucherStore.js";
 import UserModel from "../../../model/user.model.js";
 import { SalesInvoice } from "../saleInvoice/salesInvoice.model.js";
@@ -119,7 +120,10 @@ const knockoffMeta = (voucher, createdBy = "") => ({
 
 export const createCashReceiptService = async (data, userId) => {
   await assertMonthOpen(data.VoucherDate, userId);
-  const VoucharData = await applyTransporterControlAccounts(data.VoucharData);
+  const VoucharData = orderReceiptVoucherLines(
+    await applyTransporterControlAccounts(data.VoucharData),
+    data.VoucherMainAccount,
+  );
   const posted = { ...data, VoucharData };
   const { TotalDebit, TotalCredit } = assertCrBalance(posted);
   // knockoff Ref/Slip se VoucharData me aata hai
@@ -228,11 +232,14 @@ export const updateCashReceiptService = async (data, userId) => {
       const next = {
         VoucherMainAccount:
           payload.VoucherMainAccount ?? doc.VoucherMainAccount,
-        VoucharData: await stampSalesInvoiceStoreOnLines(
-          await applyTransporterControlAccounts(
-            payload.VoucharData ?? doc.VoucharData,
+        VoucharData: orderReceiptVoucherLines(
+          await stampSalesInvoiceStoreOnLines(
+            await applyTransporterControlAccounts(
+              payload.VoucharData ?? doc.VoucharData,
+            ),
+            session,
           ),
-          session,
+          payload.VoucherMainAccount ?? doc.VoucherMainAccount,
         ),
       };
       const { TotalDebit, TotalCredit } = assertCrBalance(next);

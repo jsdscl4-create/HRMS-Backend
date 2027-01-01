@@ -115,7 +115,7 @@ export class DeliveryChallanRepository {
   }
 
   async findAll() {
-    return await withDetails(OrderDc.find({}).sort({ createdAt: -1 })).lean();
+    return await withDetails(OrderDc.find({}).sort({ DCCode: -1 })).lean();
   }
 
   /** Delivered DCs for one distributor (invoice form DC picker). */
@@ -135,7 +135,7 @@ export class DeliveryChallanRepository {
         "DCData.product",
         "code ProductCode ProductName OpeningRate RetailPrice",
       )
-      .sort({ createdAt: -1 })
+      .sort({ DCCode: -1 })
       .lean();
   }
 
@@ -166,7 +166,7 @@ export class DeliveryChallanRepository {
       )
       .populate("Store", "code StoreName")
       .populate("createdBy", "firstname")
-      .sort({ createdAt: -1 });
+      .sort({ DCCode: -1 });
   }
 
   /** Offset page; page is 1-based. Optional search. */

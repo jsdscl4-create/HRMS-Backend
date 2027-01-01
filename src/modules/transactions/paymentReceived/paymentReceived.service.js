@@ -94,29 +94,35 @@ const assertBankMainAccount = async (accountId) => {
   }
 };
 
-/** BR lines: debit the bank for the receipt total; credit each party ReciptData row. */
-const bankReceiptLinesFromReceipt = (doc) => {
+/**
+ * BR lines: debit the bank for the receipt total; credit each party ReciptData row.
+ * Minus Debit is treated as 0 so the Credit amount hits the selected debit account.
+ */
+const bankReceiptLinesFromReceipt = (doc, narration = "") => {
   const mainId = String(idOf(doc.ReciptMainAccount) || doc.ReciptMainAccount || "").trim();
   const rows = Array.isArray(doc.ReciptData) ? doc.ReciptData : [];
   const party = rows.filter((line) => {
     const accountId = String(idOf(line.Account) || line.Account || "").trim();
     const debit = Number(line.Debit) || 0;
     const credit = Number(line.Credit) || 0;
-    if (accountId && accountId === mainId && debit > 0 && credit === 0) {
+    if (accountId && accountId === mainId && debit >= 0 && credit === 0) {
       return false;
     }
-    return debit > 0 || credit > 0;
+    return debit !== 0 || credit > 0;
   });
 
   let partyDebit = 0;
   let partyCredit = 0;
-  const creditLines = party.map((line, index) => {
-    const debit = Number(line.Debit) || 0;
+  const creditLines = [];
+  party.forEach((line) => {
+    const rawDebit = Number(line.Debit) || 0;
+    const debit = rawDebit < 0 ? 0 : rawDebit;
     const credit = Number(line.Credit) || 0;
+    if (debit <= 0 && credit <= 0) return;
     partyDebit += debit;
     partyCredit += credit;
-    return {
-      id: index + 2,
+    creditLines.push({
+      id: creditLines.length + 2,
       Account: idOf(line.Account) || line.Account,
       Client: idOf(line.Client) || undefined,
       store: idOf(line.store) || undefined,
@@ -124,8 +130,8 @@ const bankReceiptLinesFromReceipt = (doc) => {
       Credit: credit,
       Ref: line.Ref || "",
       ClientRef2: line.ClientRef2 || "",
-      Narration: line.Narration || "",
-    };
+      Narration: narration || line.Narration || "",
+    });
   });
 
   const total = Number((partyCredit - partyDebit).toFixed(2));
@@ -139,9 +145,45 @@ const bankReceiptLinesFromReceipt = (doc) => {
       store,
       Ref: "",
       ClientRef2: "",
-      Narration: "",
+      Narration: narration || "",
     },
     ...creditLines,
+  ];
+};
+
+/** Main debit account gets Credit - Debit; equal totals still store Debit 0. */
+const withMainDebitLine = (reciptData, mainAccount) => {
+  const mainId = String(idOf(mainAccount) || mainAccount || "").trim();
+  const rows = Array.isArray(reciptData) ? reciptData : [];
+  const party = rows.filter((line) => {
+    const accountId = String(idOf(line.Account) || line.Account || "").trim();
+    const credit = Number(line.Credit) || 0;
+    const client = idOf(line.Client);
+    if (mainId && accountId === mainId && !client && credit === 0) {
+      return false;
+    }
+    return true;
+  });
+  let partyDebit = 0;
+  let partyCredit = 0;
+  for (const line of party) {
+    partyDebit += Number(line.Debit) || 0;
+    partyCredit += Number(line.Credit) || 0;
+  }
+  const net = Number((partyCredit - partyDebit).toFixed(2));
+  if (!mainId || net < 0) return party;
+  const store = party.find((line) => line.store)?.store;
+  return [
+    {
+      Account: mainId,
+      Debit: net,
+      Credit: 0,
+      store,
+      Ref: "",
+      ClientRef2: "",
+      Narration: "",
+    },
+    ...party,
   ];
 };
 
@@ -149,7 +191,10 @@ export const createPaymentReceivedService = async (data, userId) => {
   await assertMonthOpen(data.ReciptDate, userId);
   await assertBankMainAccount(data.ReciptMainAccount);
 
-  const ReciptData = await applyPartyControlAccounts(data.ReciptData);
+  const ReciptData = withMainDebitLine(
+    await applyPartyControlAccounts(data.ReciptData),
+    data.ReciptMainAccount,
+  );
   const isAdvance = isAdvanceReceipt(ReciptData);
   const knockoffRows = isAdvance
     ? []
@@ -220,7 +265,8 @@ export const createPaymentReceivedService = async (data, userId) => {
 };
 
 export const postPaymentReceivedVoucherService = async (data, userId) => {
-  const { paymentReceivedId, status, RejectReson } = data;
+  const { paymentReceivedId, status, RejectReson, Narration } = data;
+  const narration = String(Narration ?? "").trim();
   const session = await mongoose.startSession();
   try {
     let resultId;
@@ -299,7 +345,7 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
             PaidTo: doc.PaidTo || "",
             Type: doc.Type || "Online",
             VoucherMainAccount: idOf(doc.ReciptMainAccount) || doc.ReciptMainAccount,
-            VoucharData: bankReceiptLinesFromReceipt(doc),
+            VoucharData: bankReceiptLinesFromReceipt(doc, narration),
             createdBy: userId,
           },
           userId,
@@ -307,12 +353,33 @@ export const postPaymentReceivedVoucherService = async (data, userId) => {
         );
       }
 
+      if (narration && voucher?._id) {
+        const voucherLines = Array.isArray(voucher.VoucharData)
+          ? voucher.VoucharData.map((line) => ({
+              ...(line?.toObject?.() || line),
+              Narration: narration,
+            }))
+          : [];
+        if (voucherLines.length) {
+          voucher.VoucharData = voucherLines;
+          await voucher.save({ session });
+        }
+      }
+
+      const receiptLines = Array.isArray(doc.ReciptData)
+        ? doc.ReciptData.map((line) => ({
+            ...(line?.toObject?.() || line),
+            ...(narration ? { Narration: narration } : {}),
+          }))
+        : doc.ReciptData;
+
       await paymentReceivedRepository.updateById(
         doc._id,
         {
           status: "Accepted",
           ...(voucher?._id ? { Voucher: voucher._id } : {}),
           RejectReson: "",
+          ...(narration ? { ReciptData: receiptLines } : {}),
         },
         session,
       );
@@ -497,7 +564,10 @@ export const updatePaymentReceivedService = async (data, userId) => {
       }
 
       const ReciptData = await stampSalesInvoiceStoreOnLines(
-        await applyPartyControlAccounts(data.ReciptData),
+        withMainDebitLine(
+          await applyPartyControlAccounts(data.ReciptData),
+          data.ReciptMainAccount,
+        ),
         session,
       );
       const isAdvance = isAdvanceReceipt(ReciptData);
