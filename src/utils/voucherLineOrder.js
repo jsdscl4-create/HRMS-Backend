@@ -36,18 +36,48 @@ const withIds = (rows) =>
     id: index + 1,
   }));
 
+const narrationText = (value) => String(value ?? "").trim();
+
+/**
+ * BP/CP/CR/BR: if the cash/bank main line has no narration (empty remarks
+ * or received-from), copy the first table line's narration onto that main line.
+ */
+export const fillEmptyMainAccountNarration = (rows, mainAccountId) => {
+  const list = Array.isArray(rows) ? rows : [];
+  const mainId = accountIdOf(mainAccountId);
+  if (!mainId || !list.length) return list;
+
+  const firstParty = list.find(
+    (row) => accountIdOf(row?.Account) !== mainId,
+  );
+  const firstNarration = narrationText(firstParty?.Narration);
+  if (!firstNarration) return list;
+
+  return list.map((row) => {
+    if (accountIdOf(row?.Account) !== mainId) return row;
+    if (narrationText(row?.Narration)) return row;
+    return { ...row, Narration: firstNarration };
+  });
+};
+
 /** BPV/CPV: Dr party lines, Cr deductions, then bank/cash credit. */
 export const orderPaymentVoucherLines = (rows, mainAccountId) => {
   const { party, main } = splitMain(rows, mainAccountId);
   const { debit, credit, rest } = splitSides(party);
-  return withIds([...debit, ...credit, ...rest, ...main]);
+  return fillEmptyMainAccountNarration(
+    withIds([...debit, ...credit, ...rest, ...main]),
+    mainAccountId,
+  );
 };
 
 /** BRV/CRV: Cr party lines, Dr deductions, then bank/cash debit. */
 export const orderReceiptVoucherLines = (rows, mainAccountId) => {
   const { party, main } = splitMain(rows, mainAccountId);
   const { debit, credit, rest } = splitSides(party);
-  return withIds([...credit, ...debit, ...rest, ...main]);
+  return fillEmptyMainAccountNarration(
+    withIds([...credit, ...debit, ...rest, ...main]),
+    mainAccountId,
+  );
 };
 
 /** JV: Dr top, Cr bottom. */

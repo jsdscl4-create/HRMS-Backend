@@ -285,7 +285,8 @@ export const generalLedgerReportService = async (body, user) => {
         storeName: storeNameById.get(storeId) || (storeId === "0" ? "Head Office" : ""),
         refNo: refNoOf(item),
         refDate: refDateOf(item),
-        description: cleanText(item.Narration),
+        description:
+          cleanText(item.Narration) || cleanText(item.FirstNarration),
         debit,
         credit,
         balance: runningBalance,
