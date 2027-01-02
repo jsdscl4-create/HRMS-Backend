@@ -312,6 +312,8 @@ const attachCustomerHierarchy = async (rows) => {
   // customer ka booker, warna invoice par saved booker
   const bookerIdOf = (row) =>
     row.clientDoc[LINKS.customerBooker] || row.orderBookerId;
+  const bookerKeyOf = (value) =>
+    String(value?._id ?? value ?? "").trim();
 
   const bookerIds = customerRows.map(bookerIdOf);
   const [bookers, distributorBookers] = await Promise.all([
@@ -345,19 +347,48 @@ const attachCustomerHierarchy = async (rows) => {
         .filter(Boolean),
     ),
   ];
-  const namedDistributorBookers = bookerNames.length
+  const externalBookerIds = [
+    ...new Set(bookerIds.map(bookerKeyOf).filter(Boolean)),
+  ];
+  const distributorBookerMatch = [];
+  if (bookerNames.length) {
+    distributorBookerMatch.push(
+      ...bookerNames.map((name) => ({
+        OrderBookerName: new RegExp(`^${escapeRegex(name)}$`, "i"),
+      })),
+    );
+  }
+  if (externalBookerIds.length) {
+    distributorBookerMatch.push({ OrderBookerID: { $in: externalBookerIds } });
+  }
+  const namedDistributorBookers = distributorBookerMatch.length
     ? await db
         .collection(DistributorOrderBooker.collection.name)
         .find(
+          { $or: distributorBookerMatch },
           {
-            $or: bookerNames.map((name) => ({
-              OrderBookerName: new RegExp(`^${escapeRegex(name)}$`, "i"),
-            })),
+            projection: {
+              OrderBookerName: 1,
+              OrderBookerID: 1,
+              code: 1,
+              Zsm: 1,
+              ZSM: 1,
+            },
           },
-          { projection: { OrderBookerName: 1, code: 1, Zsm: 1, ZSM: 1 } },
         )
         .toArray()
     : [];
+  const distributorBookersById = new Map(
+    namedDistributorBookers.map((booker) => [String(booker._id), booker]),
+  );
+  const distributorBookersByExternalId = new Map(
+    namedDistributorBookers
+      .filter((booker) => booker.OrderBookerID)
+      .map((booker) => [
+        String(booker.OrderBookerID).trim().toLowerCase(),
+        booker,
+      ]),
+  );
   const distributorBookersByName = new Map(
     namedDistributorBookers.map((booker) => [
       String(booker.OrderBookerName || "").trim().toLowerCase(),
@@ -365,8 +396,11 @@ const attachCustomerHierarchy = async (rows) => {
     ]),
   );
   const hierarchyBookerOf = (row) => {
-    const id = bookerIdOf(row);
-    const direct = distributorBookers.get(String(id));
+    const id = bookerKeyOf(bookerIdOf(row));
+    const direct =
+      distributorBookers.get(id) ||
+      distributorBookersById.get(id) ||
+      distributorBookersByExternalId.get(id.toLowerCase());
     if (direct) return direct;
     const productBooker = bookers.get(String(id));
     const name = String(productBooker?.OrderBookerName || "")
