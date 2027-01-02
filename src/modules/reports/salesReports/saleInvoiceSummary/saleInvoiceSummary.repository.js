@@ -326,10 +326,51 @@ const attachCustomerHierarchy = async (rows) => {
       { OrderBookerName: 1, code: 1, Zsm: 1 },
     ),
   ]);
-  const zsmBookers = [...distributorBookers.values()];
+  // Sales invoices reference Product-OrderBooker, while ZSM is assigned on
+  // Ditributor-OrderBooker. Link the two records by their shared booker name
+  // when their Mongo IDs differ.
+  const escapeRegex = (value) =>
+    String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const bookerNames = [
+    ...new Set(
+      [...bookers.values()]
+        .map((booker) => String(booker.OrderBookerName || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  const namedDistributorBookers = bookerNames.length
+    ? await db
+        .collection(DistributorOrderBooker.collection.name)
+        .find(
+          {
+            $or: bookerNames.map((name) => ({
+              OrderBookerName: new RegExp(`^${escapeRegex(name)}$`, "i"),
+            })),
+          },
+          { projection: { OrderBookerName: 1, code: 1, Zsm: 1 } },
+        )
+        .toArray()
+    : [];
+  const distributorBookersByName = new Map(
+    namedDistributorBookers.map((booker) => [
+      String(booker.OrderBookerName || "").trim().toLowerCase(),
+      booker,
+    ]),
+  );
+  const hierarchyBookerOf = (row) => {
+    const id = bookerIdOf(row);
+    const direct = distributorBookers.get(String(id));
+    if (direct) return direct;
+    const productBooker = bookers.get(String(id));
+    const name = String(productBooker?.OrderBookerName || "")
+      .trim()
+      .toLowerCase();
+    return distributorBookersByName.get(name) || null;
+  };
+  const hierarchyBookers = customerRows.map(hierarchyBookerOf);
   const zsms = await load(
     DistributorZsm.collection.name,
-    zsmBookers.map((booker) => booker[LINKS.bookerZsm]),
+    hierarchyBookers.map((booker) => booker?.[LINKS.bookerZsm]),
     { [LINKS.zsmName]: 1, [LINKS.zsmZone]: 1 },
   );
   const zones = await load(
@@ -350,10 +391,12 @@ const attachCustomerHierarchy = async (rows) => {
 
   for (const row of customerRows) {
     const bookerId = bookerIdOf(row);
-    const booker =
-      distributorBookers.get(String(bookerId)) ||
-      bookers.get(String(bookerId));
-    const zsm = zsms.get(String(booker?.[LINKS.bookerZsm]));
+    const productBooker = bookers.get(String(bookerId));
+    const hierarchyBooker = hierarchyBookerOf(row);
+    const booker = hierarchyBooker || productBooker;
+    const zsm = hierarchyBooker
+      ? zsms.get(String(hierarchyBooker[LINKS.bookerZsm]))
+      : null;
     const zone = zones.get(String(zsm?.[LINKS.zsmZone]));
 
     if (booker) {
