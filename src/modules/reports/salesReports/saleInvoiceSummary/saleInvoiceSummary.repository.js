@@ -309,9 +309,12 @@ const attachCustomerHierarchy = async (rows) => {
     }
     return loadByIds(db, collectionName, ids, projection);
   };
-  // customer ka booker, warna invoice par saved booker
+  // SalesInvoiceReturn records may not store an OrderBooker. Resolve those
+  // through Client; regular SalesInvoice rows keep their saved booker first.
   const bookerIdOf = (row) =>
-    row.clientDoc[LINKS.customerBooker] || row.orderBookerId;
+    row.source === "return"
+      ? row.clientDoc[LINKS.customerBooker] || row.orderBookerId
+      : row.orderBookerId || row.clientDoc[LINKS.customerBooker];
   const bookerKeyOf = (value) =>
     String(value?._id ?? value ?? "").trim();
 
@@ -1150,7 +1153,9 @@ export class SaleInvoiceSummaryRepository {
     for (const row of returnRows) {
       if (row.source !== "return" || !row.clientId) continue;
       const customer = returnCustomers.get(String(row.clientId));
-      if (customer?.OrderBooker) row.orderBookerId = customer.OrderBooker;
+      if (!row.orderBookerId && customer?.OrderBooker) {
+        row.orderBookerId = customer.OrderBooker;
+      }
     }
 
     const merged = [];
