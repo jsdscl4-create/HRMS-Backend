@@ -229,12 +229,19 @@ export const stockFlowReportService = async (filters) => {
     return byKey.get(key);
   };
 
-  // Full report lists every SKU. Post check lists only the invoice products.
+  const assignedStoreIds = (product) => {
+    const rows = Array.isArray(product?.Store) ? product.Store : [];
+    return new Set(
+      rows.map((id) => idOf(id) || String(id || "").trim()).filter(Boolean),
+    );
+  };
+
   for (const sid of storeIds) {
     if (scopedProducts) {
       for (const productId of productIds) ensure(sid, productId);
     } else {
       for (const product of products) {
+        if (!assignedStoreIds(product).has(String(sid))) continue;
         ensure(sid, product._id);
       }
     }

@@ -1,7 +1,11 @@
 import mongoose from "mongoose";
 import { OrderDc } from "../../../distributor/deliveryChallan/deliveryChallan.model.js";
 import { OpeningInventory } from "../../../setups/openings/openingInventory/openingInventory.model.js";
+import { Brand } from "../../../setups/productSetup/brand/brand.model.js";
+import { Category } from "../../../setups/productSetup/category/category.model.js";
+import { MasterSku } from "../../../setups/productSetup/masterSku/masterSku.model.js";
 import { Sku } from "../../../setups/productSetup/sku/sku.model.js";
+import { Vendor } from "../../../setups/productSetup/vendor/vendor.model.js";
 import { Store } from "../../../setups/userSetups/store/store.model.js";
 import { PurchaseInvoice } from "../../../transactions/purchaseInovice/purchaseInvoice.model.js";
 import { PurchaseReturn } from "../../../transactions/purchaseReturn/purchaseReturn.model.js";
@@ -176,6 +180,70 @@ const earlyDateMatch = (field, from, to) => {
   return { [field]: { $gte: String(from), $lte: `${String(to)}\uffff` } };
 };
 
+const docsById = (docs = []) =>
+  new Map((docs || []).map((doc) => [String(doc._id), doc]));
+
+/**
+ * Product has no Store field. Assignment is Vendor.Store, reached by
+ * Product.MasterSKu → Brand → category → vendor. MasterSKu is often a string id.
+ */
+const attachVendorStores = async (products = []) => {
+  if (!products.length) return products;
+
+  const masterIds = [
+    ...new Set(
+      products.map((product) => String(product.MasterSKu || "").trim()).filter(Boolean),
+    ),
+  ];
+  const masters = masterIds.length
+    ? await MasterSku.find({ _id: { $in: idVariants(masterIds) } })
+      .select("Brand")
+      .lean()
+    : [];
+  const masterMap = docsById(masters);
+
+  const brandIds = [
+    ...new Set(masters.map((row) => String(row.Brand || "").trim()).filter(Boolean)),
+  ];
+  const brands = brandIds.length
+    ? await Brand.find({ _id: { $in: idVariants(brandIds) } })
+      .select("category")
+      .lean()
+    : [];
+  const brandMap = docsById(brands);
+
+  const categoryIds = [
+    ...new Set(brands.map((row) => String(row.category || "").trim()).filter(Boolean)),
+  ];
+  const categories = categoryIds.length
+    ? await Category.find({ _id: { $in: idVariants(categoryIds) } })
+      .select("vendor")
+      .lean()
+    : [];
+  const categoryMap = docsById(categories);
+
+  const vendorIds = [
+    ...new Set(
+      categories.map((row) => String(row.vendor || "").trim()).filter(Boolean),
+    ),
+  ];
+  const vendors = vendorIds.length
+    ? await Vendor.find({ _id: { $in: idVariants(vendorIds) } })
+      .select("Store")
+      .lean()
+    : [];
+  const vendorMap = docsById(vendors);
+
+  for (const product of products) {
+    const master = masterMap.get(String(product.MasterSKu || ""));
+    const brand = master ? brandMap.get(String(master.Brand || "")) : null;
+    const category = brand ? categoryMap.get(String(brand.category || "")) : null;
+    const vendor = category ? vendorMap.get(String(category.vendor || "")) : null;
+    product.Store = Array.isArray(vendor?.Store) ? vendor.Store : [];
+  }
+  return products;
+};
+
 export const StockFlowRepository = {
   /** Opening book that covers the report start date (same as New Stock Flow). */
   findOpeningForStart: async (startDate) => {
@@ -194,7 +262,7 @@ export const StockFlowRepository = {
   findOpeningForFy: async (fyStart) =>
     StockFlowRepository.findOpeningForStart(fyStart),
 
-  findProducts: (productIds) => {
+  findProducts: async (productIds) => {
     const ids = normalizeProductIds(productIds);
     const scoped = Array.isArray(productIds);
     const filter = scoped ? objectIdIn(ids) : null;
@@ -203,11 +271,12 @@ export const StockFlowRepository = {
       : filter
         ? Sku.find({ _id: filter })
         : Sku.find({ _id: { $in: [] } });
-    return query
+    const products = await query
       .select(
-        "ProductName BoxinCarton PcsinBox TPSale RetailPrice salesFlowRef code mastercode",
+        "ProductName BoxinCarton PcsinBox TPSale RetailPrice salesFlowRef code mastercode MasterSKu",
       )
       .lean();
+    return attachVendorStores(products);
   },
 
   findStoresByIds: async (storeIds = []) => {

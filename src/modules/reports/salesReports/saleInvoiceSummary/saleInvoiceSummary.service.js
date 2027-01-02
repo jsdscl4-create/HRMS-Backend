@@ -120,6 +120,7 @@ const mapInvoiceRow = (row, index, summary) => {
     storeName: row.storeDoc?.StoreName || "",
     storeCode: row.storeDoc?.code || "",
     totalBox: money(row.totalBox),
+    carton: money(row.carton),
     grossAmount: money(row.grossAmount),
     discount: money(row.discount),
     specialTo: money(row.specialTo),
@@ -217,6 +218,26 @@ const PRODUCT_NUMERIC = [
   ...DISCOUNT_BREAKUP_KEYS,
 ];
 
+const INVOICE_NUMERIC = [
+  "totalBox",
+  "carton",
+  "grossAmount",
+  "discount",
+  "specialTo",
+  "claimedScheme",
+  "unclaimedScheme",
+  "specialDiscount",
+  "gst",
+  "advanceTax",
+  "tts",
+  "addFreightAmount",
+  "lessFreightAmount",
+  "cost",
+  "marketingExpense",
+  "totalAmount",
+  "netAmount",
+];
+
 const emptyDiscountBreakup = () =>
   DISCOUNT_BREAKUP_KEYS.reduce((acc, key) => {
     acc[key] = 0;
@@ -276,137 +297,61 @@ const groupProductRows = (rows, summary) => {
     .map((row, index) => ({ ...row, index: index + 1 }));
 };
 
-const groupRows = (rows, summary) => {
-  if (
-    summary === "invoiceWise" ||
-    summary === "invoiceWiseWithGst" ||
-    summary === "regionAndCityWise" ||
-    !rows.length
-  ) {
-    return rows;
-  }
+const joinNames = (names) => [...names].filter(Boolean).join(", ");
 
-  if (summary === "customerWise" || summary === "customerWiseNew") {
-    const map = new Map();
-    for (const row of rows) {
-      const key = String(row.clientId || row.clientName || row.invoice);
-      const current = map.get(key) || {
-        ...row,
-        invoice: "",
-        salesFlowRef: "",
-        date: row.date,
-        totalBox: 0,
-        grossAmount: 0,
-        discount: 0,
-        specialTo: 0,
-        claimedScheme: 0,
-        unclaimedScheme: 0,
-        specialDiscount: 0,
-        gst: 0,
-        advanceTax: 0,
-        tts: 0,
-        addFreightAmount: 0,
-        lessFreightAmount: 0,
-        cost: 0,
-        marketingExpense: 0,
-        totalAmount: 0,
-        netAmount: 0,
-        invoiceCount: 0,
-      };
-      current.totalBox = money(current.totalBox + row.totalBox);
-      current.grossAmount = money(current.grossAmount + row.grossAmount);
-      current.discount = money(current.discount + row.discount);
-      current.specialTo = money(current.specialTo + row.specialTo);
-      current.claimedScheme = money(current.claimedScheme + row.claimedScheme);
-      current.unclaimedScheme = money(
-        current.unclaimedScheme + row.unclaimedScheme,
-      );
-      current.specialDiscount = money(
-        current.specialDiscount + row.specialDiscount,
-      );
-      current.gst = money(current.gst + row.gst);
-      current.advanceTax = money(current.advanceTax + row.advanceTax);
-      current.tts = money(current.tts + row.tts);
-      current.addFreightAmount = money(
-        current.addFreightAmount + row.addFreightAmount,
-      );
-      current.lessFreightAmount = money(
-        current.lessFreightAmount + row.lessFreightAmount,
-      );
-      current.cost = money(current.cost + row.cost);
-      current.marketingExpense = money(
-        current.marketingExpense + row.marketingExpense,
-      );
-      current.totalAmount = money(current.totalAmount + row.totalAmount);
-      current.netAmount = money(current.netAmount + row.netAmount);
-      current.invoiceCount += 1;
-      map.set(key, current);
+/** Sum invoice rows per key and collect every unique booker of the group. */
+const mergeInvoiceRows = (rows, keyOf, blankFields) => {
+  const map = new Map();
+  for (const row of rows) {
+    const key = String(keyOf(row));
+    let group = map.get(key);
+    if (!group) {
+      const total = { ...row, ...blankFields, invoiceCount: 0 };
+      for (const field of INVOICE_NUMERIC) total[field] = 0;
+      group = { total, bookers: new Set() };
+      map.set(key, group);
     }
-    return [...map.values()].map((row, index) => ({ ...row, index: index + 1 }));
+    accumulateNumeric(group.total, row, INVOICE_NUMERIC);
+    group.total.invoiceCount += 1;
+    if (row.orderBookerName) group.bookers.add(row.orderBookerName);
+  }
+  return [...map.values()].map(({ total, bookers }) => ({
+    ...total,
+    orderBookerName: joinNames(bookers),
+  }));
+};
+
+/** Adds cityBookers / zoneBookers / regionBookers (comma separated) on each row. */
+const attachGeoBookers = (rows, sourceRows) => {
+  for (const level of ["city", "zone", "region"]) {
+    const map = new Map();
+    for (const row of sourceRows) {
+      if (!row[level] || !row.orderBookerName) continue;
+      if (!map.has(row[level])) map.set(row[level], new Set());
+      map.get(row[level]).add(row.orderBookerName);
+    }
+    for (const row of rows) {
+      row[`${level}Bookers`] = joinNames(map.get(row[level]) || []);
+    }
+  }
+  return rows;
+};
+
+const groupRows = (rows, summary) => {
+  if (summary === "customerWise" || summary === "customerWiseNew") {
+    return mergeInvoiceRows(
+      rows,
+      (row) => row.clientId || row.clientName || row.invoice,
+      { invoice: "", salesFlowRef: "" },
+    ).map((row, index) => ({ ...row, index: index + 1 }));
   }
 
   if (summary === "orderBookerWise") {
-    const map = new Map();
-    for (const row of rows) {
-      const key = String(row.orderBookerId || row.orderBookerName || "none");
-      const current = map.get(key) || {
-        ...row,
-        invoice: "",
-        clientName: "",
-        clientCode: "",
-        salesFlowRef: "",
-        orderBookerName: row.orderBookerName || "",
-        orderBookerCode: row.orderBookerCode || "",
-        totalBox: 0,
-        grossAmount: 0,
-        discount: 0,
-        specialTo: 0,
-        claimedScheme: 0,
-        unclaimedScheme: 0,
-        specialDiscount: 0,
-        gst: 0,
-        advanceTax: 0,
-        tts: 0,
-        addFreightAmount: 0,
-        lessFreightAmount: 0,
-        cost: 0,
-        marketingExpense: 0,
-        totalAmount: 0,
-        netAmount: 0,
-        invoiceCount: 0,
-      };
-      current.orderBookerName = current.orderBookerName || row.orderBookerName;
-      current.orderBookerCode = current.orderBookerCode || row.orderBookerCode;
-      current.totalBox = money(current.totalBox + row.totalBox);
-      current.grossAmount = money(current.grossAmount + row.grossAmount);
-      current.discount = money(current.discount + row.discount);
-      current.specialTo = money(current.specialTo + row.specialTo);
-      current.claimedScheme = money(current.claimedScheme + row.claimedScheme);
-      current.unclaimedScheme = money(
-        current.unclaimedScheme + row.unclaimedScheme,
-      );
-      current.specialDiscount = money(
-        current.specialDiscount + row.specialDiscount,
-      );
-      current.gst = money(current.gst + row.gst);
-      current.advanceTax = money(current.advanceTax + row.advanceTax);
-      current.tts = money(current.tts + row.tts);
-      current.addFreightAmount = money(
-        current.addFreightAmount + row.addFreightAmount,
-      );
-      current.lessFreightAmount = money(
-        current.lessFreightAmount + row.lessFreightAmount,
-      );
-      current.cost = money(current.cost + row.cost);
-      current.marketingExpense = money(
-        current.marketingExpense + row.marketingExpense,
-      );
-      current.totalAmount = money(current.totalAmount + row.totalAmount);
-      current.netAmount = money(current.netAmount + row.netAmount);
-      current.invoiceCount += 1;
-      map.set(key, current);
-    }
-    return [...map.values()]
+    return mergeInvoiceRows(
+      rows,
+      (row) => row.orderBookerId || row.orderBookerName || "none",
+      { invoice: "", clientName: "", clientCode: "", salesFlowRef: "" },
+    )
       .sort((a, b) =>
         String(a.orderBookerName || "").localeCompare(
           String(b.orderBookerName || ""),
@@ -440,7 +385,7 @@ const buildInvoiceSummary = async (filters, summary, meta) => {
     )
     .map((row, index) => mapInvoiceRow(row, index, summary));
 
-  const rows = groupRows(mapped, summary);
+  const rows = attachGeoBookers(groupRows(mapped, summary), mapped);
 
   return {
     hasData: true,
