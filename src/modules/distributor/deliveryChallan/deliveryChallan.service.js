@@ -539,7 +539,7 @@ export const openOrdersForDeliveryService = async (distributorId) => {
     await deliveryChallanRepository.findDcLinesByOrderCodes(orderCodes);
   const deliveredMap = deliveryChallanRepository.buildDeliveredMap(dcDocs);
 
-  // Remaining Box zero wali lines/orders open list me nahi aati.
+  // Sale Order qty === DC qty → hide. Mismatch stays on DC.
   return orders
     .map((order) => {
       if (saleOrderQtyMatchesDc(order, deliveredMap)) return null;
@@ -550,7 +550,10 @@ export const openOrdersForDeliveryService = async (distributorId) => {
             row,
             deliveredMap,
           );
-          if (remaining <= 0) return null;
+          // Remaining Box zero wali lines sirf Partially Delivered order me hide hongi.
+          if (remaining <= 0 && isPartialSaleOrderStatus(order.PostStatus)) {
+            return null;
+          }
           return {
             id: row.id ?? index + 1,
             product: row.product,
