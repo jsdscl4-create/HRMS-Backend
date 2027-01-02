@@ -101,6 +101,8 @@ const DIMENSIONS = [
       STN: 1,
       Locality: 1,
       Terrotory: 1,
+      City: 1,
+      OrderBooker: 1,
     },
   },
   {
@@ -278,6 +280,81 @@ const attachDistributorGeography = async (rows, { needBooker = true } = {}) => {
     if (needBooker && row.orderBookerId && !row.orderBookerDoc) {
       row.orderBookerDoc = bookers.get(String(row.orderBookerId));
     }
+  }
+};
+
+/**
+ * Chain: Customer -> Booker -> ZSM -> Zone -> Region
+ * TODO: collection aur field names apne models se confirm karein.
+ */
+const LINKS = {
+  customerBooker: "OrderBooker",
+  customerCity: "City",
+  bookerZsm: "ZSM",
+  zsmZone: "Zone",
+  zsmName: "ZSMName",
+  zoneRegion: "Region",
+  zsmCollection: "zsms",
+};
+
+const attachCustomerHierarchy = async (rows) => {
+  const db = mongoose.connection.db;
+  const oid = oidCache();
+  const customerRows = rows.filter((row) => row.clientDoc);
+  if (!customerRows.length) return;
+
+  const load = async (collectionName, values, projection) => {
+    const ids = new Map();
+    for (const value of values) {
+      const id = oid(value);
+      if (id) ids.set(String(id), id);
+    }
+    return loadByIds(db, collectionName, ids, projection);
+  };
+  // customer ka booker, warna invoice par saved booker
+  const bookerIdOf = (row) =>
+    row.clientDoc[LINKS.customerBooker] || row.orderBookerId;
+
+  const bookers = await load(
+    OrderBooker.collection.name,
+    customerRows.map(bookerIdOf),
+    { OrderBookerName: 1, OrderBookerCode: 1, code: 1, name: 1, [LINKS.bookerZsm]: 1 },
+  );
+  const zsms = await load(
+    LINKS.zsmCollection,
+    [...bookers.values()].map((b) => b[LINKS.bookerZsm]),
+    { name: 1, [LINKS.zsmName]: 1, [LINKS.zsmZone]: 1 },
+  );
+  const zones = await load(
+    "zones",
+    [...zsms.values()].map((z) => z[LINKS.zsmZone]),
+    { ZoneName: 1, [LINKS.zoneRegion]: 1 },
+  );
+  const regions = await load(
+    "regions",
+    [...zones.values()].map((z) => z[LINKS.zoneRegion]),
+    { RegionName: 1 },
+  );
+  const cities = await load(
+    "cities",
+    customerRows.map((row) => row.clientDoc[LINKS.customerCity]),
+    { CityName: 1 },
+  );
+
+  for (const row of customerRows) {
+    const bookerId = bookerIdOf(row);
+    const booker = bookers.get(String(bookerId));
+    const zsm = zsms.get(String(booker?.[LINKS.bookerZsm]));
+    const zone = zones.get(String(zsm?.[LINKS.zsmZone]));
+
+    if (booker) {
+      row.orderBookerId = oid(bookerId);
+      row.orderBookerDoc = booker;
+    }
+    row.zsmName = zsm?.[LINKS.zsmName] || zsm?.name || "";
+    row.zoneDoc = zone;
+    row.regionDoc = regions.get(String(zone?.[LINKS.zoneRegion]));
+    row.cityDoc = cities.get(String(row.clientDoc[LINKS.customerCity]));
   }
 };
 
@@ -988,6 +1065,7 @@ export class SaleInvoiceSummaryRepository {
       await attachDistributorGeography(rows, {
         needBooker: needed.includes("orderBooker") || needed.includes("geo"),
       });
+      await attachCustomerHierarchy(rows);
     }
     return rows;
   }

@@ -102,6 +102,7 @@ const mapInvoiceRow = (row, index, summary) => {
     ntn: row.clientDoc?.NTN || "",
     stn: row.clientDoc?.STN || "",
     city,
+    zsmName: row.zsmName || "",
     zone,
     region,
     salesFlowRef: row.salesFlowRef || "",
