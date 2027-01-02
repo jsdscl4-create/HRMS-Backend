@@ -3,6 +3,8 @@ import { DistrbutorInvoice } from "../../../distributor/saleInvoice/saleInvoice.
 import { Distributor } from "../../../setups/distributorSetups/distributor/distributor.model.js";
 import { Customer } from "../../../setups/customerSetups/customer/customer.model.js";
 import { OrderBooker } from "../../../setups/customerSetups/orderBooker/orderBooker.model.js";
+import { DistributorOrderBooker } from "../../../setups/distributorSetups/distributorOrderBooker/distributorOrderBooker.model.js";
+import { DistributorZsm } from "../../../setups/distributorSetups/distributorZsm/distributorZsm.model.js";
 import { SalesInvoice } from "../../../transactions/saleInvoice/salesInvoice.model.js";
 import { SalesInvoiceReturn } from "../../../transactions/saleInvoiceReturn/saleInvoiceReturn.model.js";
 import { idMatchList, toObjectId } from "../../../../utils/objectId.js";
@@ -283,18 +285,14 @@ const attachDistributorGeography = async (rows, { needBooker = true } = {}) => {
   }
 };
 
-/**
- * Chain: Customer -> Booker -> ZSM -> Zone -> Region
- * TODO: collection aur field names apne models se confirm karein.
- */
+/** Chain: Customer -> Booker -> ZSM -> Zone -> Region. */
 const LINKS = {
   customerBooker: "OrderBooker",
   customerCity: "City",
-  bookerZsm: "ZSM",
+  bookerZsm: "Zsm",
   zsmZone: "Zone",
-  zsmName: "ZSMName",
+  zsmName: "ZsmName",
   zoneRegion: "Region",
-  zsmCollection: "zsms",
 };
 
 const attachCustomerHierarchy = async (rows) => {
@@ -315,15 +313,24 @@ const attachCustomerHierarchy = async (rows) => {
   const bookerIdOf = (row) =>
     row.clientDoc[LINKS.customerBooker] || row.orderBookerId;
 
-  const bookers = await load(
-    OrderBooker.collection.name,
-    customerRows.map(bookerIdOf),
-    { OrderBookerName: 1, OrderBookerCode: 1, code: 1, name: 1, [LINKS.bookerZsm]: 1 },
-  );
+  const bookerIds = customerRows.map(bookerIdOf);
+  const [bookers, distributorBookers] = await Promise.all([
+    load(
+      OrderBooker.collection.name,
+      bookerIds,
+      { OrderBookerName: 1, OrderBookerCode: 1, code: 1, name: 1 },
+    ),
+    load(
+      DistributorOrderBooker.collection.name,
+      bookerIds,
+      { OrderBookerName: 1, code: 1, Zsm: 1 },
+    ),
+  ]);
+  const zsmBookers = [...distributorBookers.values()];
   const zsms = await load(
-    LINKS.zsmCollection,
-    [...bookers.values()].map((b) => b[LINKS.bookerZsm]),
-    { name: 1, [LINKS.zsmName]: 1, [LINKS.zsmZone]: 1 },
+    DistributorZsm.collection.name,
+    zsmBookers.map((booker) => booker[LINKS.bookerZsm]),
+    { [LINKS.zsmName]: 1, [LINKS.zsmZone]: 1 },
   );
   const zones = await load(
     "zones",
@@ -343,7 +350,9 @@ const attachCustomerHierarchy = async (rows) => {
 
   for (const row of customerRows) {
     const bookerId = bookerIdOf(row);
-    const booker = bookers.get(String(bookerId));
+    const booker =
+      distributorBookers.get(String(bookerId)) ||
+      bookers.get(String(bookerId));
     const zsm = zsms.get(String(booker?.[LINKS.bookerZsm]));
     const zone = zones.get(String(zsm?.[LINKS.zsmZone]));
 
