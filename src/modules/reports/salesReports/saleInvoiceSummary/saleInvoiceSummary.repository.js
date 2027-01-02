@@ -411,17 +411,21 @@ const attachCustomerHierarchy = async (rows) => {
   const hierarchyBookers = customerRows.map(hierarchyBookerOf);
   const zsmIdOf = (booker) =>
     booker?.[LINKS.bookerZsm] || booker?.ZSM || null;
-  const zsms = await load(
-    DistributorZsm.collection.name,
-    customerRows.map((row, index) =>
+  const zsmDocs = await db
+    .collection(DistributorZsm.collection.name)
+    .find({}, { projection: { [LINKS.zsmName]: 1, [LINKS.zsmZone]: 1 } })
+    .toArray();
+  const zsms = new Map(zsmDocs.map((zsm) => [String(zsm._id), zsm]));
+  const linkedZsms = customerRows
+    .map((row, index) =>
       zsmIdOf(hierarchyBookers[index]) ||
       zsmIdOf(bookers.get(String(bookerIdOf(row)))),
-    ),
-    { [LINKS.zsmName]: 1, [LINKS.zsmZone]: 1 },
-  );
+    )
+    .map((id) => zsms.get(String(id)))
+    .filter(Boolean);
   const zones = await load(
     "zones",
-    [...zsms.values()].map((z) => z[LINKS.zsmZone]),
+    linkedZsms.map((zsm) => zsm[LINKS.zsmZone]),
     { ZoneName: 1, [LINKS.zoneRegion]: 1 },
   );
   const regions = await load(
