@@ -318,12 +318,19 @@ const attachCustomerHierarchy = async (rows) => {
     load(
       OrderBooker.collection.name,
       bookerIds,
-      { OrderBookerName: 1, OrderBookerCode: 1, code: 1, name: 1 },
+      {
+        OrderBookerName: 1,
+        OrderBookerCode: 1,
+        code: 1,
+        name: 1,
+        Zsm: 1,
+        ZSM: 1,
+      },
     ),
     load(
       DistributorOrderBooker.collection.name,
       bookerIds,
-      { OrderBookerName: 1, code: 1, Zsm: 1 },
+      { OrderBookerName: 1, code: 1, Zsm: 1, ZSM: 1 },
     ),
   ]);
   // Sales invoices reference Product-OrderBooker, while ZSM is assigned on
@@ -347,7 +354,7 @@ const attachCustomerHierarchy = async (rows) => {
               OrderBookerName: new RegExp(`^${escapeRegex(name)}$`, "i"),
             })),
           },
-          { projection: { OrderBookerName: 1, code: 1, Zsm: 1 } },
+          { projection: { OrderBookerName: 1, code: 1, Zsm: 1, ZSM: 1 } },
         )
         .toArray()
     : [];
@@ -368,9 +375,14 @@ const attachCustomerHierarchy = async (rows) => {
     return distributorBookersByName.get(name) || null;
   };
   const hierarchyBookers = customerRows.map(hierarchyBookerOf);
+  const zsmIdOf = (booker) =>
+    booker?.[LINKS.bookerZsm] || booker?.ZSM || null;
   const zsms = await load(
     DistributorZsm.collection.name,
-    hierarchyBookers.map((booker) => booker?.[LINKS.bookerZsm]),
+    customerRows.map((row, index) =>
+      zsmIdOf(hierarchyBookers[index]) ||
+      zsmIdOf(bookers.get(String(bookerIdOf(row)))),
+    ),
     { [LINKS.zsmName]: 1, [LINKS.zsmZone]: 1 },
   );
   const zones = await load(
@@ -394,9 +406,8 @@ const attachCustomerHierarchy = async (rows) => {
     const productBooker = bookers.get(String(bookerId));
     const hierarchyBooker = hierarchyBookerOf(row);
     const booker = hierarchyBooker || productBooker;
-    const zsm = hierarchyBooker
-      ? zsms.get(String(hierarchyBooker[LINKS.bookerZsm]))
-      : null;
+    const zsmId = zsmIdOf(hierarchyBooker) || zsmIdOf(productBooker);
+    const zsm = zsms.get(String(zsmId));
     const zone = zones.get(String(zsm?.[LINKS.zsmZone]));
 
     if (booker) {
