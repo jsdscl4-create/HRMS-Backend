@@ -219,7 +219,7 @@ export class InvoiceAgingRepository {
           salesFlowRef: "",
           date: String(dateRaw).slice(0, 10),
           clientId,
-          orderBookerId: null,
+          orderBookerId: line.OrderBooker || line.orderBooker || null,
           storeId: line.Store || null,
           totalAmount,
           receivedAmount,
