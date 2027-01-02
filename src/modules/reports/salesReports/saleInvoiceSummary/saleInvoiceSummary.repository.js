@@ -150,9 +150,9 @@ const DIMS_FOR_SUMMARY = {
     "orderBooker",
     "geo",
   ],
-  regionAndCityWise: ["client", "distributor", "store", "geo"],
-  customerWise: ["client", "distributor", "geo"],
-  customerWiseNew: ["client", "distributor", "geo"],
+  regionAndCityWise: ["client", "distributor", "store", "geo", "orderBooker"],
+  customerWise: ["client", "distributor", "geo", "orderBooker"],
+  customerWiseNew: ["client", "distributor", "geo", "orderBooker"],
   orderBookerWise: ["orderBooker", "distributor", "geo"],
   productWise: ["store"],
   productAndClientWise: ["client", "distributor", "store"],
@@ -227,6 +227,12 @@ const attachDistributorGeography = async (rows, { needBooker = true } = {}) => {
   const bookerIds = new Map();
 
   for (const row of rows) {
+    // Booker saved on the row itself (e.g. distributor return) and not found yet
+    if (needBooker && !row.orderBookerDoc) {
+      const own = oid(row.orderBookerId);
+      if (own) bookerIds.set(String(own), own);
+    }
+
     const distributor = row.distributorDoc;
     if (!distributor) continue;
 
@@ -259,9 +265,9 @@ const attachDistributorGeography = async (rows, { needBooker = true } = {}) => {
     loadByIds(db, "regions", regionIds, { RegionName: 1 }),
     needBooker
       ? loadByIds(db, "ditributor-orderbookers", bookerIds, {
-          OrderBookerName: 1,
-          name: 1,
-        })
+        OrderBookerName: 1,
+        name: 1,
+      })
       : Promise.resolve(new Map()),
   ]);
 
@@ -310,7 +316,7 @@ const buildDistributorMatch = ({ startDate, endDate, store, storeIds }) => {
 /** Posted sales returns — old popup merges these as negative invoice rows. */
 const buildSalesReturnMatch = ({ startDate, endDate, store, storeIds, location }) => {
   const match = {
-          PostStatus: true,
+    PostStatus: true,
     SalesInvoiceReturnDate: {
       $gte: String(startDate),
       $lte: String(endDate),
@@ -559,17 +565,25 @@ const loadCostRates = async (qtyMaps) => {
       if (objectId) ids.set(id, objectId);
     }
   }
-  if (!ids.size) return new Map();
+  if (!ids.size) return { rates: new Map(), boxInCartonByProduct: new Map() };
 
   const docs = await mongoose.connection.db
     .collection("products")
     .find(
       { _id: { $in: idMatchList([...ids.keys()]) } },
-      { projection: { TPPurchase: 1, OpeningRate: 1, PurchaseDiscountPer: 1 } },
+      {
+        projection: {
+          TPPurchase: 1,
+          OpeningRate: 1,
+          PurchaseDiscountPer: 1,
+          BoxinCarton: 1,
+        },
+      },
     )
     .toArray();
 
   const rates = new Map();
+  const boxInCartonByProduct = new Map();
   for (const doc of docs) {
     const purchase = Number(doc.TPPurchase);
     const opening = Number(doc.OpeningRate);
@@ -582,8 +596,28 @@ const loadCostRates = async (qtyMaps) => {
           ? opening * keep
           : 0;
     rates.set(String(doc._id), rate);
+    boxInCartonByProduct.set(String(doc._id), asNum(doc.BoxinCarton));
   }
-  return rates;
+  return { rates, boxInCartonByProduct };
+};
+
+/** Missing or 0 BoxinCarton counts as 1. */
+const cartonPack = (boxInCarton) => {
+  const pack = asNum(boxInCarton);
+  return pack > 0 ? pack : 1;
+};
+
+/** Sum per product qty / BoxinCarton. Same product lines share one pack size. */
+const applyCartons = (rows, boxInCartonByProduct) => {
+  for (const row of rows) {
+    let carton = 0;
+    if (row.qtyByProduct) {
+      for (const [id, qty] of row.qtyByProduct) {
+        carton += qty / cartonPack(boxInCartonByProduct.get(id));
+      }
+    }
+    row.carton = carton;
+  }
 };
 
 const applyCost = (rows, rates) => {
@@ -663,9 +697,9 @@ const salesInvoiceAggPipeline = (filters) => [
 
 const distributorInvoiceAggPipeline = (filters) => [
   { $match: buildDistributorMatch(filters) },
-      {
-        $project: {
-          _id: 0,
+  {
+    $project: {
+      _id: 0,
       invoice: "$DitributorInvoiceCode",
       date: "$InvoiceDate",
       storeId: "$Store",
@@ -738,9 +772,9 @@ const distributorInvoiceAggPipeline = (filters) => [
 const salesReturnAggPipeline = (filters) => [
   { $match: buildSalesReturnMatch(filters) },
   { $addFields: { _lines: returnLinesExpr } },
-      {
-        $project: {
-          _id: 0,
+  {
+    $project: {
+      _id: 0,
       invoice: "$SalesReturnNumber",
       date: "$SalesInvoiceReturnDate",
       storeId: "$Store",
@@ -925,10 +959,11 @@ export class SaleInvoiceSummaryRepository {
     if (returnRows.length) merged.push(...returnRows);
 
     if (merged.length) {
-      applyCost(
-        merged,
-        await loadCostRates(merged.map((row) => row.qtyByProduct)),
+      const { rates, boxInCartonByProduct } = await loadCostRates(
+        merged.map((row) => row.qtyByProduct),
       );
+      applyCartons(merged, boxInCartonByProduct);
+      applyCost(merged, rates);
     }
     return merged;
   }
