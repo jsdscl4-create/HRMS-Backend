@@ -1131,6 +1131,28 @@ export class SaleInvoiceSummaryRepository {
       };
     }
 
+    // Legacy SalesInvoiceReturn rows can have Client but no OrderBooker.
+    // Inherit the booker from that customer's master before dimensions are
+    // hydrated, so return values join the same booker / ZSM / zone groups.
+    const oid = oidCache();
+    const returnClientIds = new Map();
+    for (const row of returnRows) {
+      if (row.source !== "return" || !row.clientId) continue;
+      const clientId = oid(row.clientId);
+      if (clientId) returnClientIds.set(String(clientId), clientId);
+    }
+    const returnCustomers = await loadByIds(
+      mongoose.connection.db,
+      Customer.collection.name,
+      returnClientIds,
+      { OrderBooker: 1 },
+    );
+    for (const row of returnRows) {
+      if (row.source !== "return" || !row.clientId) continue;
+      const customer = returnCustomers.get(String(row.clientId));
+      if (customer?.OrderBooker) row.orderBookerId = customer.OrderBooker;
+    }
+
     const merged = [];
     if (salesRows.length) merged.push(...salesRows);
     if (distributorRows.length) merged.push(...distributorRows);
