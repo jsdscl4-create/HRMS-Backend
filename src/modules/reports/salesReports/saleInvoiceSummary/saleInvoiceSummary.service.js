@@ -508,6 +508,7 @@ export const saleInvoiceSummaryService = async (body = {}) => {
     summary,
   };
 
+  
   if (summary === "productWise" || summary === "productAndClientWise") {
     return buildProductSummary(filters, summary, meta);
   }
