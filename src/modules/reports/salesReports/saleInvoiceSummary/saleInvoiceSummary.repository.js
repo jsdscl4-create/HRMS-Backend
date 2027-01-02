@@ -35,6 +35,18 @@ const idEq = (field, value) => {
 
 const asNum = (value) => resolveVoucherAmount(value);
 
+const isDistributorReturn = (doc = {}) => {
+  const flag = doc.isDistributor;
+  const clientModel = String(doc.ClientModel || "").trim().toLowerCase();
+  return (
+    flag === true ||
+    flag === 1 ||
+    ["true", "1"].includes(String(flag ?? "").trim().toLowerCase()) ||
+    clientModel === Distributor.modelName.toLowerCase() ||
+    clientModel === "distributor"
+  );
+};
+
 /** Coerce a line field to double inside $reduce (handles string/null). */
 const lineNum = (field) => voucherAmountExpr(`$$this.${field}`);
 
@@ -961,7 +973,15 @@ const salesReturnAggPipeline = (filters) => [
       storeId: "$Store",
       locationId: "$Location",
       clientId: "$Client",
-      isDistributor: { $ifNull: ["$isDistributor", false] },
+      isDistributor: {
+        $or: [
+          { $eq: ["$isDistributor", true] },
+          { $eq: ["$isDistributor", "true"] },
+          { $eq: ["$ClientModel", Distributor.modelName] },
+          { $eq: ["$ClientModel", "Distributor"] },
+        ],
+      },
+      ClientModel: 1,
       orderBookerId: "$OrderBooker",
       salesFlowRef: { $ifNull: ["$SalesFlowRef", ""] },
       totalBox: reduceSumOn("$_lines", "totalBox"),
@@ -999,6 +1019,7 @@ const RETURN_LINE_PROJECTION = {
   Location: 1,
   Client: 1,
   isDistributor: 1,
+  ClientModel: 1,
   OrderBooker: 1,
   SalesReturnData: 1,
   SalesData: 1,
@@ -1098,7 +1119,7 @@ export class SaleInvoiceSummaryRepository {
     const returnRows = new Array(returnDocs.length);
     for (let i = 0; i < returnDocs.length; i++) {
       const doc = returnDocs[i];
-      const isDist = Boolean(doc.isDistributor);
+      const isDist = isDistributorReturn(doc);
       const qtyByProduct = productQtysToMap(doc.productQtys);
       for (const [id, qty] of [...qtyByProduct.entries()]) {
         qtyByProduct.set(id, -qty);
@@ -1323,7 +1344,7 @@ export class SaleInvoiceSummaryRepository {
     // Sales returns as negative product lines (old salesReturnProductClientRows)
     for (let i = 0; i < returnDocs.length; i++) {
       const doc = returnDocs[i];
-      const isDist = Boolean(doc.isDistributor);
+      const isDist = isDistributorReturn(doc);
       const lines = returnLinesOf(doc);
       for (let j = 0; j < lines.length; j++) {
         const line = lines[j];
