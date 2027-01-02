@@ -75,6 +75,7 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     "specialDiscount",
     "Special Discount",
   );
+  const tradeOffer = requireAdminAccount(admin, "tradeOffer", "Trade Offer");
   const retailWholeSale = requireAdminAccount(
     admin,
     "retailWholeSale",
@@ -112,6 +113,7 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
   const rpDrive = money(sumLineField(lines, "RpDrive"));
   const wholesaleDeal = money(sumLineField(lines, "WHOLESALEDEAL"));
   const special = money(sumLineField(lines, "SPECIALDISCOUNT"));
+  const tradeOfferAmount = money(sumLineField(lines, "TradeOffer"));
   const rtWholeSale = money(sumLineField(lines, "RTWholeSale"));
   const subDisTPromotion = money(sumLineField(lines, "SubDisTPromotion"));
   const hotZone = money(sumLineField(lines, "HOTZONEDRIVE"));
@@ -125,6 +127,7 @@ export const buildSalesInvoiceVoucher = (invoice, admin) => {
     { amount: rpDrive, account: retailPowerDrive },
     { amount: wholesaleDeal, account: wholeSaleDeal },
     { amount: special, account: specialDiscount },
+    { amount: tradeOfferAmount, account: tradeOffer },
     { amount: rtWholeSale, account: retailWholeSale },
     { amount: subDisTPromotion, account: subDistributionPromotion },
     { amount: hotZone, account: hotZoneDrive },
