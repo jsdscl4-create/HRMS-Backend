@@ -35,7 +35,12 @@ const sumMoney = (rows, key) => {
 };
 
 const clientNameOf = (row) => {
-  if (row.clientDoc?.CutomerName) return row.clientDoc.CutomerName;
+  const customerName =
+    row.clientDoc?.CutomerName ||
+    row.clientDoc?.CustomorName ||
+    row.clientDoc?.CustomerName ||
+    row.clientDoc?.name;
+  if (customerName) return customerName;
   if (row.distributorDoc?.DistrbutorName) return row.distributorDoc.DistrbutorName;
   if (row.distributorDoc?.DistributorName) {
     return row.distributorDoc.DistributorName;
